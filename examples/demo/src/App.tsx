@@ -1,222 +1,45 @@
-import { HANDLES, screenToSurface } from 'frameable-core';
-import type { Frame, Guide, Snapper, Transaction } from 'frameable-core';
+import { alignFrames, distributeFrames, screenToSurface } from 'frameable-core';
+import type { Alignment, Constraints, Frame, Snapper, Transaction } from 'frameable-core';
 import {
+  Guides,
   Surface,
   Transformer,
+  snapToBounds,
   snapToFrames,
   snapToGrid,
+  snapToSpacing,
   toStyle,
-  useFrame,
+  useAnnouncer,
   useGroup,
+  usePinch,
   useSelection,
 } from 'frameable';
-import type { PointerProps, SelectionItemProps, SurfaceHandle } from 'frameable';
+import type { GroupUpdate, SurfaceHandle } from 'frameable';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type { CSSProperties, PointerEvent } from 'react';
 import { version } from '../../../packages/react/package.json';
+import { ArrangeButtons, NumberField, Toggle } from './controls';
+import type { Axis } from './controls';
+import { formatMeasurement, formatPoint, round } from './format';
 import {
   CheckIcon,
   CopyIcon,
   FrameIcon,
   GithubIcon,
-  ImageIcon,
   MinusIcon,
   PlusIcon,
   ResetIcon,
 } from './icons';
-
-type Kind = 'card' | 'image' | 'note';
-type Item = { id: string; kind: Kind; name: string; frame: Frame };
-
-const initialItems: Item[] = [
-  {
-    id: 'card',
-    kind: 'card',
-    name: 'Pricing card',
-    frame: { x: 96, y: 96, width: 260, height: 190, rotation: 0 },
-  },
-  {
-    id: 'image',
-    kind: 'image',
-    name: 'Cover image',
-    frame: { x: 440, y: 150, width: 220, height: 220, rotation: 12 },
-  },
-  {
-    id: 'note',
-    kind: 'note',
-    name: 'Sticky note',
-    frame: { x: 200, y: 360, width: 240, height: 130, rotation: -6 },
-  },
-];
+import { ARTBOARD, EMPTY_FRAME, MIN_SIZE, initialItems } from './items';
+import { Layer } from './Layer';
+import type { LayerActivity } from './Layer';
+import { KeyboardShortcuts, TransactionLog } from './panels';
 
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 4;
 
-function round(value: number, digits = 1): number {
-  const factor = 10 ** digits;
-  return Math.round(value * factor) / factor;
-}
-
-function LayerContent({ item }: { item: Item }) {
-  if (item.kind === 'image') {
-    return (
-      <div className="layer__body">
-        <ImageIcon size={32} />
-      </div>
-    );
-  }
-  if (item.kind === 'note') {
-    return (
-      <div className="layer__body">
-        <div className="layer__title">Sticky note</div>
-        <p className="layer__text">Drag anywhere on the note. Rotate from the handle on top.</p>
-      </div>
-    );
-  }
-  return (
-    <div className="layer__body">
-      <div className="layer__title">Pricing card</div>
-      <p className="layer__text">Inputs inside a frame keep working.</p>
-      <input
-        className="layer__input"
-        placeholder="Type here, no drag starts"
-        aria-label="Example input inside a frame"
-      />
-      <button type="button" className="layer__cta">
-        Buttons too
-      </button>
-    </div>
-  );
-}
-
-function Layer({
-  item,
-  selected,
-  showHandles,
-  itemProps,
-  groupDrag,
-  onChange,
-  onTransaction,
-  onGuides,
-  snap,
-  lockAspect,
-}: {
-  item: Item;
-  selected: boolean;
-  showHandles: boolean;
-  itemProps: SelectionItemProps;
-  groupDrag: PointerProps | null;
-  onChange: (id: string, frame: Frame) => void;
-  onTransaction: (t: Transaction) => void;
-  onGuides: (id: string, guides: Guide[]) => void;
-  snap: Snapper | Snapper[] | undefined;
-  lockAspect: boolean;
-}) {
-  const change = useCallback((frame: Frame) => onChange(item.id, frame), [item.id, onChange]);
-  const f = useFrame({
-    frame: item.frame,
-    onChange: change,
-    onTransaction,
-    constraints: {
-      minWidth: 48,
-      minHeight: 48,
-      ...(lockAspect ? { aspectRatio: 'preserve' as const } : {}),
-    },
-    ...(snap ? { snap } : {}),
-    label: item.name,
-  });
-  useEffect(() => onGuides(item.id, f.guides), [item.id, f.guides, onGuides]);
-  useEffect(() => () => onGuides(item.id, []), [item.id, onGuides]);
-  const drag = groupDrag ?? f.getDragProps();
-  const keyboard = f.getKeyboardProps();
-  const live = f.transaction && f.transaction.phase === 'update' ? f.transaction : null;
-
-  let badge: ReactNode = null;
-  if (live?.kind === 'move') badge = `${Math.round(live.frame.x)}, ${Math.round(live.frame.y)}`;
-  if (live?.kind === 'resize')
-    badge = `${Math.round(live.frame.width)} × ${Math.round(live.frame.height)}`;
-  if (live?.kind === 'rotate') badge = `${round(live.frame.rotation)}°`;
-
-  return (
-    <div
-      className={`layer layer--${item.kind}`}
-      data-selected={selected}
-      data-active={f.isActive}
-      {...drag}
-      {...keyboard}
-      {...itemProps}
-      style={{ ...toStyle(item.frame), ...drag.style }}
-    >
-      <LayerContent item={item} />
-      {showHandles &&
-        HANDLES.map(handle => (
-          <span key={handle} className="handle" {...f.getHandleProps(handle)} />
-        ))}
-      {showHandles && <span className="rotate" {...f.getRotateProps()} />}
-      {badge && (
-        <span
-          className="badge"
-          style={{ transform: `translateX(-50%) rotate(${-item.frame.rotation}deg)` }}
-        >
-          {badge}
-        </span>
-      )}
-    </div>
-  );
-}
-
-function Toggle({
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  checked: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <label className="toggle">
-      <span className="toggle__label">
-        <span>{label}</span>
-        <span className="toggle__hint">{hint}</span>
-      </span>
-      <span className="switch">
-        <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
-        <span className="switch__track" />
-      </span>
-    </label>
-  );
-}
-
-function NumberField({
-  label,
-  name,
-  value,
-  onChange,
-  wide,
-}: {
-  label: string;
-  name: string;
-  value: number;
-  onChange: (value: number) => void;
-  wide?: boolean;
-}) {
-  return (
-    <label className={`field${wide ? ' field--wide' : ''}`}>
-      <span className="field__label">{label}</span>
-      <input
-        type="number"
-        name={name}
-        value={round(value, 1)}
-        onChange={(e: ChangeEvent<HTMLInputElement>) => {
-          const next = Number(e.target.value);
-          if (!Number.isNaN(next)) onChange(next);
-        }}
-      />
-    </label>
-  );
+function clampZoom(zoom: number): number {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
 }
 
 export function App() {
@@ -226,28 +49,72 @@ export function App() {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [cssZoom, setCssZoom] = useState(false);
   const [grid, setGrid] = useState(false);
+  const [snapLayers, setSnapLayers] = useState(false);
+  const [keepInside, setKeepInside] = useState(false);
   const [lockAspect, setLockAspect] = useState(false);
-  const [snapFrames, setSnapFrames] = useState(false);
-  const [layerGuides, setLayerGuides] = useState<Record<string, Guide[]>>({});
+  const [activities, setActivities] = useState<Record<string, LayerActivity>>({});
+  const [livePinch, setLivePinch] = useState<Transaction | null>(null);
   const [log, setLog] = useState<Transaction[]>([]);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
   const surface = useRef<SurfaceHandle>(null);
   const stage = useRef<HTMLElement>(null);
+  const { announce, onTransaction: announceTransaction, getLiveRegionProps } = useAnnouncer();
+
+  const onTransaction = useCallback(
+    (t: Transaction) => {
+      announceTransaction(t);
+      if (t.kind === 'pinch') setLivePinch(t.phase === 'start' || t.phase === 'update' ? t : null);
+      if (t.phase === 'update') return;
+      setDragging(t.phase === 'start' && t.source === 'pointer');
+      setLog(lines => [t, ...lines].slice(0, 6));
+    },
+    [announceTransaction]
+  );
+
+  const onChange = useCallback((id: string, frame: Frame) => {
+    setItems(list => list.map(item => (item.id === id ? { ...item, frame } : item)));
+  }, []);
+
+  const applyUpdates = useCallback((updates: GroupUpdate[]) => {
+    const frames = new Map(updates.map(update => [update.id, update.frame]));
+    setItems(list =>
+      list.map(item => {
+        const frame = frames.get(item.id);
+        return frame ? { ...item, frame } : item;
+      })
+    );
+  }, []);
+
+  const onActivity = useCallback((id: string, activity: LayerActivity) => {
+    setActivities(map => ({ ...map, [id]: activity }));
+  }, []);
+
+  const constraints = useMemo<Constraints>(
+    () => ({
+      minWidth: MIN_SIZE,
+      minHeight: MIN_SIZE,
+      ...(keepInside ? { bounds: ARTBOARD } : {}),
+    }),
+    [keepInside]
+  );
+  const layerConstraints = useMemo<Constraints>(
+    () => (lockAspect ? { ...constraints, aspectRatio: 'preserve' } : constraints),
+    [constraints, lockAspect]
+  );
 
   const snapFor = useCallback(
-    (excluded: readonly string[]): Snapper | Snapper[] | undefined => {
-      const list: Snapper[] = [];
-      if (grid) list.push(snapToGrid(24));
-      if (snapFrames) {
-        list.push(
-          snapToFrames(items.filter(item => !excluded.includes(item.id)).map(item => item.frame))
-        );
-      }
-      return list.length > 0 ? list : undefined;
+    (excluded: readonly string[]): Snapper[] => {
+      const others = items.filter(item => !excluded.includes(item.id)).map(item => item.frame);
+      return [
+        ...(grid ? [snapToGrid(24)] : []),
+        ...(snapLayers
+          ? [snapToFrames(others), snapToSpacing(others), snapToBounds(ARTBOARD)]
+          : []),
+      ];
     },
-    [grid, snapFrames, items]
+    [grid, snapLayers, items]
   );
 
   const sel = useSelection({
@@ -263,44 +130,41 @@ export function App() {
     [items, selected]
   );
   const multiple = selectedItems.length > 1;
+  const current = selectedItems.length === 1 ? selectedItems[0] : undefined;
   const groupSnap = useMemo(() => snapFor(selected), [snapFor, selected]);
+
+  const updateCurrent = (patch: Partial<Frame>) => {
+    if (current) onChange(current.id, { ...current.frame, ...patch });
+  };
 
   const group = useGroup({
     items: multiple ? selectedItems : [],
     getFrame: item => item.frame,
-    onChange: updates =>
-      setItems(list => {
-        const byId = new Map(updates.map(update => [update.id, update.frame]));
-        return list.map(item => {
-          const frame = byId.get(item.id);
-          return frame ? { ...item, frame } : item;
-        });
-      }),
-    onTransaction: t => onTransaction(t),
-    constraints: { minWidth: 48, minHeight: 48 },
-    ...(groupSnap ? { snap: groupSnap } : {}),
+    onChange: applyUpdates,
+    onTransaction,
+    constraints,
+    snap: groupSnap,
+    surface,
     label: 'Selection',
   });
 
-  const onLayerGuides = useCallback((id: string, guides: Guide[]) => {
-    setLayerGuides(map =>
-      map[id] === guides || (!map[id] && guides.length === 0) ? map : { ...map, [id]: guides }
-    );
-  }, []);
-  const guides = useMemo(
-    () => [...Object.values(layerGuides).flat(), ...group.guides],
-    [layerGuides, group.guides]
-  );
+  const guides = [...items.flatMap(item => activities[item.id]?.guides ?? []), ...group.guides];
 
-  const onChange = useCallback((id: string, frame: Frame) => {
-    setItems(list => list.map(item => (item.id === id ? { ...item, frame } : item)));
-  }, []);
+  const liveController = current ? activities[current.id] : group;
+  const layerPinchOptions = {
+    frame: current?.frame ?? EMPTY_FRAME,
+    disabled: !current,
+    onChange: updateCurrent,
+    onTransaction,
+    constraints,
+  };
+  const pinch = usePinch({
+    ...(multiple ? group.getPinchOptions() : layerPinchOptions),
+    controller: liveController ? [sel, liveController] : [sel],
+    surface,
+  });
 
-  const onTransaction = useCallback((t: Transaction) => {
-    if (t.phase === 'update') return;
-    setDragging(t.phase === 'start');
-    setLog(lines => [t, ...lines].slice(0, 6));
-  }, []);
+  const surfaceProps = sel.getSurfaceProps(pinch.getPinchProps());
 
   useEffect(() => {
     const element = stage.current;
@@ -308,7 +172,7 @@ export function App() {
     const onWheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault();
-        setZoom(z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z * (event.deltaY < 0 ? 1.1 : 0.9))));
+        setZoom(z => clampZoom(z * (event.deltaY < 0 ? 1.1 : 0.9)));
       } else {
         setPan(p => ({ x: p.x - event.deltaX, y: p.y - event.deltaY }));
       }
@@ -317,14 +181,29 @@ export function App() {
     return () => element.removeEventListener('wheel', onWheel);
   }, []);
 
-  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+  const trackPointer = (event: PointerEvent<HTMLDivElement>) => {
     const matrix = surface.current?.getMatrix();
     if (!matrix) return;
     setPointer(screenToSurface({ x: event.clientX, y: event.clientY }, matrix));
   };
 
-  const stepZoom = (direction: 1 | -1) =>
-    setZoom(z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, round(z + direction * 0.25, 2))));
+  const zoomTo = (next: number) => {
+    setZoom(next);
+    announce(`Zoom ${Math.round(next * 100)}%`);
+  };
+  const stepZoom = (direction: 1 | -1) => zoomTo(clampZoom(round(zoom + direction * 0.25, 2)));
+
+  const arrange = (rearrange: (frames: Frame[]) => Frame[], message: string) => {
+    const frames = rearrange(selectedItems.map(item => item.frame));
+    applyUpdates(
+      selectedItems.map((item, index) => ({ id: item.id, frame: frames[index] ?? item.frame }))
+    );
+    announce(message);
+  };
+  const align = (alignment: Alignment) =>
+    arrange(frames => alignFrames(frames, alignment), 'Layers aligned');
+  const distribute = (axis: Axis) =>
+    arrange(frames => distributeFrames(frames, axis), 'Layers distributed');
 
   const copyInstall = async () => {
     try {
@@ -334,11 +213,6 @@ export function App() {
     } catch {
       setCopied(false);
     }
-  };
-
-  const current = selectedItems.length === 1 ? selectedItems[0] : undefined;
-  const updateCurrent = (patch: Partial<Frame>) => {
-    if (current) onChange(current.id, { ...current.frame, ...patch });
   };
 
   return (
@@ -362,9 +236,7 @@ export function App() {
             >
               <MinusIcon />
             </button>
-            <span className="zoom__value" aria-live="polite">
-              {Math.round(zoom * 100)}%
-            </span>
+            <span className="zoom__value">{Math.round(zoom * 100)}%</span>
             <button
               type="button"
               className="btn btn--icon"
@@ -377,7 +249,7 @@ export function App() {
               type="button"
               className="btn btn--icon"
               onClick={() => {
-                setZoom(1);
+                zoomTo(1);
                 setPan({ x: 0, y: 0 });
               }}
               aria-label="Reset zoom and pan"
@@ -416,9 +288,15 @@ export function App() {
           />
           <Toggle
             label="Snap to layers"
-            hint="Edges and centers of the other layers"
-            checked={snapFrames}
-            onChange={setSnapFrames}
+            hint="Edges, centers, gaps and artboard"
+            checked={snapLayers}
+            onChange={setSnapLayers}
+          />
+          <Toggle
+            label="Keep inside the artboard"
+            hint="Bounds for the layers and the selection"
+            checked={keepInside}
+            onChange={setKeepInside}
           />
           <Toggle
             label="Lock aspect ratio"
@@ -432,7 +310,15 @@ export function App() {
           <h2 className="section__title">
             Frame
             {current && <span className="pill">{current.name}</span>}
+            {multiple && <span className="pill">{selectedItems.length} layers</span>}
           </h2>
+          {multiple && (
+            <ArrangeButtons
+              count={selectedItems.length}
+              onAlign={align}
+              onDistribute={distribute}
+            />
+          )}
           {current ? (
             <div className="fields">
               <NumberField
@@ -451,13 +337,13 @@ export function App() {
                 label="W"
                 name="width"
                 value={current.frame.width}
-                onChange={width => updateCurrent({ width: Math.max(48, width) })}
+                onChange={width => updateCurrent({ width: Math.max(MIN_SIZE, width) })}
               />
               <NumberField
                 label="H"
                 name="height"
                 value={current.frame.height}
-                onChange={height => updateCurrent({ height: Math.max(48, height) })}
+                onChange={height => updateCurrent({ height: Math.max(MIN_SIZE, height) })}
               />
               <NumberField
                 label="R°"
@@ -470,60 +356,19 @@ export function App() {
           ) : (
             <p className="empty">
               {multiple
-                ? `${selectedItems.length} layers selected. Drag the outline to move, resize or rotate them together.`
+                ? 'Drag any of them to move them all. The outline resizes and rotates them together.'
                 : 'Select a layer to edit its frame. Drag on the canvas to marquee select, shift to add, alt to subtract.'}
+            </p>
+          )}
+          {selectedItems.length > 0 && (
+            <p className="empty touch-hint">
+              Pinch with two fingers to move, resize and rotate the selection.
             </p>
           )}
         </section>
 
-        <section className="section">
-          <h2 className="section__title">Transactions</h2>
-          {log.length === 0 ? (
-            <p className="empty">Drag, resize or rotate a layer to see the lifecycle here.</p>
-          ) : (
-            <ul className="log" aria-live="polite">
-              {log.map(t => (
-                <li key={`${t.id}-${t.phase}`}>
-                  <span className={`tag tag--${t.kind}`}>{t.kind}</span>
-                  <span className={`tag tag--${t.phase}`}>{t.phase}</span>
-                  <span>{t.source}</span>
-                  {t.handle && <span>{t.handle}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="section">
-          <h2 className="section__title">Keyboard</h2>
-          <dl className="shortcuts">
-            <dt>
-              <kbd>←</kbd>
-              <kbd>→</kbd>
-              <kbd>↑</kbd>
-              <kbd>↓</kbd>
-            </dt>
-            <dd>Nudge the focused layer by 1</dd>
-            <dt>
-              <kbd>shift</kbd>
-            </dt>
-            <dd>Nudge by 10, keep ratio, 15° steps</dd>
-            <dt>
-              <kbd>alt</kbd>
-            </dt>
-            <dd>Resize from the center</dd>
-            <dt>
-              <kbd>⌘</kbd>
-              <kbd>[</kbd>
-              <kbd>]</kbd>
-            </dt>
-            <dd>Rotate by 1°</dd>
-            <dt>
-              <kbd>esc</kbd>
-            </dt>
-            <dd>Cancel the current transaction</dd>
-          </dl>
-        </section>
+        <TransactionLog transactions={log} />
+        <KeyboardShortcuts />
       </aside>
 
       <main
@@ -535,18 +380,28 @@ export function App() {
         <Surface
           ref={surface}
           viewport={{ zoom, pan }}
-          {...sel.getSurfaceProps()}
-          style={{ position: 'absolute', inset: 0, overflow: 'hidden', touchAction: 'none' }}
+          {...surfaceProps}
+          style={{ ...surfaceProps.style, position: 'absolute', inset: 0, overflow: 'hidden' }}
           onPointerMove={event => {
-            sel.getSurfaceProps().onPointerMove(event);
-            onPointerMove(event);
+            surfaceProps.onPointerMove(event);
+            trackPointer(event);
           }}
           onPointerLeave={() => setPointer(null)}
         >
           <div
             className="viewport"
-            style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
+            style={
+              {
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                '--zoom': zoom,
+              } as CSSProperties
+            }
           >
+            <div className="artboard" style={toStyle(ARTBOARD)}>
+              <span className="artboard__label">
+                Artboard {ARTBOARD.width} × {ARTBOARD.height}
+              </span>
+            </div>
             {items.map(item => (
               <Layer
                 key={item.id}
@@ -554,51 +409,37 @@ export function App() {
                 selected={selected.includes(item.id)}
                 showHandles={selected.length === 1 && selected[0] === item.id}
                 itemProps={sel.getItemProps(item.id)}
-                groupDrag={multiple && selected.includes(item.id) ? group.getDragProps() : null}
+                group={multiple && selected.includes(item.id) ? group : null}
+                pinch={current?.id === item.id ? livePinch : null}
+                constraints={layerConstraints}
+                snap={snapFor([item.id])}
                 onChange={onChange}
                 onTransaction={onTransaction}
-                onGuides={onLayerGuides}
-                snap={snapFor([item.id])}
-                lockAspect={lockAspect}
+                onActivity={onActivity}
               />
             ))}
             {multiple && (
               <Transformer {...group.getTransformerProps()} draggable={false} zoom={zoom} />
             )}
             {sel.marquee && <div className="marquee" style={toStyle(sel.marquee)} />}
-            {guides.map((guide, index) => (
-              <div
-                key={index}
-                className="guide"
-                style={
-                  guide.axis === 'x'
-                    ? {
-                        left: guide.position,
-                        top: guide.from,
-                        height: (guide.to ?? 0) - (guide.from ?? 0),
-                        width: 1 / zoom,
-                      }
-                    : {
-                        top: guide.position,
-                        left: guide.from,
-                        width: (guide.to ?? 0) - (guide.from ?? 0),
-                        height: 1 / zoom,
-                      }
-                }
-              />
-            ))}
+            <Guides guides={guides} zoom={zoom} />
           </div>
         </Surface>
         <footer className="statusbar">
-          <span>
-            pointer{' '}
-            <strong>{pointer ? `${Math.round(pointer.x)}, ${Math.round(pointer.y)}` : '—'}</strong>
-          </span>
+          {livePinch ? (
+            <span>
+              pinch <strong>{formatMeasurement(livePinch)}</strong>
+            </span>
+          ) : (
+            <span>
+              pointer <strong>{pointer ? formatPoint(pointer) : '—'}</strong>
+            </span>
+          )}
           <span>
             zoom <strong>{Math.round(zoom * 100)}%</strong>
           </span>
           <span>
-            pan <strong>{`${Math.round(pan.x)}, ${Math.round(pan.y)}`}</strong>
+            pan <strong>{formatPoint(pan)}</strong>
           </span>
           {cssZoom && (
             <span>
@@ -610,6 +451,7 @@ export function App() {
           </span>
         </footer>
       </main>
+      <div {...getLiveRegionProps()} />
     </div>
   );
 }

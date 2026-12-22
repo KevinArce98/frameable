@@ -68,6 +68,68 @@ export const ImageIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const AlignLeftIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 3v18" />
+    <rect x="8" y="5" width="12" height="5" rx="1" />
+    <rect x="8" y="14" width="7" height="5" rx="1" />
+  </Icon>
+);
+
+export const AlignCenterIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 3v2M12 10v4M12 19v2" />
+    <rect x="5" y="5" width="14" height="5" rx="1" />
+    <rect x="8" y="14" width="8" height="5" rx="1" />
+  </Icon>
+);
+
+export const AlignRightIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M20 3v18" />
+    <rect x="4" y="5" width="12" height="5" rx="1" />
+    <rect x="9" y="14" width="7" height="5" rx="1" />
+  </Icon>
+);
+
+export const AlignTopIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 4h18" />
+    <rect x="5" y="8" width="5" height="12" rx="1" />
+    <rect x="14" y="8" width="5" height="7" rx="1" />
+  </Icon>
+);
+
+export const AlignMiddleIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 12h2M10 12h4M19 12h2" />
+    <rect x="5" y="5" width="5" height="14" rx="1" />
+    <rect x="14" y="8" width="5" height="8" rx="1" />
+  </Icon>
+);
+
+export const AlignBottomIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 20h18" />
+    <rect x="5" y="4" width="5" height="12" rx="1" />
+    <rect x="14" y="9" width="5" height="7" rx="1" />
+  </Icon>
+);
+
+export const DistributeHorizontalIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 3v18M20 3v18" />
+    <rect x="9" y="7" width="6" height="10" rx="1" />
+  </Icon>
+);
+
+export const DistributeVerticalIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 4h18M3 20h18" />
+    <rect x="7" y="9" width="10" height="6" rx="1" />
+  </Icon>
+);
+
 export const GithubIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" />
