@@ -14,6 +14,8 @@ export {
   pointerAngle,
   framesEqual,
   frameDelta,
+  handleCursor,
+  type HandleCursor,
 } from './geometry';
 export {
   identity,
@@ -33,7 +35,17 @@ export { move, type MoveOptions } from './move';
 export { resize, type ResizeOptions } from './resize';
 export { rotate, rotationFromPointer, type RotateOptions } from './rotate';
 export { applyBounds, satisfiesConstraints } from './constraints';
-export { runSnappers, snapToGrid, snapToFrames, type SnapToFramesOptions } from './snap';
+export {
+  runSnappers,
+  snapToGrid,
+  snapToFrames,
+  snapToBounds,
+  type SnapToFramesOptions,
+  type SnapToBoundsOptions,
+} from './snap';
+export { snapToSpacing } from './spacing';
+export { alignFrames, distributeFrames, type Alignment } from './align';
+export { pinch, type PointPair } from './pinch';
 export { groupBounds, applyToGroup, groupScaleIsExact, sharedRotation } from './group';
 export {
   marqueeFrame,
@@ -45,4 +57,11 @@ export {
   type SelectionMode,
   type SelectionModifiers,
 } from './selection';
-export { toStyle, toSVGTransform, type FrameStyle } from './style';
+export {
+  toStyle,
+  toSVGTransform,
+  guideToStyle,
+  type FrameStyle,
+  type GuideStyle,
+  type GuideStyleOptions,
+} from './style';

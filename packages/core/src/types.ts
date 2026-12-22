@@ -16,7 +16,7 @@ export type Viewport = { zoom?: number; pan?: Point };
 
 export type Operation = 'move' | 'resize' | 'rotate';
 
-export type TransactionKind = Operation | 'select';
+export type TransactionKind = Operation | 'select' | 'pinch';
 
 export type TransactionPhase = 'start' | 'update' | 'end' | 'cancel';
 
@@ -47,7 +47,13 @@ export type Constraints = {
   rotationStep?: number;
 };
 
-export type Guide = { axis: 'x' | 'y'; position: number; from?: number; to?: number };
+export type Guide = {
+  axis: 'x' | 'y';
+  position: number;
+  from?: number;
+  to?: number;
+  kind?: 'align' | 'gap';
+};
 
 export type SnapContext = {
   kind: TransactionKind;
@@ -56,6 +62,7 @@ export type SnapContext = {
   source?: TransactionSource;
   modifiers?: Modifiers;
   initial?: Frame;
+  aspectRatio?: number;
 };
 
 export type SnapResult = { frame: Frame; guides: Guide[] };
