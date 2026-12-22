@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "types": ["node", "vite/client"],
     "paths": {
       "frameable-core": ["../../packages/core/src/index.ts"],
       "frameable": ["../../packages/react/src/index.ts"]
