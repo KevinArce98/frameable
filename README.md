@@ -25,6 +25,8 @@ It is the successor to the role `react-moveable`, `react-rnd` and `@use-gesture/
 npm i frameable
 ```
 
+Using Vue? [`frameable-vue`](https://github.com/KevinArce98/frameable/tree/main/packages/vue) has the same features as composables.
+
 ## Quick start
 
 ```tsx
