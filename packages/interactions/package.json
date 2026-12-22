@@ -1,0 +1,22 @@
+{
+  "name": "frameable-interactions",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Framework-free pointer, touch and keyboard interactions shared by the frameable bindings",
+  "type": "module",
+  "sideEffects": false,
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "frameable-core": "workspace:^"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "license": "MIT"
+}

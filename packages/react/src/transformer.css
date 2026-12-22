@@ -26,42 +26,42 @@
 .frameable-handle--n {
   top: 0;
   left: 50%;
-  cursor: ns-resize;
+  cursor: var(--frameable-cursor, ns-resize);
 }
 .frameable-handle--s {
   top: 100%;
   left: 50%;
-  cursor: ns-resize;
+  cursor: var(--frameable-cursor, ns-resize);
 }
 .frameable-handle--e {
   top: 50%;
   left: 100%;
-  cursor: ew-resize;
+  cursor: var(--frameable-cursor, ew-resize);
 }
 .frameable-handle--w {
   top: 50%;
   left: 0;
-  cursor: ew-resize;
+  cursor: var(--frameable-cursor, ew-resize);
 }
 .frameable-handle--ne {
   top: 0;
   left: 100%;
-  cursor: nesw-resize;
+  cursor: var(--frameable-cursor, nesw-resize);
 }
 .frameable-handle--sw {
   top: 100%;
   left: 0;
-  cursor: nesw-resize;
+  cursor: var(--frameable-cursor, nesw-resize);
 }
 .frameable-handle--nw {
   top: 0;
   left: 0;
-  cursor: nwse-resize;
+  cursor: var(--frameable-cursor, nwse-resize);
 }
 .frameable-handle--se {
   top: 100%;
   left: 100%;
-  cursor: nwse-resize;
+  cursor: var(--frameable-cursor, nwse-resize);
 }
 
 .frameable-rotate {
@@ -76,4 +76,8 @@
   border: var(--frameable-line) solid var(--frameable-color, #3b82f6);
   border-radius: 50%;
   cursor: grab;
+}
+
+.frameable-guide {
+  background: var(--frameable-guide-color, #f43f5e);
 }

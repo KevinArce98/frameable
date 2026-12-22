@@ -1,65 +1,26 @@
 'use client';
-import { fromViewport, identity, multiply, translation } from 'frameable-core';
-import type { Matrix, Viewport } from 'frameable-core';
-import { createContext, forwardRef, useContext, useImperativeHandle, useMemo, useRef } from 'react';
-import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react';
-import { accumulatedLinearTransform } from './linearTransform';
+import type { Viewport } from 'frameable-core';
+import { createSurface, screenSurface } from 'frameable-interactions';
+import type { SurfaceHandle } from 'frameable-interactions';
+import {
+  createContext,
+  forwardRef,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
+import type { CSSProperties, HTMLAttributes, ReactNode, Ref, RefObject } from 'react';
 import { useLatest } from './useLatest';
 
-export type SurfaceHandle = {
-  getMatrix(): Matrix;
-  element(): HTMLElement | null;
-};
+export { measureSurface } from 'frameable-interactions';
+export type { SurfaceHandle } from 'frameable-interactions';
 
-const SurfaceContext = createContext<SurfaceHandle | null>(null);
-
-const fallback: SurfaceHandle = {
-  getMatrix: () => identity,
-  element: () => null,
-};
+const SurfaceContext = createContext<SurfaceHandle>(screenSurface);
 
 export function useSurface(): SurfaceHandle {
-  return useContext(SurfaceContext) ?? fallback;
-}
-
-function ratio(measured: number, predicted: number): number {
-  return (predicted && measured / predicted) || 1;
-}
-
-function borderBoxMatrix(element: HTMLElement): Matrix {
-  const rect = element.getBoundingClientRect();
-  const { offsetWidth: width = element.clientWidth, offsetHeight: height = element.clientHeight } =
-    element;
-  const { a, b, c, d } = accumulatedLinearTransform(element);
-  const isAxisAligned = !b && !c && a > 0 && d > 0;
-  if (isAxisAligned || !(a * d - b * c)) {
-    return {
-      a: ratio(rect.width, width),
-      b: 0,
-      c: 0,
-      d: ratio(rect.height, height),
-      e: rect.left,
-      f: rect.top,
-    };
-  }
-  const zoom = ratio(
-    rect.width + rect.height,
-    (Math.abs(a) + Math.abs(b)) * width + (Math.abs(c) + Math.abs(d)) * height
-  );
-  const toRectCenter = translation(rect.left + rect.width / 2, rect.top + rect.height / 2);
-  const zoomed = { a: a * zoom, b: b * zoom, c: c * zoom, d: d * zoom, e: 0, f: 0 };
-  return multiply(multiply(toRectCenter, zoomed), translation(-width / 2, -height / 2));
-}
-
-export function measureSurface(
-  element: HTMLElement | null,
-  viewport: Viewport | undefined
-): Matrix {
-  const content = fromViewport(viewport ?? {});
-  if (!element) return content;
-  const { clientLeft, clientTop, scrollLeft, scrollTop } = element;
-  const paddingBox = translation(clientLeft - scrollLeft, clientTop - scrollTop);
-  return multiply(multiply(borderBoxMatrix(element), paddingBox), content);
+  return useContext(SurfaceContext);
 }
 
 export type SurfaceProps = HTMLAttributes<HTMLDivElement> & {
@@ -68,21 +29,25 @@ export type SurfaceProps = HTMLAttributes<HTMLDivElement> & {
   style?: CSSProperties;
 };
 
+function useMeasuredSurface(
+  element: RefObject<HTMLElement | null>,
+  viewport: Viewport | undefined
+): SurfaceHandle {
+  const latestViewport = useLatest(viewport);
+  const [handle] = useState(() =>
+    createSurface({ element: () => element.current, viewport: () => latestViewport.current })
+  );
+  const { zoom, pan } = viewport ?? {};
+  useEffect(() => handle.invalidate(), [handle, zoom, pan?.x, pan?.y]);
+  return handle;
+}
+
 export const Surface = forwardRef(function Surface(
   { viewport, children, style, ...rest }: SurfaceProps,
   ref: Ref<SurfaceHandle>
 ) {
   const element = useRef<HTMLDivElement>(null);
-  const latestViewport = useLatest(viewport);
-
-  const handle = useMemo<SurfaceHandle>(
-    () => ({
-      getMatrix: () => measureSurface(element.current, latestViewport.current),
-      element: () => element.current,
-    }),
-    [latestViewport]
-  );
-
+  const handle = useMeasuredSurface(element, viewport);
   useImperativeHandle(ref, () => handle, [handle]);
 
   return (

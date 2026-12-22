@@ -3,8 +3,16 @@ import { StrictMode, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Surface, snapToFrames, snapToGrid, useFrame } from '../src';
-import type { Frame, Transaction, UseFrameOptions, UseFrameResult } from '../src';
+import { Surface, aabb, snapToFrames, snapToGrid, useFrame } from '../src';
+import type {
+  Frame,
+  Guide,
+  SnapContext,
+  Snapper,
+  Transaction,
+  UseFrameOptions,
+  UseFrameResult,
+} from '../src';
 
 const start: Frame = { x: 10, y: 10, width: 100, height: 50, rotation: 0 };
 
@@ -169,6 +177,92 @@ describe('useFrame', () => {
     });
   });
 
+  describe('drag threshold', () => {
+    const cases = [
+      { testId: 'box', kind: 'move' },
+      { testId: 'handle', kind: 'resize' },
+      { testId: 'rotate', kind: 'rotate' },
+    ];
+
+    const press = (testId: string, options: Partial<UseFrameOptions> = {}) => {
+      const state = { frame: start };
+      const onFrame = vi.fn();
+      const onTransaction = vi.fn();
+      render(
+        <Harness
+          {...options}
+          expose={next => (state.frame = next)}
+          onFrame={onFrame}
+          onTransaction={onTransaction}
+        />
+      );
+      const target = screen.getByTestId(testId);
+      fireEvent.pointerDown(target, pointer(60, 5));
+      return {
+        state,
+        onFrame,
+        onTransaction,
+        moveTo: (x: number, y: number) => {
+          fireEvent.pointerMove(target, pointer(x, y));
+          return nextFrame();
+        },
+        releaseAt: (x: number, y: number) => fireEvent.pointerUp(target, pointer(x, y)),
+      };
+    };
+
+    it.each(cases)('treats a $kind of less than 3 pixels as a click', async ({ testId }) => {
+      const { onFrame, onTransaction, moveTo, releaseAt } = press(testId);
+      await moveTo(62, 7);
+      fireEvent.keyDown(window, { key: 'Shift', shiftKey: true });
+      await nextFrame();
+      expect(onFrame).not.toHaveBeenCalled();
+      expect(phasesOf(onTransaction)).toEqual(['start']);
+      releaseAt(62, 7);
+      expect(onFrame.mock.calls).toEqual([[start]]);
+      expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
+      expect(onTransaction.mock.lastCall?.[0].delta).toEqual({});
+    });
+
+    it('measures from the press point once it is crossed', async () => {
+      const { state, moveTo } = press('box');
+      await moveTo(62, 5);
+      expect(state.frame.x).toBe(10);
+      await moveTo(63, 5);
+      expect(state.frame.x).toBe(13);
+    });
+
+    it('stays crossed when the pointer returns', async () => {
+      const { state, moveTo, releaseAt } = press('box');
+      await moveTo(80, 5);
+      await moveTo(61, 5);
+      expect(state.frame.x).toBe(11);
+      releaseAt(61, 5);
+      expect(state.frame.x).toBe(11);
+    });
+
+    it('can be crossed by the release itself', () => {
+      const { state, releaseAt } = press('box');
+      releaseAt(63, 5);
+      expect(state.frame.x).toBe(13);
+    });
+
+    it('is configurable', async () => {
+      const { state, moveTo } = press('box', { dragThreshold: 10 });
+      await moveTo(69, 5);
+      expect(state.frame.x).toBe(10);
+      await moveTo(70, 5);
+      expect(state.frame.x).toBe(20);
+    });
+
+    it('reacts to the first pixel when it is 0', async () => {
+      const { state, onFrame, moveTo } = press('box', { dragThreshold: 0 });
+      await moveTo(60, 5);
+      expect(onFrame).not.toHaveBeenCalled();
+      await moveTo(61, 5);
+      expect(state.frame.x).toBe(11);
+    });
+  });
+
   describe('interactive elements', () => {
     const outerElements: [string, () => HTMLElement][] = [
       [
@@ -288,6 +382,25 @@ describe('useFrame', () => {
       await nextFrame();
       expect(frame).toEqual(start);
       expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'cancel']);
+    });
+
+    it('stays cancelled when the app cancels from onChange', async () => {
+      const onTransaction = vi.fn();
+      const results: UseFrameResult[] = [];
+      const onFrame = vi.fn().mockImplementationOnce(() => results.at(-1)?.cancel());
+      render(
+        <Harness
+          onFrame={onFrame}
+          onTransaction={onTransaction}
+          exposeResult={result => results.push(result)}
+        />
+      );
+      const box = screen.getByTestId('box');
+      fireEvent.pointerDown(box, pointer(0, 0));
+      fireEvent.pointerMove(box, pointer(30, 0));
+      await nextFrame();
+      expect(phasesOf(onTransaction)).toEqual(['start', 'cancel']);
+      expect(results.at(-1)).toMatchObject({ isActive: false, frame: start });
     });
 
     it('keeps the drag alive when disabled goes from undefined to false', () => {
@@ -492,6 +605,184 @@ describe('useFrame', () => {
       expect(frame).toMatchObject({ x: 0, width: 100 });
       fireEvent.keyDown(box, { key: 'ArrowLeft' });
       expect(frame).toMatchObject({ x: 0, width: 100 });
+    });
+  });
+
+  describe('rotating against bounds', () => {
+    const bounds: Frame = { x: 0, y: 0, width: 130, height: 60, rotation: 0 };
+    const renderBounded = (constraints: UseFrameOptions['constraints'] = { bounds }) => {
+      const state = { frame: start };
+      render(
+        <Harness
+          initial={{ ...start, y: 5 }}
+          constraints={{ bounds, ...constraints }}
+          expose={next => (state.frame = next)}
+        />
+      );
+      return state;
+    };
+    const expectAgainstBounds = (frame: Frame) => {
+      const box = aabb(frame);
+      expect(frame.rotation).toBeGreaterThan(0);
+      expect(frame.rotation).toBeLessThan(15);
+      expect(box.height).toBeCloseTo(60, 6);
+      expect(box.y).toBeCloseTo(0, 6);
+    };
+
+    it('stops a pointer rotation at the closest angle that fits', () => {
+      const state = renderBounded();
+      const target = screen.getByTestId('rotate');
+      fireEvent.pointerDown(target, pointer(60, 0));
+      fireEvent.pointerUp(target, pointer(75, 0));
+      expectAgainstBounds(state.frame);
+    });
+
+    it('stops a keyboard rotation at the closest angle that fits', () => {
+      const state = renderBounded();
+      fireEvent.keyDown(screen.getByTestId('box'), { key: '}', ctrlKey: true, shiftKey: true });
+      expectAgainstBounds(state.frame);
+    });
+
+    it('stays on multiples of the rotation step from the keyboard', () => {
+      const state = renderBounded({ rotationStep: 15 });
+      fireEvent.keyDown(screen.getByTestId('box'), { key: ']', ctrlKey: true });
+      expect(state.frame.rotation).toBe(0);
+    });
+  });
+
+  describe('snapping against bounds', () => {
+    const drag = async (
+      testId: string,
+      from: [number, number],
+      to: [number, number],
+      options: Partial<UseFrameOptions> & { initial?: Frame }
+    ) => {
+      const state = { frame: start, guides: [] as Guide[] };
+      render(
+        <Harness
+          {...options}
+          exposeResult={({ frame, guides }) => Object.assign(state, { frame, guides })}
+        />
+      );
+      const target = screen.getByTestId(testId);
+      fireEvent.pointerDown(target, pointer(...from));
+      fireEvent.pointerMove(target, pointer(...to));
+      await nextFrame();
+      return state;
+    };
+    const axesOf = (guides: Guide[]) => guides.map(({ axis }) => axis);
+
+    it('keeps the snap on the other axis when one axis leaves the bounds', async () => {
+      const { frame, guides } = await drag('box', [0, 0], [-10, 88], {
+        constraints: { bounds: { x: 0, y: 0, width: 500, height: 500, rotation: 0 } },
+        snap: snapToFrames([{ x: -2, y: 100, width: 20, height: 10, rotation: 0 }]),
+      });
+      expect(frame).toMatchObject({ x: 0, y: 100 });
+      expect(axesOf(guides)).toEqual(['y']);
+    });
+
+    it.each(['align', 'gap'] as const)('drops only the rejected %s guides', async kind => {
+      const snap: Snapper = candidate => ({
+        frame: { ...candidate, x: candidate.x + 2, y: candidate.y + 3 },
+        guides: [
+          { axis: 'x', position: 1, kind },
+          { axis: 'y', position: 2, kind },
+          { axis: 'x', position: 3, kind },
+        ],
+      });
+      const { frame, guides } = await drag('box', [0, 0], [0, 50], {
+        constraints: { bounds: { x: 0, y: 0, width: 500, height: 110, rotation: 0 } },
+        snap,
+      });
+      expect(frame).toMatchObject({ x: 12, y: 60 });
+      expect(guides.map(({ position }) => position)).toEqual([1, 3]);
+    });
+
+    it('drops the whole snap when both axes leave the bounds', async () => {
+      const { frame, guides } = await drag('box', [0, 0], [-10, -10], {
+        constraints: { bounds: { x: 0, y: 0, width: 500, height: 500, rotation: 0 } },
+        snap: snapToFrames([{ x: -2, y: -3, width: 20, height: 200, rotation: 0 }]),
+      });
+      expect(frame).toMatchObject({ x: 0, y: 0 });
+      expect(guides).toEqual([]);
+    });
+
+    it('snaps a moved frame that is taller than its bounds', async () => {
+      const { frame, guides } = await drag('box', [0, 0], [88, 0], {
+        constraints: { bounds: { x: 0, y: 0, width: 500, height: 40, rotation: 0 } },
+        snap: snapToFrames([{ x: 100, y: 200, width: 20, height: 10, rotation: 0 }]),
+      });
+      expect(frame).toMatchObject({ x: 100, y: 0 });
+      expect(axesOf(guides)).toEqual(['x']);
+    });
+
+    it('snaps a resize of a frame that already sticks out', async () => {
+      const { frame } = await drag('handle', [110, 20], [198, 20], {
+        constraints: { bounds: { x: 0, y: 20, width: 500, height: 500, rotation: 0 } },
+        snap: snapToFrames([{ x: 200, y: 200, width: 50, height: 10, rotation: 0 }]),
+      });
+      expect(frame).toEqual({ ...start, width: 190 });
+    });
+
+    it('rejects a resize snap that sticks out further', async () => {
+      const { frame, guides } = await drag('handle', [110, 20], [180, 20], {
+        constraints: { bounds: { x: 0, y: 0, width: 105, height: 500, rotation: 0 } },
+        snap: snapToFrames([{ x: 113, y: 200, width: 50, height: 10, rotation: 0 }]),
+      });
+      expect(frame).toEqual(start);
+      expect(guides).toEqual([]);
+    });
+
+    it('rejects a rotation snap that leaves the bounds', async () => {
+      const { frame } = await drag('rotate', [60, 0], [62, 60], {
+        dragThreshold: 0,
+        constraints: { bounds: { x: 0, y: 0, width: 130, height: 70, rotation: 0 } },
+        snap: candidate => ({ frame: { ...candidate, rotation: 90 }, guides: [] }),
+      });
+      expect(frame.rotation).not.toBe(90);
+    });
+
+    it('snaps a moved frame that is smaller than the minimum size', async () => {
+      const { frame } = await drag('box', [0, 0], [88, 0], {
+        constraints: { minWidth: 200 },
+        snap: snapToFrames([{ x: 100, y: 200, width: 20, height: 10, rotation: 0 }]),
+      });
+      expect(frame.x).toBe(100);
+    });
+  });
+
+  describe('ratio in the snap context', () => {
+    const contextFor = (testId: string, options: Partial<UseFrameOptions>, extra: object = {}) => {
+      const contexts: SnapContext[] = [];
+      render(
+        <Harness
+          {...options}
+          snap={(_candidate, context) => {
+            contexts.push(context);
+            return null;
+          }}
+        />
+      );
+      const target = screen.getByTestId(testId);
+      fireEvent.pointerDown(target, pointer(110, 20, extra));
+      fireEvent.pointerUp(target, pointer(150, 20, extra));
+      return contexts.at(-1);
+    };
+
+    it.each<[string, Partial<UseFrameOptions>, object, number]>([
+      ['the ratio is preserved', { constraints: { aspectRatio: 'preserve' } }, {}, 2],
+      ['the ratio is a number', { constraints: { aspectRatio: 1.5 } }, {}, 1.5],
+      ['Shift is held', {}, { shiftKey: true }, 2],
+    ])('is present when %s', (_name, options, extra, ratio) => {
+      expect(contextFor('handle', options, extra)?.aspectRatio).toBe(ratio);
+    });
+
+    it.each<[string, string, Partial<UseFrameOptions>, object]>([
+      ['a free resize', 'handle', {}, {}],
+      ['Shift with modifiers off', 'handle', { modifiers: false }, { shiftKey: true }],
+      ['a move', 'box', { constraints: { aspectRatio: 'preserve' } }, {}],
+    ])('is absent for %s', (_name, testId, options, extra) => {
+      expect(contextFor(testId, options, extra)).not.toHaveProperty('aspectRatio');
     });
   });
 

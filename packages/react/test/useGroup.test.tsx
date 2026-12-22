@@ -171,6 +171,15 @@ describe('useGroup', () => {
     expect(state.items).toBe(before);
   });
 
+  it('does not rewrite members when the pointer barely moves', () => {
+    const { state } = setup();
+    const before = state.items;
+    const drag = screen.getByTestId('drag');
+    fireEvent.pointerDown(drag, pointer(5, 5));
+    fireEvent.pointerUp(drag, pointer(7, 5));
+    expect(state.items).toBe(before);
+  });
+
   it('restores the original members when the drag is cancelled', () => {
     const { state } = setup();
     const before = state.items;
@@ -181,6 +190,73 @@ describe('useGroup', () => {
       fireEvent.keyDown(window, { key: 'Escape' });
     });
     expect(state.items.map(item => item.frame)).toEqual(before.map(item => item.frame));
+  });
+
+  describe('keyboard mode', () => {
+    const xs = (items: Item[]) => items.map(item => item.frame.x);
+
+    it('moves every member in one transaction, even before React renders', () => {
+      const onTransaction = vi.fn<(t: GroupTransaction) => void>();
+      const { state, root } = setup({ onTransaction });
+      fireEvent.keyDown(root, { key: 'Enter' });
+      expect(state.group.isActive).toBe(true);
+      act(() => {
+        fireEvent.keyDown(root, { key: 'ArrowRight' });
+        fireEvent.keyDown(root, { key: 'ArrowRight', shiftKey: true });
+      });
+      fireEvent.keyDown(root, { key: 'ArrowRight' });
+      expect(xs(state.items)).toEqual([12, 212]);
+      expect(state.group.frame?.x).toBe(12);
+      fireEvent.keyDown(root, { key: 'Enter' });
+      const all = onTransaction.mock.calls.map(([t]) => t);
+      expect(all.map(t => t.phase)).toEqual(['start', 'update', 'update', 'update', 'end']);
+      expect(new Set(all.map(t => t.id)).size).toBe(1);
+      expect(all.at(-1)?.members.map(member => [member.initial.x, member.frame.x])).toEqual([
+        [0, 12],
+        [200, 212],
+      ]);
+      expect(state.group.isActive).toBe(false);
+    });
+
+    it('keeps the rotation of the group between keys and after it ends', () => {
+      const { state, root } = setup();
+      fireEvent.keyDown(root, { key: 'Enter' });
+      for (let step = 0; step < 3; step += 1) {
+        fireEvent.keyDown(root, { key: ']', ctrlKey: true, shiftKey: true });
+      }
+      expect(state.group.frame?.rotation).toBeCloseTo(45, 6);
+      expect(state.group.isActive).toBe(true);
+      fireEvent.keyDown(root, { key: 'Enter' });
+      expect(state.group.frame?.rotation).toBeCloseTo(45, 6);
+    });
+
+    it('restores every member with Escape', () => {
+      const { state, root } = setup();
+      fireEvent.keyDown(root, { key: 'Enter' });
+      fireEvent.keyDown(root, { key: 'ArrowRight' });
+      fireEvent.keyDown(root, { key: 'ArrowRight', altKey: true });
+      fireEvent.keyDown(root, { key: 'Escape' });
+      expect(state.items.map(item => item.frame)).toEqual(initial.map(item => item.frame));
+    });
+
+    it('cancels when the items change', () => {
+      const onTransaction = vi.fn<(t: GroupTransaction) => void>();
+      const { state, root } = setup({ onTransaction });
+      fireEvent.keyDown(root, { key: 'Enter' });
+      act(() => state.setItems(state.items.slice(0, 1)));
+      expect(onTransaction.mock.calls.map(([t]) => t.phase)).toEqual(['start', 'cancel']);
+    });
+
+    it('drags from the nudged members when the pointer takes over', () => {
+      const { state, root } = setup();
+      const drag = screen.getByTestId('drag');
+      fireEvent.keyDown(root, { key: 'Enter' });
+      fireEvent.keyDown(root, { key: 'ArrowRight' });
+      expect(state.group.isActive).toBe(true);
+      fireEvent.pointerDown(drag, pointer(0, 0));
+      fireEvent.pointerUp(drag, pointer(30, 0));
+      expect(xs(state.items)).toEqual([31, 231]);
+    });
   });
 
   describe('interrupted drags', () => {
