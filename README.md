@@ -63,17 +63,17 @@ The frame is yours. Put it in `useState`, Zustand, Jotai, Yjs or a database row.
 
 Open issues on the libraries this replaces cluster into five problems. Each one is a consequence of the library reading and writing the DOM.
 
-| Problem                                                  | Frameable                                                                                       |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Resize and rotate math drifts, subpixel rounding         | Deltas are computed from the initial pointer, never accumulated                                 |
-| Breaks when a parent is zoomed or transformed            | `Surface` converts screen pixels to surface units with an explicit matrix                       |
-| Inputs and editable text inside the element stop working | Pointer downs on `input`, `textarea`, `button`, `a`, `[contenteditable]` are ignored by default |
-| Snapping is a wall of boolean flags                      | A snapper is a function: `(candidate, ctx) => { frame, guides }`                                |
-| No keyboard, no screen reader                            | Arrow keys, modifiers and ARIA attributes ship with `getKeyboardProps()`                        |
+| Problem                                                  | Frameable                                                                                    |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Resize and rotate math drifts, subpixel rounding         | Deltas are computed from the initial pointer, never accumulated                              |
+| Breaks when a parent is zoomed or transformed            | `Surface` converts screen pixels to surface units with an explicit matrix                    |
+| Inputs and editable text inside the element stop working | Pointer downs on `input`, `textarea`, `button`, `a` and editable text are ignored by default |
+| Snapping is a wall of boolean flags                      | A snapper is a function: `(candidate, ctx) => { frame, guides }`                             |
+| No keyboard, no screen reader                            | Arrow keys, modifiers and ARIA attributes ship with `getKeyboardProps()`                     |
 
 ## Zoomed canvases
 
-Pass your zoom and pan to `Surface` and every interaction resolves in surface units. Or omit `viewport` and let `Surface` measure its own element, which also handles CSS `zoom` and `transform: scale()` on ancestors.
+Pass your zoom and pan to `Surface` and every interaction resolves in surface units. Or omit `viewport` and let `Surface` measure its own element, which also handles CSS `zoom`, `transform: scale()` and `transform: rotate()` on ancestors.
 
 ```tsx
 <Surface viewport={{ zoom, pan }} style={{ position: 'absolute', inset: 0 }}>
@@ -92,24 +92,32 @@ Pass your zoom and pan to `Surface` and every interaction resolves in surface un
 
 ### `useFrame(options)`
 
-| Option                | Type                   | Description                                                                                                |
-| --------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `frame`               | `Frame`                | Controlled value: `{ x, y, width, height, rotation }` in surface units                                     |
-| `onChange`            | `(frame) => void`      | Called on every animation frame during an interaction and once at the end                                  |
-| `onTransaction`       | `(t) => void`          | Full lifecycle: `start`, `update`, `end`, `cancel` with `initial`, `frame`, `delta`, `modifiers`, `source` |
-| `constraints`         | `Constraints`          | `minWidth`, `minHeight`, `maxWidth`, `maxHeight`, `aspectRatio`, `bounds`, `operations`, `rotationStep`    |
-| `snap`                | `Snapper \| Snapper[]` | Composable snapping, see below                                                                             |
-| `snapThreshold`       | `number`               | Snap distance in screen pixels. Default `4`                                                                |
-| `disabled`            | `boolean`              | Removes all listeners, keeps props stable                                                                  |
-| `interactiveSelector` | `string \| false`      | Elements that should receive pointer events instead of starting a drag                                     |
-| `modifiers`           | `boolean`              | Set to `false` to turn off the Shift and Alt behaviors below                                               |
-| `label`               | `string`               | Accessible name for the frame                                                                              |
+| Option                | Type                   | Description                                                                                                        |
+| --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `frame`               | `Frame`                | Controlled value: `{ x, y, width, height, rotation }` in surface units                                             |
+| `onChange`            | `(frame) => void`      | Called on every animation frame during an interaction and once at the end                                          |
+| `onTransaction`       | `(t) => void`          | Full lifecycle: `start`, `update`, `end`, `cancel` with `initial`, `frame`, `delta`, `modifiers`, `source`         |
+| `constraints`         | `Constraints`          | `minWidth`, `minHeight`, `maxWidth`, `maxHeight`, `aspectRatio`, `bounds`, `operations`, `rotationStep`, see below |
+| `snap`                | `Snapper \| Snapper[]` | Composable snapping, see below                                                                                     |
+| `snapThreshold`       | `number`               | Snap distance in screen pixels. Default `4`                                                                        |
+| `disabled`            | `boolean`              | Handlers stay attached but do nothing. Turning it on mid-interaction cancels the live transaction                  |
+| `interactiveSelector` | `string \| false`      | Elements inside the frame, not its ancestors, that should receive pointer events instead of starting a drag        |
+| `modifiers`           | `boolean`              | Set to `false` to turn off the Shift and Alt behaviors below                                                       |
+| `label`               | `string`               | Accessible name for the frame                                                                                      |
 
-Returns `{ frame, isActive, transaction, guides, cancel, getDragProps, getHandleProps, getRotateProps, getKeyboardProps }`. Spread the prop getters on your elements. Handles are named `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`.
+Returns `{ frame, isActive, transaction, guides, operations, cancel, getDragProps, getHandleProps, getRotateProps, getKeyboardProps }`. Spread the prop getters on your elements. `operations` lists the allowed operations, so you can skip the handles you do not need. Handles are named `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`.
+
+A click without movement never changes the frame, even with snapping on. Unmounting mid-interaction emits `cancel`. The default `interactiveSelector` does not treat `contenteditable="false"` as editable.
+
+### Constraints
+
+- `bounds` is a `Frame`. A move is pushed back inside. A resize stops the dragged edge at the bounds and keeps the opposite edge fixed. Rotating is not limited by `bounds`.
+- `rotationStep` applies to pointer and keyboard rotation. Each key press goes to the next multiple. `Shift` uses 15° instead.
+- `operations` limits the frame to some of `move`, `resize` and `rotate`. All are allowed by default.
 
 ### Modifiers
 
-Same semantics as Figma, on by default.
+Same semantics as Figma, on by default. Pressing or releasing a modifier mid-drag applies immediately, without moving the pointer.
 
 - `Shift` while resizing keeps the aspect ratio. While rotating, snaps to 15°. While moving, locks to one axis.
 - `Alt` while resizing scales from the center.
@@ -117,12 +125,12 @@ Same semantics as Figma, on by default.
 
 ### Keyboard
 
-| Keys                   | Action                            |
-| ---------------------- | --------------------------------- |
-| Arrows                 | Move by 1                         |
-| `Shift` + Arrows       | Move by 10                        |
-| `Alt` + Arrows         | Resize from the bottom-right      |
-| `Cmd`/`Ctrl` + `[` `]` | Rotate by 1°, by 15° with `Shift` |
+| Keys                   | Action                                                                      |
+| ---------------------- | --------------------------------------------------------------------------- |
+| Arrows                 | Move by 1                                                                   |
+| `Shift` + Arrows       | Move by 10                                                                  |
+| `Alt` + Arrows         | Resize from the bottom-right                                                |
+| `Cmd`/`Ctrl` + `[` `]` | Rotate by 1° or to the next multiple of `rotationStep`, by 15° with `Shift` |
 
 ### Snapping
 
@@ -132,7 +140,7 @@ import { snapToFrames, snapToGrid } from 'frameable';
 useFrame({ frame, onChange, snap: [snapToGrid(8), snapToFrames(otherFrames)] });
 ```
 
-`snapThreshold` is in screen pixels, converted to surface units through the current zoom. Keyboard nudges are never snapped. `snapToFrames(frames, { edges, centers })` aligns edges and centers to other frames and returns the guides to draw. A snap that would break `minWidth`, `maxHeight`, `bounds` or a locked aspect ratio is discarded. A custom snapper is a pure function. Return `null` to pass through.
+`snapThreshold` is in screen pixels, converted to surface units through the current zoom. Keyboard nudges are never snapped. `snapToGrid(size)` rounds the position when moving. When resizing, it rounds only the dimension being dragged and keeps the opposite edge fixed. `snapToFrames(frames, { edges, centers })` aligns edges and centers to other frames and returns the guides to draw. A snap that would break `minWidth`, `maxHeight`, `bounds` or a locked aspect ratio is discarded. A custom snapper is a pure function. Return `null` to pass through.
 
 ```ts
 const snapToBaseline: Snapper = (candidate, ctx) => {
@@ -178,7 +186,7 @@ const sel = useSelection({
 
 ### `useGroup(options)` and `Transformer`
 
-`useGroup` turns N items into one transformable frame and applies every change back to them. It calls `useFrame` internally, so it returns the same prop getters (`getDragProps`, `getHandleProps`, `getRotateProps`, `getKeyboardProps`) plus `frame`, `guides` and `isActive`. `Transformer` is the one styled component, built on the same controller.
+`useGroup` turns N items into one transformable frame and applies every change back to them. It calls `useFrame` internally, so it returns the same prop getters (`getDragProps`, `getHandleProps`, `getRotateProps`, `getKeyboardProps`) plus `frame`, `guides`, `operations` and `isActive`. `Transformer` is the one styled component, built on the same controller.
 
 ```tsx
 import 'frameable/transformer.css';
@@ -198,11 +206,13 @@ const group = useGroup({
 - To drag the group from the members themselves, spread `group.getDragProps()` on each selected member and render `<Transformer draggable={false} />`. Members stay clickable and `Shift` + click keeps working.
 - `constraints` apply to the group box, not to each member.
 - A `Frame` cannot represent shear, so a non-uniform scale is only exact for members aligned to the group axes in quarter turns. `nonUniformScale` decides what happens otherwise. `'lock'` (default) keeps the aspect ratio of the group while any member is turned off the group axes, so every resize stays exact. `'approximate'` allows free resizing and fits each turned member to its stretched axis, keeping its area. When all members share one rotation, the group adopts it and resizes freely and exactly.
-- `Transformer` also works alone with `frame` and `onChange`, accepts every `useFrame` option plus `handles`, `rotate`, `draggable`, `zoom`, `className` and `onGuidesChange`. Pass the viewport `zoom` so handles and outline keep their on-screen size. Style it with `--frameable-color` and `--frameable-handle-size`.
+- `Transformer` also works alone with `frame` and `onChange`, accepts every `useFrame` option plus `handles`, `rotate`, `draggable`, `zoom`, `className` and `onGuidesChange`. Pass the viewport `zoom` so handles and outline keep their on-screen size. It hides the handles for operations that `constraints.operations` excludes. Style it with `--frameable-color` and `--frameable-handle-size`, which can be set on any ancestor.
 
 ### `Surface`
 
 Provides the coordinate system. Renders a `div`, accepts `viewport={{ zoom, pan }}` and any div props. Exposes `getMatrix()` through its ref so you can convert pointer positions yourself.
+
+`Surface` accounts for its own border and scroll position, and for rotated ancestors. It is measured when an interaction starts, so scrolling or zooming mid-drag is not tracked.
 
 ### `frameable-core`
 
@@ -223,7 +233,7 @@ Everything above is built on pure functions with no React and no DOM: `move`, `r
 | Snapping                    | function             | flags          | grid only    | no                 |
 | Keyboard                    | yes                  | no             | no           | no                 |
 | Headless                    | yes                  | no             | no           | yes                |
-| Size, min+gzip              | 5.1 kB + 3.6 kB core | 106 kB         | not measured | 8 kB               |
+| Size, min+gzip              | 6.1 kB + 4.2 kB core | 106 kB         | not measured | 8 kB               |
 
 Frameable is complementary to `@dnd-kit/react` and `pragmatic-drag-and-drop`. Use those when the question is "where in this list does this go". Use Frameable when the question is "what are the coordinates of this thing now".
 

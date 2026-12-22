@@ -16,6 +16,9 @@ Where the shipped API differs from the sections below:
 - **`SnapContext`** is `{ kind, handle, threshold, source, modifiers, initial }`, not `{ transaction, surface, threshold }`. `snapThreshold` is in screen pixels. Keyboard nudges are not snapped.
 - **`Constraints.bounds`** is a `Frame`. The `'parent'` form is not implemented.
 - **`getKeyboardProps`** does not start a keyboard transaction on `Enter`.
+- **`disabled`** keeps the handlers attached and makes them do nothing. Turning it on mid-interaction cancels the live transaction.
+- **`interactiveSelector`** does not match `contenteditable="false"` by default.
+- **`Surface`** measures its element at the start of every interaction, also when `viewport` is passed.
 
 Not shipped yet: `snapToBounds`, `useAnnouncer`, `surface.invalidate()`, remapping modifiers per interaction, `usePinch`, Vue bindings.
 
