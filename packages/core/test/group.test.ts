@@ -167,6 +167,69 @@ describe('applyToGroup with a member turned off the group axes', () => {
   });
 });
 
+describe('applyToGroup with flat members', () => {
+  const vertical: Frame = { x: 50, y: 20, width: 0, height: 100, rotation: 0 };
+  const horizontal: Frame = { x: 10, y: 90, width: 100, height: 0, rotation: 0 };
+  const dot: Frame = { x: 30, y: 30, width: 0, height: 0, rotation: 25 };
+  const group: Frame = { x: 0, y: 0, width: 200, height: 200, rotation: 0 };
+
+  function expectFrame(actual: Frame, expected: Frame) {
+    for (const key of ['x', 'y', 'width', 'height', 'rotation'] as const) {
+      expect(actual[key], key).toBeCloseTo(expected[key], 9);
+    }
+  }
+
+  it('moves them without changing size or rotation', () => {
+    const members = [
+      vertical,
+      { ...vertical, rotation: 30 },
+      { ...vertical, rotation: -120 },
+      { ...horizontal, rotation: 30 },
+      dot,
+    ];
+    const next = applyToGroup(members, group, { ...group, x: 15, y: -5 });
+    next.forEach((frame, index) => {
+      const member = members[index]!;
+      expectFrame(frame, { ...member, x: member.x + 15, y: member.y - 5 });
+    });
+  });
+
+  it('scales a zero-width member along its own axis', () => {
+    const [upright, tilted] = applyToGroup([vertical, { ...vertical, rotation: 30 }], group, {
+      ...group,
+      width: 600,
+      height: 400,
+    });
+    expect(upright).toMatchObject({ width: 0, height: 200, rotation: 0 });
+    const axis = { x: 3 * -50, y: 2 * 100 * Math.cos(Math.PI / 6) };
+    expect(tilted!.width).toBe(0);
+    expect(tilted!.height).toBeCloseTo(Math.hypot(axis.x, axis.y), 9);
+    expect(tilted!.rotation).toBeCloseTo((Math.atan2(-axis.x, axis.y) * 180) / Math.PI, 9);
+  });
+
+  it('scales a zero-height member along its own axis', () => {
+    const [flat] = applyToGroup([horizontal], group, { ...group, width: 600, height: 400 });
+    expect(flat).toMatchObject({ width: 300, height: 0, rotation: 0 });
+  });
+
+  it('rotates them with the group', () => {
+    const next = applyToGroup([vertical, horizontal, dot], group, { ...group, rotation: 40 });
+    expect(next.map(frame => frame.width)).toEqual([0, expect.closeTo(100, 9), 0]);
+    expect(next.map(frame => frame.height)).toEqual([expect.closeTo(100, 9), 0, 0]);
+    expect(next[0]!.rotation).toBeCloseTo(40, 9);
+    expect(next[1]!.rotation).toBeCloseTo(40, 9);
+    expect(next[2]!.rotation).toBeCloseTo(65, 9);
+  });
+
+  it('keeps the height and rotation of a member whose width axis collapses', () => {
+    const square: Frame = { x: 50, y: 50, width: 100, height: 100, rotation: 0 };
+    const [narrow] = applyToGroup([square], group, { ...group, width: 0 });
+    expectFrame(narrow!, { x: 0, y: 50, width: 0, height: 100, rotation: 0 });
+    const [turned] = applyToGroup([{ ...square, rotation: 90 }], group, { ...group, height: 0 });
+    expectFrame(turned!, { x: 100, y: -50, width: 0, height: 100, rotation: 90 });
+  });
+});
+
 describe('groupScaleIsExact', () => {
   const group: Frame = { x: 0, y: 0, width: 100, height: 100, rotation: 30 };
 

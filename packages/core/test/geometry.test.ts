@@ -90,6 +90,33 @@ describe('boxes', () => {
     expect(aabb(rotatedBox).y).toBeCloseTo(0);
   });
 
+  it('aligns a frame larger than the bounds with their left and top edges', () => {
+    const bounds = { x: 0, y: 0, width: 100, height: 100, rotation: 0 };
+    const wide = applyBounds({ x: -20, y: 0, width: 150, height: 50, rotation: 0 }, bounds);
+    expect(wide).toEqual({ x: 0, y: 0, width: 150, height: 50, rotation: 0 });
+    expect(applyBounds(wide, bounds)).toEqual(wide);
+    const tall = applyBounds({ x: 80, y: 30, width: 50, height: 150, rotation: 0 }, bounds);
+    expect(tall).toEqual({ x: 50, y: 0, width: 50, height: 150, rotation: 0 });
+    expect(applyBounds(tall, bounds)).toEqual(tall);
+  });
+
+  it('gives the same frame when applied twice', () => {
+    const bounds = { x: 10, y: 20, width: 100, height: 80, rotation: 0 };
+    for (let step = 0; step < 200; step += 1) {
+      const loose = {
+        x: ((step * 37) % 300) - 150,
+        y: ((step * 53) % 300) - 150,
+        width: (step * 17) % 160,
+        height: (step * 29) % 160,
+        rotation: ((step * 45) % 360) + (step % 3) * 10,
+      };
+      const once = applyBounds(loose, bounds);
+      const twice = applyBounds(once, bounds);
+      expect(twice.x).toBeCloseTo(once.x, 9);
+      expect(twice.y).toBeCloseTo(once.y, 9);
+    }
+  });
+
   it('reports deltas between frames', () => {
     expect(frameDelta(frame, { ...frame, x: 3, rotation: 350 })).toEqual({ x: 3, rotation: -10 });
   });

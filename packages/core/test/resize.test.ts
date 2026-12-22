@@ -121,3 +121,39 @@ describe('resize limits', () => {
     expect(next.height).toBe(0);
   });
 });
+
+describe('resize without a usable ratio', () => {
+  const flat: Frame[] = [
+    { ...base, width: 0 },
+    { ...base, height: 0 },
+    { ...base, width: 0, height: 0 },
+  ];
+
+  it('ignores preserveAspect when a side is zero', () => {
+    for (const start of flat) {
+      for (const handle of HANDLES) {
+        for (const delta of [
+          { x: 30, y: 20 },
+          { x: -30, y: -20 },
+          { x: 0, y: 0 },
+        ]) {
+          const locked = resize(start, { handle, delta, preserveAspect: true });
+          expect(locked).toEqual(resize(start, { handle, delta }));
+          expect(Object.values(locked).every(Number.isFinite)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('still applies an explicit ratio to a flat frame', () => {
+    const next = resize(flat[0]!, { handle: 'e', delta: { x: 60, y: 0 }, aspectRatio: 2 });
+    expect(next).toMatchObject({ width: 60, height: 30 });
+  });
+
+  it('ignores an explicit ratio that is not positive', () => {
+    for (const aspectRatio of [0, -1]) {
+      const options = { handle: 'se', delta: { x: 10, y: 10 } } as const;
+      expect(resize(base, { ...options, aspectRatio })).toEqual(resize(base, options));
+    }
+  });
+});

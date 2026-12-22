@@ -1,4 +1,4 @@
-import { HANDLE_DIRECTION, aabb } from './geometry';
+import { HANDLE_DIRECTION, aabb, resizeAround } from './geometry';
 import type { Frame, Guide, Point, SnapContext, Snapper, SnapResult } from './types';
 
 export function runSnappers(
@@ -34,12 +34,17 @@ export function snapToGrid(size: number | Point): Snapper {
       };
     }
     if (ctx.kind === 'resize') {
+      const width = Math.max(grid.x, roundTo(candidate.width, grid.x));
+      const height = Math.max(grid.y, roundTo(candidate.height, grid.y));
+      if (!ctx.handle) return { frame: { ...candidate, width, height }, guides: [] };
+      const [hx, hy] = HANDLE_DIRECTION[ctx.handle];
       return {
-        frame: {
-          ...candidate,
-          width: Math.max(grid.x, roundTo(candidate.width, grid.x)),
-          height: Math.max(grid.y, roundTo(candidate.height, grid.y)),
-        },
+        frame: resizeAround(
+          candidate,
+          ctx.modifiers?.alt ? [0, 0] : [-hx, -hy],
+          hx === 0 ? candidate.width : width,
+          hy === 0 ? candidate.height : height
+        ),
         guides: [],
       };
     }
