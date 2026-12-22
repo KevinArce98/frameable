@@ -2,7 +2,6 @@ node_modules/
 dist/
 coverage/
 .vite/
-.eslintcache
 *.tsbuildinfo
 *.tgz
 *.log
