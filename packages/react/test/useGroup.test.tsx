@@ -183,6 +183,88 @@ describe('useGroup', () => {
     expect(state.items.map(item => item.frame)).toEqual(before.map(item => item.frame));
   });
 
+  describe('interrupted drags', () => {
+    const nextFrame = () =>
+      act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+
+    const startDrag = async (onTransaction: (t: GroupTransaction) => void) => {
+      const onUpdates = vi.fn();
+      function Probe({ items, disabled }: { items: Item[]; disabled: boolean }) {
+        const group = useGroup({
+          items,
+          getFrame: item => item.frame,
+          onChange: onUpdates,
+          onTransaction,
+          disabled,
+        });
+        return <div data-testid="probe" {...group.getDragProps()} />;
+      }
+      const view = render(<Probe items={initial} disabled={false} />);
+      const probe = screen.getByTestId('probe');
+      fireEvent.pointerDown(probe, pointer(0, 0));
+      fireEvent.pointerMove(probe, pointer(30, 10));
+      await nextFrame();
+      return {
+        unmount: view.unmount,
+        update: (items: Item[], disabled: boolean) =>
+          view.rerender(<Probe items={items} disabled={disabled} />),
+        lastXs: () => onUpdates.mock.lastCall?.[0].map((update: GroupUpdate) => update.frame.x),
+      };
+    };
+
+    it.each<[string, (drag: Awaited<ReturnType<typeof startDrag>>) => void]>([
+      ['it unmounts', drag => drag.unmount()],
+      ['it becomes disabled', drag => drag.update(initial, true)],
+      ['its items change', drag => drag.update(initial.slice(0, 1), false)],
+      ['its items are emptied', drag => drag.update([], false)],
+    ])('cancels exactly once when %s', async (_name, interrupt) => {
+      const onTransaction = vi.fn();
+      const drag = await startDrag(onTransaction);
+      expect(drag.lastXs()).toEqual([30, 230]);
+      interrupt(drag);
+      expect(onTransaction.mock.calls.map(([t]) => t.phase)).toEqual(['start', 'update', 'cancel']);
+      expect(drag.lastXs()).toEqual([0, 200]);
+    });
+  });
+
+  describe('identity', () => {
+    const renderResults = (first: Item[], second: Item[]) => {
+      const results: UseGroupResult[] = [];
+      function Probe({ items }: { items: Item[] }) {
+        const group = useGroup({
+          items: items.map(item => ({ ...item, frame: { ...item.frame } })),
+          getFrame: item => item.frame,
+          onChange: () => undefined,
+          constraints: { operations: ['move'] },
+        });
+        results.push(group);
+        return null;
+      }
+      const { rerender } = render(<Probe items={first} />);
+      rerender(<Probe items={second} />);
+      return results;
+    };
+    const single = (x: number): Item[] => [{ id: 'a', frame: { ...initial[0]!.frame, x } }];
+
+    it('keeps the result while ids and frame values are unchanged', () => {
+      const results = renderResults(initial, initial);
+      expect(results.length).toBeGreaterThan(1);
+      expect(results[0]?.operations).toEqual(['move']);
+      expect(new Set(results).size).toBe(1);
+    });
+
+    it('follows a changed frame value', () => {
+      const results = renderResults(single(0), single(5));
+      expect(results[0]?.frame?.x).toBe(0);
+      expect(results.at(-1)?.frame?.x).toBe(5);
+    });
+
+    it('does not loop when a frame holds NaN', () => {
+      const results = renderResults(single(NaN), single(NaN));
+      expect(results.at(-1)?.frame?.x).toBeNaN();
+    });
+  });
+
   describe('non-uniform scale', () => {
     const turned: Item[] = [
       { id: 'a', frame: { x: 0, y: 0, width: 100, height: 50, rotation: 0 } },

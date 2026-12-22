@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent, RefObject } from 'react';
 import { measureSurface, useSurface } from './Surface';
 import type { SurfaceHandle } from './Surface';
-import { DEFAULT_INTERACTIVE, readModifiers } from './useFrame';
+import { readModifiers, startsOnInteractive } from './useFrame';
 import { useLatest } from './useLatest';
 
 export type SelectionTransaction = {
@@ -99,7 +99,7 @@ type Session = {
   active: boolean;
   down: Modifiers;
   latest: { point: Point; modifiers: Modifiers };
-  removeKeyListener: () => void;
+  removeKeyListeners: () => void;
   raf: number;
 };
 
@@ -177,12 +177,19 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
     emit(s, 'update', ids, frame);
   }, [resolve, commit, emit]);
 
+  const schedule = useCallback(
+    (s: Session) => {
+      if (s.active && !s.raf) s.raf = requestAnimationFrame(flush);
+    },
+    [flush]
+  );
+
   const finish = useCallback(
     (cancel: boolean) => {
       const s = session.current;
       if (!s) return;
       if (s.raf) cancelAnimationFrame(s.raf);
-      s.removeKeyListener();
+      s.removeKeyListeners();
       session.current = null;
       try {
         s.target.releasePointerCapture(s.pointerId);
@@ -209,12 +216,9 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
     (event: PointerEvent<Element>) => {
       const { disabled, selected, surface, viewport, interactiveSelector } = latest.current;
       if (disabled || session.current || event.button !== 0) return;
-      const target = event.target as Element;
-      const owned = target.closest(OWNED_ELEMENT);
+      const owned = (event.target as Element).closest(OWNED_ELEMENT);
       if (owned && owned !== event.currentTarget && event.currentTarget.contains(owned)) return;
-      const selector =
-        interactiveSelector === undefined ? DEFAULT_INTERACTIVE : interactiveSelector;
-      if (selector && target !== event.currentTarget && target.closest(selector)) return;
+      if (startsOnInteractive(event, interactiveSelector)) return;
       event.preventDefault();
       const handle = surface?.current ?? (contextSurface.element() ? contextSurface : null);
       const matrix = handle
@@ -224,9 +228,15 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
       const start = screenToSurface(startScreen, matrix);
       const modifiers = readModifiers(event);
       const onKey = (keyEvent: globalThis.KeyboardEvent) => {
-        if (keyEvent.key === 'Escape') finish(true);
+        if (keyEvent.type === 'keydown' && keyEvent.key === 'Escape') return finish(true);
+        const next = readModifiers(keyEvent);
+        const { point, modifiers: previous } = s.latest;
+        if (next.shift === previous.shift && next.alt === previous.alt) return;
+        s.latest = { point, modifiers: next };
+        schedule(s);
       };
       window.addEventListener('keydown', onKey);
+      window.addEventListener('keyup', onKey);
       const s: Session = {
         id: `s${(selectionCounter += 1)}`,
         pointerId: event.pointerId,
@@ -238,13 +248,16 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
         active: false,
         down: modifiers,
         latest: { point: start, modifiers },
-        removeKeyListener: () => window.removeEventListener('keydown', onKey),
+        removeKeyListeners: () => {
+          window.removeEventListener('keydown', onKey);
+          window.removeEventListener('keyup', onKey);
+        },
         raf: 0,
       };
       session.current = s;
       emit(s, 'start', selected, null);
     },
-    [contextSurface, latest, finish, emit]
+    [contextSurface, latest, finish, schedule, emit]
   );
 
   const track = useCallback(
@@ -272,9 +285,9 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
       const s = session.current;
       if (!s || event.pointerId !== s.pointerId) return;
       track(s, event);
-      if (s.active && !s.raf) s.raf = requestAnimationFrame(flush);
+      schedule(s);
     },
-    [track, flush]
+    [track, schedule]
   );
 
   const onPointerUp = useCallback(
@@ -296,16 +309,8 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
     [finish]
   );
 
-  useEffect(
-    () => () => {
-      const s = session.current;
-      if (!s) return;
-      if (s.raf) cancelAnimationFrame(s.raf);
-      s.removeKeyListener();
-      session.current = null;
-    },
-    []
-  );
+  const disabled = Boolean(options.disabled);
+  useEffect(() => () => finish(true), [disabled, finish]);
 
   const getSurfaceProps = useCallback(
     <P extends SurfaceUserProps>(userProps?: P) => {

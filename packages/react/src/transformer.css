@@ -1,11 +1,9 @@
 .frameable-transformer {
-  --frameable-color: #3b82f6;
-  --frameable-handle-size: 10px;
   --frameable-zoom: 1;
-  --frameable-size: calc(var(--frameable-handle-size) / var(--frameable-zoom));
+  --frameable-size: calc(var(--frameable-handle-size, 10px) / var(--frameable-zoom));
   --frameable-line: calc(1px / var(--frameable-zoom));
   box-sizing: border-box;
-  outline: var(--frameable-line) solid var(--frameable-color);
+  outline: var(--frameable-line) solid var(--frameable-color, #3b82f6);
   outline-offset: calc(var(--frameable-line) * -1);
   user-select: none;
 }
@@ -21,7 +19,7 @@
   height: var(--frameable-size);
   margin: calc(var(--frameable-size) / -2) 0 0 calc(var(--frameable-size) / -2);
   background: #fff;
-  border: var(--frameable-line) solid var(--frameable-color);
+  border: var(--frameable-line) solid var(--frameable-color, #3b82f6);
   border-radius: calc(2px / var(--frameable-zoom));
 }
 
@@ -75,7 +73,7 @@
   height: var(--frameable-size);
   margin-left: calc(var(--frameable-size) / -2);
   background: #fff;
-  border: var(--frameable-line) solid var(--frameable-color);
+  border: var(--frameable-line) solid var(--frameable-color, #3b82f6);
   border-radius: 50%;
   cursor: grab;
 }

@@ -38,7 +38,9 @@ function TransformerView({
   style,
   children,
 }: TransformerChrome & { controller: FrameController }) {
-  if (!controller.frame) return null;
+  const { frame, operations } = controller;
+  if (!frame) return null;
+  const movable = draggable && operations.includes('move');
   const drag = controller.getDragProps();
   const rotateProps = controller.getRotateProps();
   const classes = ['frameable-transformer', className].filter(Boolean).join(' ');
@@ -46,29 +48,30 @@ function TransformerView({
   return (
     <div
       {...controller.getKeyboardProps()}
-      {...(draggable ? drag : {})}
+      {...(movable ? drag : {})}
       className={classes}
       data-active={controller.isActive ? '' : undefined}
       style={{
-        ...toStyle(controller.frame),
-        ...(draggable ? drag.style : { pointerEvents: 'none' }),
+        ...toStyle(frame),
+        ...(movable ? drag.style : { pointerEvents: 'none' }),
         ...({ '--frameable-zoom': zoom } as CSSProperties),
         ...style,
       }}
     >
-      {handles.map(handle => {
-        const props = controller.getHandleProps(handle);
-        return (
-          <span
-            key={handle}
-            {...props}
-            aria-hidden="true"
-            className={`frameable-handle frameable-handle--${handle}`}
-            style={{ ...props.style, pointerEvents: 'auto' }}
-          />
-        );
-      })}
-      {rotate && (
+      {operations.includes('resize') &&
+        handles.map(handle => {
+          const props = controller.getHandleProps(handle);
+          return (
+            <span
+              key={handle}
+              {...props}
+              aria-hidden="true"
+              className={`frameable-handle frameable-handle--${handle}`}
+              style={{ ...props.style, pointerEvents: 'auto' }}
+            />
+          );
+        })}
+      {rotate && operations.includes('rotate') && (
         <span
           {...rotateProps}
           aria-hidden="true"
