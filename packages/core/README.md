@@ -1,8 +1,8 @@
 # frameable-core
 
-Framework-agnostic math for dragging, resizing and rotating frames on a 2D surface. No React, no DOM, no dependencies. 4.2 kB min+gzip.
+Framework-agnostic math for dragging, resizing and rotating frames on a 2D surface. No React, no DOM, no dependencies. 6.5 kB min+gzip, tree-shakeable.
 
-This is the engine behind [`frameable`](https://www.npmjs.com/package/frameable). Use it directly to build bindings for Vue, Svelte or vanilla JS, or to precompute layouts on the server.
+This is the engine behind [`frameable`](https://www.npmjs.com/package/frameable). Use it directly to build bindings for other frameworks or vanilla JS, or to precompute layouts on the server.
 
 ```bash
 npm i frameable-core
@@ -21,7 +21,7 @@ type Frame = { x: number; y: number; width: number; height: number; rotation: nu
 ## Operations
 
 ```ts
-import { move, resize, rotate, rotationFromPointer } from 'frameable-core';
+import { move, pinch, resize, rotate, rotationFromPointer } from 'frameable-core';
 
 move(frame, { x: 10, y: 0 }, { axisLock: true });
 
@@ -30,9 +30,13 @@ resize(frame, { handle: 'se', delta: { x: 24, y: 12 }, preserveAspect: true, min
 rotate(frame, { to: 47, step: 15 });
 
 rotationFromPointer(initialFrame, startPoint, currentPoint);
+
+pinch(frame, [fingerA, fingerB], [movedA, movedB], { minWidth: 40, bounds });
 ```
 
 `resize` keeps the handle opposite to the one being dragged fixed in surface space, for any rotation. `fromCenter: true` keeps the center fixed instead. `bounds` takes a `Frame` and stops the dragged edge there instead of shifting the frame.
+
+`rotate` also takes `bounds`: the frame turns around its center, is pushed back inside, and stops at the closest angle that fits. `pinch` applies the move, uniform scale and rotation of two fingers, within the same `Constraints` as the hooks.
 
 ## Coordinate systems
 
@@ -55,7 +59,26 @@ const { frame, guides } = runSnappers(candidate, [snapToGrid(8)], { kind: 'move'
 applyBounds(frame, { x: 0, y: 0, width: 1200, height: 800, rotation: 0 });
 ```
 
-`snapToGrid(size)` rounds the position when moving. When resizing, pass `handle` in the context so it rounds only the dimension being dragged and keeps the opposite edge fixed. `snapToFrames(frames, { edges, centers })` is a snapper that aligns to other frames and returns guides.
+`snapToGrid(size)` rounds the position when moving. When resizing, pass `handle` in the context so it rounds only the dimension being dragged and keeps the opposite edge fixed. Pass `aspectRatio` when the ratio is locked, and snappers keep it.
+
+- `snapToFrames(frames, { edges, centers })` aligns to other frames and returns guides.
+- `snapToBounds(bounds, { edges, centers })` aligns to one container.
+- `snapToSpacing(frames)` makes the gaps between neighbors equal when moving. Its guides have `kind: 'gap'`: `axis` is the direction of the gap, `from` and `to` its ends, and `position` where to draw it on the other axis.
+
+`guideToStyle(guide, { thickness, bounds })` turns any guide into an absolute-position style.
+
+## Align and distribute
+
+```ts
+import { alignFrames, distributeFrames } from 'frameable-core';
+
+alignFrames(frames, 'left');
+alignFrames(frames, 'middle', reference);
+distributeFrames(frames, 'x');
+distributeFrames(frames, 'y', 24);
+```
+
+Both return the new frames in the same order. Without a gap, `distributeFrames` keeps the outermost frames in place.
 
 ## Groups and selection
 
@@ -83,7 +106,7 @@ const selected = combineSelection(
 
 ## Geometry helpers
 
-`center`, `corners`, `aabb`, `handlePosition`, `localToSurface`, `surfaceToLocal`, `pointerAngle`, `normalizeAngle`, `frameDelta`, `toStyle`, `toSVGTransform`.
+`center`, `corners`, `aabb`, `handlePosition`, `localToSurface`, `surfaceToLocal`, `pointerAngle`, `normalizeAngle`, `frameDelta`, `handleCursor`, `toStyle`, `toSVGTransform`.
 
 ## License
 

@@ -1,0 +1,62 @@
+import type { Transaction } from 'frameable-core';
+
+export function TransactionLog({ transactions }: { transactions: readonly Transaction[] }) {
+  return (
+    <section className="section">
+      <h2 className="section__title">Transactions</h2>
+      {transactions.length === 0 ? (
+        <p className="empty">Drag, resize or rotate a layer to see the lifecycle here.</p>
+      ) : (
+        <ul className="log">
+          {transactions.map(t => (
+            <li key={`${t.id}-${t.phase}`}>
+              <span className={`tag tag--${t.kind}`}>{t.kind}</span>
+              <span className={`tag tag--${t.phase}`}>{t.phase}</span>
+              <span>{t.source}</span>
+              {t.handle && <span>{t.handle}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function KeyboardShortcuts() {
+  return (
+    <section className="section">
+      <h2 className="section__title">Keyboard</h2>
+      <dl className="shortcuts">
+        <dt>
+          <kbd>←</kbd>
+          <kbd>→</kbd>
+          <kbd>↑</kbd>
+          <kbd>↓</kbd>
+        </dt>
+        <dd>Nudge the focused layer, or the whole selection, by 1</dd>
+        <dt>
+          <kbd>enter</kbd>
+        </dt>
+        <dd>Start moving with the keyboard, Enter again to confirm</dd>
+        <dt>
+          <kbd>shift</kbd>
+        </dt>
+        <dd>Nudge by 10, keep ratio, 15° steps</dd>
+        <dt>
+          <kbd>alt</kbd>
+        </dt>
+        <dd>Resize from the center</dd>
+        <dt>
+          <kbd>⌘</kbd>
+          <kbd>[</kbd>
+          <kbd>]</kbd>
+        </dt>
+        <dd>Rotate by 1°</dd>
+        <dt>
+          <kbd>esc</kbd>
+        </dt>
+        <dd>Cancel the current transaction</dd>
+      </dl>
+    </section>
+  );
+}

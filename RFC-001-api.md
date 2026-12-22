@@ -1,6 +1,6 @@
 # RFC 001: Frameable — direct-manipulation primitives for React
 
-- Status: Implemented through 0.2 with the changes listed in [Implementation status](#implementation-status). The rest is still a draft.
+- Status: Implemented through 0.3 with the changes listed in [Implementation status](#implementation-status). The rest is still a draft.
 - Name: `frameable` (final)
 - Scope of this RFC: public API of v1. Implementation details are out of scope unless they constrain the API.
 
@@ -8,19 +8,24 @@
 
 Shipped in 0.1 and 0.2: `useFrame`, `Surface`, `toStyle`, `toSVGTransform`, `snapToGrid`, `snapToFrames`, `useSelection`, `useGroup`, `Transformer`, `frameable-core`.
 
+Added for 0.3: `usePinch`, `useAnnouncer`, `Guides`, `guideToStyle`, `snapToBounds`, `snapToSpacing`, `alignFrames`, `distributeFrames`, `handleCursor`, keyboard transactions with `Enter`, `surface.invalidate()`. Vue bindings live in `packages/vue` (`frameable-vue`) and are not published yet. Both bindings share their interaction logic through the private package `packages/interactions`.
+
 Where the shipped API differs from the sections below:
 
 - **`useGroup`** takes `items`, `getFrame` and `getId` instead of `frames`, calls `onChange` with `{ id, frame }[]`, and adds `nonUniformScale`. It calls `useFrame` internally and returns its prop getters. The group transaction carries per-member `members`.
 - **`Transformer`** accepts a `controller` (the result of `useGroup`) besides `frame` and `onChange`, and takes a `zoom` prop. Its CSS ships as `frameable/transformer.css`.
 - **`useSelection`** takes `items`, `getFrame` and `getId`, and adds `surface`, `viewport`, `onTransaction` and `interactiveSelector`.
-- **`SnapContext`** is `{ kind, handle, threshold, source, modifiers, initial }`, not `{ transaction, surface, threshold }`. `snapThreshold` is in screen pixels. Keyboard nudges are not snapped.
+- **`SnapContext`** is `{ kind, handle, threshold, source, modifiers, initial, aspectRatio }`, not `{ transaction, surface, threshold }`. `snapThreshold` is in screen pixels. Keyboard nudges are not snapped.
 - **`Constraints.bounds`** is a `Frame`. The `'parent'` form is not implemented.
-- **`getKeyboardProps`** does not start a keyboard transaction on `Enter`.
+- **`Guide`** has an optional `kind`. With `'gap'`, `axis` is the direction of the measured gap instead of the direction the line is perpendicular to.
+- **`getKeyboardProps`** also returns `onBlur`, which confirms a live keyboard transaction.
+- **`usePinch`** is a separate hook. Its transactions have the kind `'pinch'`. `useGroup` returns `getPinchOptions()` to pinch a whole group.
+- **`useFrame`** has a `dragThreshold`, 3 screen pixels by default, and takes a `surface` ref for when it is called above `Surface`.
 - **`disabled`** keeps the handlers attached and makes them do nothing. Turning it on mid-interaction cancels the live transaction.
 - **`interactiveSelector`** does not match `contenteditable="false"` by default.
-- **`Surface`** measures its element at the start of every interaction, also when `viewport` is passed.
+- **`Surface`** measures its element at the start of every interaction, also when `viewport` is passed, and again on scroll, window resize, `viewport` changes and `invalidate()`.
 
-Not shipped yet: `snapToBounds`, `useAnnouncer`, `surface.invalidate()`, remapping modifiers per interaction, `usePinch`, Vue bindings.
+Not shipped yet: remapping modifiers per interaction.
 
 ## Summary
 
