@@ -1,5 +1,5 @@
-import { HANDLE_DIRECTION, aabb, resizeAround } from './geometry';
-import type { Frame, Guide, Point, SnapContext, Snapper, SnapResult } from './types';
+import { HANDLE_DIRECTION, aabb, resizeAround, rotateVector } from './geometry';
+import type { Frame, Guide, Handle, Point, SnapContext, Snapper, SnapResult } from './types';
 
 export function runSnappers(
   frame: Frame,
@@ -9,19 +9,32 @@ export function runSnappers(
   if (!snappers) return { frame, guides: [] };
   const list = Array.isArray(snappers) ? snappers : [snappers];
   let current = frame;
-  const guides: Guide[] = [];
+  let guides: Guide[] = [];
   for (const snapper of list) {
     const result = snapper(current, ctx);
-    if (result) {
-      current = result.frame;
-      guides.push(...result.guides);
-    }
+    if (!result) continue;
+    const before = aabb(current);
+    const after = aabb(result.frame);
+    const stillAligned = ({ axis }: Guide) =>
+      Math.abs(sidePosition(after, axis, 0) - sidePosition(before, axis, 0)) < 1e-6 &&
+      Math.abs(sidePosition(after, axis, 1) - sidePosition(before, axis, 1)) < 1e-6;
+    guides = [...guides.filter(stillAligned), ...result.guides];
+    current = result.frame;
   }
   return { frame: current, guides };
 }
 
 function roundTo(value: number, size: number): number {
   return Math.round(value / size) * size;
+}
+
+function anchorFor(handle: Handle, ctx: SnapContext): readonly [number, number] {
+  const [hx, hy] = HANDLE_DIRECTION[handle];
+  return ctx.modifiers?.alt ? [0, 0] : [-hx, -hy];
+}
+
+function lockedRatio({ aspectRatio = 0 }: SnapContext): number | null {
+  return aspectRatio > 0 && aspectRatio < Infinity ? aspectRatio : null;
 }
 
 export function snapToGrid(size: number | Point): Snapper {
@@ -34,17 +47,17 @@ export function snapToGrid(size: number | Point): Snapper {
       };
     }
     if (ctx.kind === 'resize') {
-      const width = Math.max(grid.x, roundTo(candidate.width, grid.x));
-      const height = Math.max(grid.y, roundTo(candidate.height, grid.y));
-      if (!ctx.handle) return { frame: { ...candidate, width, height }, guides: [] };
-      const [hx, hy] = HANDLE_DIRECTION[ctx.handle];
+      const [hx, hy] = ctx.handle ? HANDLE_DIRECTION[ctx.handle] : [1, 1];
+      const ratio = lockedRatio(ctx);
+      let width = hx === 0 ? candidate.width : Math.max(grid.x, roundTo(candidate.width, grid.x));
+      let height =
+        hy === 0 ? candidate.height : Math.max(grid.y, roundTo(candidate.height, grid.y));
+      if (ratio && hx === 0) width = height * ratio;
+      else if (ratio) height = width / ratio;
       return {
-        frame: resizeAround(
-          candidate,
-          ctx.modifiers?.alt ? [0, 0] : [-hx, -hy],
-          hx === 0 ? candidate.width : width,
-          hy === 0 ? candidate.height : height
-        ),
+        frame: ctx.handle
+          ? resizeAround(candidate, anchorFor(ctx.handle, ctx), width, height)
+          : { ...candidate, width, height },
         guides: [],
       };
     }
@@ -54,9 +67,15 @@ export function snapToGrid(size: number | Point): Snapper {
 
 export type SnapToFramesOptions = { edges?: boolean; centers?: boolean };
 
+type Axis = 'x' | 'y';
+
 type Target = { position: number; from: number; to: number };
 
-function collectTargets(frames: Frame[], options: SnapToFramesOptions) {
+type Targets = Record<Axis, Target[]>;
+
+type Alignment = { offset: number; target: Target };
+
+function collectTargets(frames: Frame[], options: SnapToFramesOptions): Targets {
   const { edges = true, centers = true } = options;
   const x: Target[] = [];
   const y: Target[] = [];
@@ -78,16 +97,12 @@ function collectTargets(frames: Frame[], options: SnapToFramesOptions) {
   return { x, y };
 }
 
-function nearest(
-  sources: number[],
-  targets: Target[],
-  threshold: number
-): { offset: number; target: Target } | null {
-  let best: { offset: number; target: Target } | null = null;
+function nearest(sources: number[], targets: Target[], threshold: number): Alignment | null {
+  let best: Alignment | null = null;
   for (const source of sources) {
     for (const target of targets) {
       const offset = target.position - source;
-      if (Math.abs(offset) > threshold) continue;
+      if (!(Math.abs(offset) <= threshold)) continue;
       if (!best || Math.abs(offset) < Math.abs(best.offset)) best = { offset, target };
     }
   }
@@ -95,7 +110,7 @@ function nearest(
 }
 
 function guideFor(
-  axis: 'x' | 'y',
+  axis: Axis,
   target: Target,
   candidates: Target[],
   spanFrom: number,
@@ -111,67 +126,158 @@ function guideFor(
   return { axis, position: target.position, from, to };
 }
 
+function guidesFor(
+  box: Frame,
+  snapX: Alignment | null,
+  snapY: Alignment | null,
+  targets: Targets
+): Guide[] {
+  const guides: Guide[] = [];
+  if (snapX) guides.push(guideFor('x', snapX.target, targets.x, box.y, box.y + box.height));
+  if (snapY) guides.push(guideFor('y', snapY.target, targets.y, box.x, box.x + box.width));
+  return guides;
+}
+
+type SizeChange = { width: number; height: number };
+
+type MovingSide = { end: 0 | 1; travel: SizeChange };
+
+type SidePull = { offset: number; travel: SizeChange; change: SizeChange };
+
+function sidePosition(box: Frame, axis: Axis, end: 0 | 1): number {
+  return axis === 'x' ? box.x + end * box.width : box.y + end * box.height;
+}
+
+function snapResize(
+  candidate: Frame,
+  handle: Handle,
+  ctx: SnapContext,
+  targets: Targets
+): SnapResult | null {
+  const [hx, hy] = HANDLE_DIRECTION[handle];
+  const anchor = anchorFor(handle, ctx);
+  const ratio = lockedRatio(ctx);
+  const isFreeCorner = hx !== 0 && hy !== 0 && !ratio;
+  const lockedDirection = ratio ? { width: ratio, height: 1 } : { width: hx, height: hy };
+  const isTilted = candidate.rotation % 90 !== 0;
+  const maxChange = ctx.threshold * (ctx.modifiers?.alt ? 4 : 2);
+  const maxWidthChange = hx !== 0 || isTilted ? maxChange : Infinity;
+  const maxHeightChange = hy !== 0 || isTilted ? maxChange : Infinity;
+  const isSmall = (change: SizeChange) =>
+    Math.abs(change.width) <= maxWidthChange && Math.abs(change.height) <= maxHeightChange;
+
+  const box = aabb(candidate);
+  const widthDirection = rotateVector({ x: 1, y: 0 }, candidate.rotation);
+  const heightDirection = rotateVector({ x: 0, y: 1 }, candidate.rotation);
+
+  const movingSides = (axis: Axis): MovingSide[] =>
+    ([0, 1] as const)
+      .map(end => {
+        const travelPer = (direction: number, anchorSide: number) =>
+          ((end * 2 - 1) * Math.abs(direction) - anchorSide * direction) / 2;
+        const travel = {
+          width: travelPer(widthDirection[axis], anchor[0]),
+          height: travelPer(heightDirection[axis], anchor[1]),
+        };
+        return { end, travel };
+      })
+      .filter(({ travel }) => Math.abs(hx * travel.width) + Math.abs(hy * travel.height) > 1e-9);
+
+  const nearestPull = (axis: Axis, sides: MovingSide[]): SidePull | null => {
+    let best: SidePull | null = null;
+    for (const { end, travel } of sides) {
+      const snap = nearest([sidePosition(box, axis, end)], targets[axis], ctx.threshold);
+      if (!snap) continue;
+      const { width, height } = isFreeCorner ? travel : lockedDirection;
+      const scale = snap.offset / (travel.width * width + travel.height * height);
+      const change = { width: width * scale, height: height * scale };
+      if (isSmall(change) && (!best || Math.abs(snap.offset) < Math.abs(best.offset)))
+        best = { offset: snap.offset, travel, change };
+    }
+    return best;
+  };
+
+  const sidesX = movingSides('x');
+  const sidesY = movingSides('y');
+  const pullX = nearestPull('x', sidesX);
+  const pullY = nearestPull('y', sidesY);
+  let change = pullX?.change ?? pullY?.change;
+  if (!change) return null;
+  if (pullX && pullY) {
+    if (Math.abs(pullY.offset) < Math.abs(pullX.offset)) change = pullY.change;
+    if (isFreeCorner) {
+      const determinant =
+        pullX.travel.width * pullY.travel.height - pullX.travel.height * pullY.travel.width;
+      const combined = {
+        width:
+          (pullX.offset * pullY.travel.height - pullY.offset * pullX.travel.height) / determinant,
+        height:
+          (pullY.offset * pullX.travel.width - pullX.offset * pullY.travel.width) / determinant,
+      };
+      if (isSmall(combined)) change = combined;
+    }
+  }
+
+  const width = candidate.width + change.width;
+  const height = candidate.height + change.height;
+  if (!(width > 0 && height > 0)) return null;
+  const frame = resizeAround(candidate, anchor, width, height);
+  const snappedBox = aabb(frame);
+  const aligned = (axis: Axis, sides: MovingSide[]) =>
+    nearest(
+      sides.map(({ end }) => sidePosition(snappedBox, axis, end)),
+      targets[axis],
+      1e-6
+    );
+  return {
+    frame,
+    guides: guidesFor(snappedBox, aligned('x', sidesX), aligned('y', sidesY), targets),
+  };
+}
+
 export function snapToFrames(frames: Frame[], options: SnapToFramesOptions = {}): Snapper {
   const targets = collectTargets(frames, options);
   return (candidate, ctx) => {
     if (ctx.source === 'keyboard') return null;
-    if (ctx.kind === 'move') {
-      const box = aabb(candidate);
-      const snapX = nearest(
-        [box.x, box.x + box.width / 2, box.x + box.width],
-        targets.x,
-        ctx.threshold
-      );
-      const snapY = nearest(
-        [box.y, box.y + box.height / 2, box.y + box.height],
-        targets.y,
-        ctx.threshold
-      );
-      if (!snapX && !snapY) return null;
-      const dx = snapX?.offset ?? 0;
-      const dy = snapY?.offset ?? 0;
-      const moved = { x: box.x + dx, y: box.y + dy, w: box.width, h: box.height };
-      const guides: Guide[] = [];
-      if (snapX) guides.push(guideFor('x', snapX.target, targets.x, moved.y, moved.y + moved.h));
-      if (snapY) guides.push(guideFor('y', snapY.target, targets.y, moved.x, moved.x + moved.w));
-      return { frame: { ...candidate, x: candidate.x + dx, y: candidate.y + dy }, guides };
-    }
-    if (
-      ctx.kind === 'resize' &&
-      ctx.handle &&
-      candidate.rotation === 0 &&
-      !ctx.modifiers?.alt &&
-      !ctx.modifiers?.shift
-    ) {
-      const [hx, hy] = HANDLE_DIRECTION[ctx.handle];
-      const right = candidate.x + candidate.width;
-      const bottom = candidate.y + candidate.height;
-      const snapX =
-        hx === 0 ? null : nearest([hx > 0 ? right : candidate.x], targets.x, ctx.threshold);
-      const snapY =
-        hy === 0 ? null : nearest([hy > 0 ? bottom : candidate.y], targets.y, ctx.threshold);
-      if (!snapX && !snapY) return null;
-      const next = { ...candidate };
-      if (snapX) {
-        if (hx > 0) next.width = candidate.width + snapX.offset;
-        else {
-          next.x = candidate.x + snapX.offset;
-          next.width = candidate.width - snapX.offset;
-        }
+    if (ctx.kind === 'resize' && ctx.handle) return snapResize(candidate, ctx.handle, ctx, targets);
+    if (ctx.kind !== 'move') return null;
+    const box = aabb(candidate);
+    const snapX = nearest(
+      [box.x, box.x + box.width / 2, box.x + box.width],
+      targets.x,
+      ctx.threshold
+    );
+    const snapY = nearest(
+      [box.y, box.y + box.height / 2, box.y + box.height],
+      targets.y,
+      ctx.threshold
+    );
+    if (!snapX && !snapY) return null;
+    const dx = snapX?.offset ?? 0;
+    const dy = snapY?.offset ?? 0;
+    const movedBox = { ...box, x: box.x + dx, y: box.y + dy };
+    return {
+      frame: { ...candidate, x: candidate.x + dx, y: candidate.y + dy },
+      guides: guidesFor(movedBox, snapX, snapY, targets),
+    };
+  };
+}
+
+export type SnapToBoundsOptions = { edges?: boolean; centers?: boolean };
+
+export function snapToBounds(bounds: Frame, options: SnapToBoundsOptions = {}): Snapper {
+  const snap = snapToFrames([bounds], options);
+  const spans = {
+    x: { from: bounds.y, to: bounds.y + bounds.height },
+    y: { from: bounds.x, to: bounds.x + bounds.width },
+  };
+  return (candidate, ctx) => {
+    const result = snap(candidate, ctx);
+    return (
+      result && {
+        ...result,
+        guides: result.guides.map(guide => ({ ...guide, ...spans[guide.axis] })),
       }
-      if (snapY) {
-        if (hy > 0) next.height = candidate.height + snapY.offset;
-        else {
-          next.y = candidate.y + snapY.offset;
-          next.height = candidate.height - snapY.offset;
-        }
-      }
-      if (next.width <= 0 || next.height <= 0) return null;
-      const guides: Guide[] = [];
-      if (snapX) guides.push(guideFor('x', snapX.target, targets.x, next.y, next.y + next.height));
-      if (snapY) guides.push(guideFor('y', snapY.target, targets.y, next.x, next.x + next.width));
-      return { frame: next, guides };
-    }
-    return null;
+    );
   };
 }

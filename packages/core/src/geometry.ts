@@ -1,6 +1,6 @@
 import type { Frame, Handle, Point } from './types';
 
-const DEG = Math.PI / 180;
+export const DEG = Math.PI / 180;
 
 export const HANDLES: readonly Handle[] = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
 
@@ -92,6 +92,11 @@ export function aabb(frame: Frame): Frame {
   };
 }
 
+export function fitsInside(frame: Frame, bounds: Frame): boolean {
+  const box = aabb({ ...frame, x: 0, y: 0 });
+  return box.width <= bounds.width + 1e-9 && box.height <= bounds.height + 1e-9;
+}
+
 export function pointerAngle(origin: Point, point: Point): number {
   return normalizeAngle(Math.atan2(point.y - origin.y, point.x - origin.x) / DEG + 90);
 }
@@ -114,4 +119,18 @@ export function frameDelta(from: Frame, to: Frame): Partial<Frame> {
   if (from.height !== to.height) delta.height = to.height - from.height;
   if (from.rotation !== to.rotation) delta.rotation = normalizeAngle(to.rotation - from.rotation);
   return delta;
+}
+
+export type HandleCursor = 'ns-resize' | 'nesw-resize' | 'ew-resize' | 'nwse-resize';
+
+const HANDLE_CURSORS: readonly HandleCursor[] = [
+  'ns-resize',
+  'nesw-resize',
+  'ew-resize',
+  'nwse-resize',
+];
+
+export function handleCursor(handle: Handle, rotation = 0): HandleCursor {
+  const eighthTurns = HANDLES.indexOf(handle) + Math.round(rotation / 45);
+  return HANDLE_CURSORS[((eighthTurns % 4) + 4) % 4] ?? 'ns-resize';
 }
