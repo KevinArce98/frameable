@@ -1,6 +1,7 @@
 'use client';
-import { HANDLES, toStyle } from 'frameable-core';
+import { HANDLES, handleCursor, toStyle } from 'frameable-core';
 import type { Frame, Guide, Handle } from 'frameable-core';
+import { EMPTY_FRAME } from 'frameable-interactions';
 import { useEffect } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useFrame } from './useFrame';
@@ -25,8 +26,6 @@ type StandaloneProps = Omit<UseFrameOptions, 'frame'> & {
 type ControlledProps = { controller: FrameController; frame?: undefined };
 
 export type TransformerProps = TransformerChrome & (StandaloneProps | ControlledProps);
-
-const EMPTY_FRAME: Frame = { x: 0, y: 0, width: 0, height: 0, rotation: 0 };
 
 function TransformerView({
   controller,
@@ -67,7 +66,13 @@ function TransformerView({
               {...props}
               aria-hidden="true"
               className={`frameable-handle frameable-handle--${handle}`}
-              style={{ ...props.style, pointerEvents: 'auto' }}
+              style={{
+                ...props.style,
+                pointerEvents: 'auto',
+                ...({
+                  '--frameable-cursor': handleCursor(handle, frame.rotation),
+                } as CSSProperties),
+              }}
             />
           );
         })}

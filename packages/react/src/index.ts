@@ -19,6 +19,7 @@ export type {
 } from './useSelection';
 export { useGroup } from './useGroup';
 export type {
+  GroupPinchOptions,
   UseGroupOptions,
   UseGroupResult,
   GroupUpdate,
@@ -27,3 +28,9 @@ export type {
 } from './useGroup';
 export { Transformer } from './Transformer';
 export type { TransformerProps } from './Transformer';
+export { Guides } from './Guides';
+export type { GuidesProps } from './Guides';
+export { useAnnouncer } from './useAnnouncer';
+export type { UseAnnouncerOptions, UseAnnouncerResult, LiveRegionProps } from './useAnnouncer';
+export { usePinch } from './usePinch';
+export type { UsePinchOptions, UsePinchResult, PinchController, PinchProps } from './usePinch';

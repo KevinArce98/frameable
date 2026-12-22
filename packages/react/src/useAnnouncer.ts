@@ -1,0 +1,59 @@
+'use client';
+import type { Transaction } from 'frameable-core';
+import { VISUALLY_HIDDEN, describeTransaction, distinctFrom } from 'frameable-interactions';
+import { useCallback, useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { useLatest } from './useLatest';
+
+export type UseAnnouncerOptions = {
+  format?: (transaction: Transaction) => string | null;
+};
+
+export type LiveRegionProps = {
+  role: 'status';
+  'aria-live': 'polite';
+  'aria-atomic': true;
+  style: CSSProperties;
+  children: string;
+};
+
+export type UseAnnouncerResult = {
+  announce: (message: string) => void;
+  onTransaction: (transaction: Transaction) => void;
+  getLiveRegionProps: () => LiveRegionProps;
+};
+
+export function useAnnouncer(options: UseAnnouncerOptions = {}): UseAnnouncerResult {
+  const [text, setText] = useState('');
+  const latestText = useLatest(text);
+  const latestFormat = useLatest(options.format ?? describeTransaction);
+
+  const announce = useCallback(
+    (message: string) => setText(distinctFrom(latestText.current, message)),
+    [latestText]
+  );
+
+  const onTransaction = useCallback(
+    (transaction: Transaction) => {
+      const message = latestFormat.current(transaction);
+      if (message !== null) announce(message);
+    },
+    [announce, latestFormat]
+  );
+
+  const getLiveRegionProps = useCallback(
+    (): LiveRegionProps => ({
+      role: 'status',
+      'aria-live': 'polite',
+      'aria-atomic': true,
+      style: VISUALLY_HIDDEN,
+      children: text,
+    }),
+    [text]
+  );
+
+  return useMemo(
+    () => ({ announce, onTransaction, getLiveRegionProps }),
+    [announce, onTransaction, getLiveRegionProps]
+  );
+}

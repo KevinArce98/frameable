@@ -1,0 +1,75 @@
+import type { Modifiers, Point } from 'frameable-core';
+
+type ModifierKeys = {
+  readonly shiftKey: boolean;
+  readonly altKey: boolean;
+  readonly metaKey: boolean;
+  readonly ctrlKey: boolean;
+};
+
+export type FocusInput = {
+  readonly target: EventTarget | null;
+  readonly currentTarget: EventTarget | null;
+};
+
+export type KeyInput = FocusInput &
+  ModifierKeys & {
+    readonly key: string;
+    readonly repeat: boolean;
+    preventDefault(): void;
+  };
+
+export type PointerInput = FocusInput &
+  ModifierKeys & {
+    readonly pointerId: number;
+    readonly pointerType: string;
+    readonly isPrimary: boolean;
+    readonly button: number;
+    readonly clientX: number;
+    readonly clientY: number;
+    readonly defaultPrevented: boolean;
+    preventDefault(): void;
+    stopPropagation(): void;
+  };
+
+const INTERACTIVE =
+  'input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [data-frameable-ignore]';
+
+export function readModifiers(event: ModifierKeys): Modifiers {
+  return { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey, ctrl: event.ctrlKey };
+}
+
+export function clientPoint(event: { clientX: number; clientY: number }): Point {
+  return { x: event.clientX, y: event.clientY };
+}
+
+export function distance(a: Point, b: Point): number {
+  return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+export function startsOnInteractive(
+  event: FocusInput,
+  selector: string | false = INTERACTIVE
+): boolean {
+  const target = event.target as Element;
+  const currentTarget = event.currentTarget as Element;
+  if (!selector || target === currentTarget) return false;
+  const match = target.closest(selector);
+  return match !== null && (match === currentTarget || !match.contains(currentTarget));
+}
+
+export function tryCapture(element: Element, pointerId: number): void {
+  try {
+    element.setPointerCapture(pointerId);
+  } catch {
+    void 0;
+  }
+}
+
+export function tryRelease(element: Element, pointerId: number): void {
+  try {
+    element.releasePointerCapture(pointerId);
+  } catch {
+    void 0;
+  }
+}

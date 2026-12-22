@@ -7,6 +7,7 @@ export default defineConfig({
   dts: true,
   clean: true,
   external: ['react', 'frameable-core'],
+  noExternal: ['frameable-interactions'],
   banner: { js: "'use client';" },
   onSuccess: async () => {
     await copyFile('src/transformer.css', 'dist/transformer.css');

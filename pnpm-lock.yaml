@@ -265,6 +265,22 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2))
 
+  packages/interactions:
+    dependencies:
+      frameable-core:
+        specifier: workspace:^
+        version: link:../core
+    devDependencies:
+      jsdom:
+        specifier: ^31.3.0
+        version: 31.3.0
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2))
+
   packages/react:
     dependencies:
       frameable-core:
@@ -280,6 +296,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.4)
+      frameable-interactions:
+        specifier: workspace:*
+        version: link:../interactions
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0

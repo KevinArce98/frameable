@@ -1,7 +1,7 @@
 import { fireEvent, render, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Transformer, snapToFrames, useGroup } from '../src';
+import { HANDLES, Transformer, handleCursor, snapToFrames, useGroup } from '../src';
 import type { Constraints, Frame, Guide, Operation, TransformerProps } from '../src';
 
 const { readFileSync } = await vi.importActual<{
@@ -102,6 +102,31 @@ describe('Transformer', () => {
     expect(parts(container).root.style.getPropertyValue('--frameable-zoom')).toBe('2.5');
   });
 
+  const cursors = (container: HTMLElement) =>
+    Object.fromEntries(
+      parts(container).handles.map(handle => [
+        handle.dataset['frameableHandle'],
+        handle.style.getPropertyValue('--frameable-cursor'),
+      ])
+    );
+
+  it.each([
+    [0, { n: 'ns-resize', ne: 'nesw-resize', e: 'ew-resize', se: 'nwse-resize' }],
+    [45, { n: 'nesw-resize', ne: 'ew-resize', e: 'nwse-resize', se: 'ns-resize' }],
+    [90, { n: 'ew-resize', ne: 'nwse-resize', e: 'ns-resize', se: 'nesw-resize' }],
+    [-45, { n: 'nwse-resize', ne: 'ns-resize', e: 'nesw-resize', se: 'ew-resize' }],
+  ])('points the handle cursors along a frame rotated %s degrees', (rotation, expected) => {
+    const { container } = render(<Standalone frame={{ ...start, rotation }} />);
+    expect(cursors(container)).toMatchObject(expected);
+  });
+
+  it('leaves the cursor property itself to the stylesheet', () => {
+    const { container } = render(<Standalone />);
+    expect(parts(container).handles.map(handle => handle.style.cursor)).toEqual(
+      HANDLES.map(() => '')
+    );
+  });
+
   it('reports guides while snapping and clears them on unmount', async () => {
     const onGuidesChange = vi.fn<(guides: Guide[]) => void>();
     const snap = snapToFrames([{ x: 200, y: 20, width: 50, height: 50, rotation: 0 }]);
@@ -179,5 +204,14 @@ describe('transformer.css', () => {
 
   it('prefers values set on the transformer itself', () => {
     expect(renderStyled(red, green)).toEqual(themed('rgb(0, 128, 0)', '6px'));
+  });
+
+  it.each(HANDLES)('falls back to the unrotated cursor for %s', handle => {
+    const rule = css.match(new RegExp(`\\.frameable-handle--${handle} \\{[^}]*\\}`))?.[0];
+    expect(rule).toContain(`cursor: var(--frameable-cursor, ${handleCursor(handle, 0)});`);
+  });
+
+  it('colors the guides with a themeable default', () => {
+    expect(css).toMatch(/\.frameable-guide \{\s*background: var\(--frameable-guide-color, #\w+\);/);
   });
 });

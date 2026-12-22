@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Surface, identity, invert, measureSurface, screenToSurface } from '../src';
 import type { Matrix, SurfaceHandle, SurfaceProps } from '../src';
 
@@ -262,5 +262,64 @@ describe('measureSurface', () => {
       { wrap: inside({ transform: 'matrix(0, 0, 0, 0, 0, 0)' }) }
     );
     expect(Object.values(invert(matrix)).every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe('Surface invalidation', () => {
+  let stop: () => void;
+  afterEach(() => stop());
+
+  function subscribed(props: SurfaceProps = {}) {
+    const ref = createRef<SurfaceHandle>();
+    const tree = (next: SurfaceProps) => (
+      <div data-testid="scroller">
+        <Surface ref={ref} {...next} />
+        <div data-testid="sibling" />
+      </div>
+    );
+    const { rerender } = render(tree(props));
+    const listener = vi.fn();
+    const unsubscribe = ref.current!.subscribe(listener);
+    stop = unsubscribe;
+    return { ref, listener, unsubscribe, update: (next: SurfaceProps) => rerender(tree(next)) };
+  }
+
+  it('notifies subscribers when invalidated by hand', () => {
+    const { ref, listener } = subscribed();
+    ref.current!.invalidate();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('notifies when the surface or one of its ancestors scrolls', () => {
+    const { ref, listener } = subscribed();
+    fireEvent.scroll(ref.current!.element()!);
+    fireEvent.scroll(screen.getByTestId('scroller'));
+    fireEvent.scroll(document);
+    expect(listener).toHaveBeenCalledTimes(3);
+  });
+
+  it('ignores the scroll of unrelated elements', () => {
+    const { listener } = subscribed();
+    fireEvent.scroll(screen.getByTestId('sibling'));
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('notifies when zoom or pan change, with the new matrix already available', () => {
+    const { ref, listener, update } = subscribed({ viewport: { zoom: 1 } });
+    listener.mockImplementation(() => expect(ref.current!.getMatrix().a).toBe(2));
+    update({ viewport: { zoom: 1 } });
+    expect(listener).not.toHaveBeenCalled();
+    update({ viewport: { zoom: 2 } });
+    update({ viewport: { zoom: 2, pan: { x: 5, y: 0 } } });
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops notifying after unsubscribing', () => {
+    const { ref, listener, unsubscribe } = subscribed();
+    unsubscribe();
+    ref.current!.invalidate();
+    fireEvent.scroll(document);
+    fireEvent(window, new Event('resize'));
+    expect(listener).not.toHaveBeenCalled();
   });
 });
