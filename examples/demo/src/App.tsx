@@ -1,5 +1,5 @@
-import { alignFrames, distributeFrames, screenToSurface } from 'frameable-core';
-import type { Alignment, Constraints, Frame, Snapper, Transaction } from 'frameable-core';
+import { alignFrames, clampZoom, distributeFrames, screenToSurface } from 'frameable-core';
+import type { Alignment, Constraints, Frame, Snapper, Transaction, Viewport } from 'frameable-core';
 import {
   Guides,
   Surface,
@@ -13,9 +13,10 @@ import {
   useGroup,
   usePinch,
   useSelection,
+  useViewport,
 } from 'frameable';
 import type { GroupUpdate, SurfaceHandle } from 'frameable';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { version } from '../../../packages/react/package.json';
 import { ArrangeButtons, NumberField, Toggle } from './controls';
@@ -24,6 +25,7 @@ import { formatMeasurement, formatPoint, round } from './format';
 import {
   CheckIcon,
   CopyIcon,
+  FitIcon,
   FrameIcon,
   GithubIcon,
   MinusIcon,
@@ -35,18 +37,14 @@ import { Layer } from './Layer';
 import type { LayerActivity } from './Layer';
 import { KeyboardShortcuts, TransactionLog } from './panels';
 
-const ZOOM_MIN = 0.25;
-const ZOOM_MAX = 4;
-
-function clampZoom(zoom: number): number {
-  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
-}
+const ZOOM_LIMITS = { minZoom: 0.25, maxZoom: 4 };
+const HOME: Required<Viewport> = { zoom: 1, pan: { x: 0, y: 0 } };
+const GRID = 24;
 
 export function App() {
   const [items, setItems] = useState(initialItems);
   const [selected, setSelected] = useState<string[]>(['card']);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [viewport, setViewport] = useState(HOME);
   const [cssZoom, setCssZoom] = useState(false);
   const [grid, setGrid] = useState(false);
   const [snapLayers, setSnapLayers] = useState(false);
@@ -59,7 +57,13 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
   const surface = useRef<SurfaceHandle>(null);
-  const stage = useRef<HTMLElement>(null);
+  const { zoom, pan } = viewport;
+  const { panState, zoomTo, fit } = useViewport({
+    ...ZOOM_LIMITS,
+    viewport,
+    onChange: setViewport,
+    surface,
+  });
   const { announce, onTransaction: announceTransaction, getLiveRegionProps } = useAnnouncer();
 
   const onTransaction = useCallback(
@@ -108,7 +112,7 @@ export function App() {
     (excluded: readonly string[]): Snapper[] => {
       const others = items.filter(item => !excluded.includes(item.id)).map(item => item.frame);
       return [
-        ...(grid ? [snapToGrid(24)] : []),
+        ...(grid ? [snapToGrid(GRID)] : []),
         ...(snapLayers
           ? [snapToFrames(others), snapToSpacing(others), snapToBounds(ARTBOARD)]
           : []),
@@ -166,32 +170,25 @@ export function App() {
 
   const surfaceProps = sel.getSurfaceProps(pinch.getPinchProps());
 
-  useEffect(() => {
-    const element = stage.current;
-    if (!element) return;
-    const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey) {
-        event.preventDefault();
-        setZoom(z => clampZoom(z * (event.deltaY < 0 ? 1.1 : 0.9)));
-      } else {
-        setPan(p => ({ x: p.x - event.deltaX, y: p.y - event.deltaY }));
-      }
-    };
-    element.addEventListener('wheel', onWheel, { passive: false });
-    return () => element.removeEventListener('wheel', onWheel);
-  }, []);
-
   const trackPointer = (event: PointerEvent<HTMLDivElement>) => {
     const matrix = surface.current?.getMatrix();
     if (!matrix) return;
     setPointer(screenToSurface({ x: event.clientX, y: event.clientY }, matrix));
   };
 
-  const zoomTo = (next: number) => {
-    setZoom(next);
+  const stepZoom = (direction: 1 | -1) => {
+    const next = clampZoom(round(zoom + direction * 0.25, 2), ZOOM_LIMITS);
+    zoomTo(next);
     announce(`Zoom ${Math.round(next * 100)}%`);
   };
-  const stepZoom = (direction: 1 | -1) => zoomTo(clampZoom(round(zoom + direction * 0.25, 2)));
+  const zoomToFit = () => {
+    const targets = selectedItems.length > 0 ? selectedItems : items;
+    fit(
+      targets.map(item => item.frame),
+      { padding: 64 }
+    );
+    announce(selectedItems.length > 0 ? 'Zoomed to the selection' : 'Zoomed to every layer');
+  };
 
   const arrange = (rearrange: (frames: Frame[]) => Frame[], message: string) => {
     const frames = rearrange(selectedItems.map(item => item.frame));
@@ -248,9 +245,18 @@ export function App() {
             <button
               type="button"
               className="btn btn--icon"
+              onClick={zoomToFit}
+              aria-label="Zoom to fit"
+              title="Zoom to the selection, or to every layer"
+            >
+              <FitIcon />
+            </button>
+            <button
+              type="button"
+              className="btn btn--icon"
               onClick={() => {
-                zoomTo(1);
-                setPan({ x: 0, y: 0 });
+                setViewport(HOME);
+                announce('Zoom 100%');
               }}
               aria-label="Reset zoom and pan"
             >
@@ -374,16 +380,25 @@ export function App() {
       </aside>
 
       <main
-        ref={stage}
         className="stage"
         style={cssZoom ? { zoom: 0.6 } : undefined}
         data-dragging={dragging}
+        data-pan={panState}
       >
         <Surface
           ref={surface}
-          viewport={{ zoom, pan }}
+          className="canvas"
+          viewport={viewport}
           {...surfaceProps}
-          style={{ ...surfaceProps.style, position: 'absolute', inset: 0, overflow: 'hidden' }}
+          style={
+            {
+              ...surfaceProps.style,
+              position: 'absolute',
+              backgroundSize: `${GRID * zoom}px ${GRID * zoom}px`,
+              backgroundPosition: `${pan.x + (GRID * zoom) / 2}px ${pan.y + (GRID * zoom) / 2}px`,
+              '--zoom': zoom,
+            } as CSSProperties
+          }
           onPointerMove={event => {
             surfaceProps.onPointerMove(event);
             trackPointer(event);
@@ -392,12 +407,7 @@ export function App() {
         >
           <div
             className="viewport"
-            style={
-              {
-                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-                '--zoom': zoom,
-              } as CSSProperties
-            }
+            style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
           >
             <div className="artboard" style={toStyle(ARTBOARD)}>
               <span className="artboard__label">
@@ -449,7 +459,7 @@ export function App() {
             </span>
           )}
           <span className="statusbar__hint">
-            Scroll to pan · <kbd>ctrl</kbd> + scroll to zoom
+            Scroll or <kbd>space</kbd> + drag to pan · <kbd>ctrl</kbd> + scroll to zoom
           </span>
         </footer>
       </main>
