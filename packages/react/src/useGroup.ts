@@ -51,11 +51,11 @@ function sameMembers(a: readonly Member[], b: readonly Member[]): boolean {
       const y = other.frame;
       return (
         member.id === other.id &&
-        x.x === y.x &&
-        x.y === y.y &&
-        x.width === y.width &&
-        x.height === y.height &&
-        x.rotation === y.rotation
+        Object.is(x.x, y.x) &&
+        Object.is(x.y, y.y) &&
+        Object.is(x.width, y.width) &&
+        Object.is(x.height, y.height) &&
+        Object.is(x.rotation, y.rotation)
       );
     })
   );
@@ -84,10 +84,10 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
   void ignoredOnTransaction;
   const getId = customGetId ?? ((item: T) => (item as { id: string }).id);
 
-  const stableMembers = useRef<Member[]>([]);
   const nextMembers = items.map(item => ({ id: getId(item), frame: getFrame(item) }));
-  if (!sameMembers(stableMembers.current, nextMembers)) stableMembers.current = nextMembers;
-  const members = stableMembers.current;
+  const [stableMembers, setStableMembers] = useState<Member[]>(nextMembers);
+  const members = sameMembers(stableMembers, nextMembers) ? stableMembers : nextMembers;
+  if (members !== stableMembers) setStableMembers(members);
   const membersRef = useLatest(members);
 
   const [settled, setSettled] = useState<{ rotation: number; frames: Frame[] } | null>(null);
