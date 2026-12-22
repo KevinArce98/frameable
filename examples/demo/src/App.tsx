@@ -12,7 +12,8 @@ import {
 } from 'frameable';
 import type { PointerProps, SelectionItemProps, SurfaceHandle } from 'frameable';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, PointerEvent as ReactPointerEvent, ReactNode, WheelEvent } from 'react';
+import type { ChangeEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import { version } from '../../../packages/react/package.json';
 import {
   CheckIcon,
   CopyIcon,
@@ -233,6 +234,7 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
   const surface = useRef<SurfaceHandle>(null);
+  const stage = useRef<HTMLElement>(null);
 
   const snapFor = useCallback(
     (excluded: readonly string[]): Snapper | Snapper[] | undefined => {
@@ -300,14 +302,20 @@ export function App() {
     setLog(lines => [t, ...lines].slice(0, 6));
   }, []);
 
-  const onWheel = (event: WheelEvent) => {
-    if (event.ctrlKey || event.metaKey) {
-      event.preventDefault();
-      setZoom(z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z * (event.deltaY < 0 ? 1.1 : 0.9))));
-    } else {
-      setPan(p => ({ x: p.x - event.deltaX, y: p.y - event.deltaY }));
-    }
-  };
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        setZoom(z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z * (event.deltaY < 0 ? 1.1 : 0.9))));
+      } else {
+        setPan(p => ({ x: p.x - event.deltaX, y: p.y - event.deltaY }));
+      }
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => element.removeEventListener('wheel', onWheel);
+  }, []);
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const matrix = surface.current?.getMatrix();
@@ -341,7 +349,7 @@ export function App() {
             <FrameIcon size={16} />
           </span>
           <span className="brand__name">frameable</span>
-          <span className="pill">v0.1</span>
+          <span className="pill">v{version}</span>
           <span className="brand__tagline">You own the geometry. Frameable owns the math.</span>
         </div>
         <div className="topbar__actions">
@@ -519,9 +527,9 @@ export function App() {
       </aside>
 
       <main
+        ref={stage}
         className="stage"
         style={cssZoom ? { zoom: 0.6 } : undefined}
-        onWheel={onWheel}
         data-dragging={dragging}
       >
         <Surface

@@ -1,6 +1,6 @@
 # frameable-core
 
-Framework-agnostic math for dragging, resizing and rotating frames on a 2D surface. No React, no DOM, no dependencies. 2.9 kB min+gzip.
+Framework-agnostic math for dragging, resizing and rotating frames on a 2D surface. No React, no DOM, no dependencies. 4.2 kB min+gzip.
 
 This is the engine behind [`frameable`](https://www.npmjs.com/package/frameable). Use it directly to build bindings for Vue, Svelte or vanilla JS, or to precompute layouts on the server.
 
@@ -32,7 +32,7 @@ rotate(frame, { to: 47, step: 15 });
 rotationFromPointer(initialFrame, startPoint, currentPoint);
 ```
 
-`resize` keeps the handle opposite to the one being dragged fixed in surface space, for any rotation. `fromCenter: true` keeps the center fixed instead.
+`resize` keeps the handle opposite to the one being dragged fixed in surface space, for any rotation. `fromCenter: true` keeps the center fixed instead. `bounds` takes a `Frame` and stops the dragged edge there instead of shifting the frame.
 
 ## Coordinate systems
 
@@ -55,7 +55,7 @@ const { frame, guides } = runSnappers(candidate, [snapToGrid(8)], { kind: 'move'
 applyBounds(frame, { x: 0, y: 0, width: 1200, height: 800, rotation: 0 });
 ```
 
-`snapToFrames(frames, { edges, centers })` is a snapper that aligns to other frames and returns guides.
+`snapToGrid(size)` rounds the position when moving. When resizing, pass `handle` in the context so it rounds only the dimension being dragged and keeps the opposite edge fixed. `snapToFrames(frames, { edges, centers })` is a snapper that aligns to other frames and returns guides.
 
 ## Groups and selection
 
@@ -66,6 +66,7 @@ import {
   groupScaleIsExact,
   marqueeFrame,
   selectInMarquee,
+  combineSelection,
 } from 'frameable-core';
 
 const group = groupBounds(frames);
