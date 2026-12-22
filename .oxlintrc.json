@@ -25,5 +25,14 @@
     "react/exhaustive-deps": "error",
     "typescript/no-explicit-any": "warn",
     "typescript/no-non-null-assertion": "warn"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["packages/vue/**"],
+      "rules": {
+        "react/immutability": "off",
+        "react/rules-of-hooks": "off"
+      }
+    }
+  ]
 }

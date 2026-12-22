@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "frameable-core": ["../core/src/index.ts"],
+      "frameable-interactions": ["../interactions/src/index.ts"]
+    }
+  },
+  "include": ["src", "test"]
+}

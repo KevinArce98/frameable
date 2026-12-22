@@ -1,0 +1,79 @@
+{
+  "name": "frameable-vue",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Headless Vue 3 composables for dragging, resizing and rotating frames on a 2D surface",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./transformer.css": "./dist/transformer.css"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "frameable-core": "workspace:^"
+  },
+  "peerDependencies": {
+    "vue": ">=3.3"
+  },
+  "devDependencies": {
+    "@vue/test-utils": "^2.6.0",
+    "frameable-interactions": "workspace:*",
+    "jsdom": "^31.3.0",
+    "tsup": "^9.0.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "vue": "^3.5.48"
+  },
+  "license": "MIT",
+  "keywords": [
+    "vue",
+    "drag",
+    "resize",
+    "rotate",
+    "headless",
+    "canvas",
+    "transform",
+    "moveable",
+    "gesture",
+    "design-tool"
+  ],
+  "homepage": "https://kevinarce98.github.io/frameable/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KevinArce98/frameable.git",
+    "directory": "packages/vue"
+  },
+  "author": "Kevin Arias",
+  "bugs": {
+    "url": "https://github.com/KevinArce98/frameable/issues"
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,121 @@
+import type {
+  Constraints,
+  Frame,
+  Guide,
+  Handle,
+  Operation,
+  Snapper,
+  Transaction,
+} from 'frameable-core';
+import { IDLE_FRAME, allowedOperations, createFrameController } from 'frameable-interactions';
+import { computed, shallowRef, toValue, unref } from 'vue';
+import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
+import { cancelWhenInterrupted } from './lifecycle';
+import { useSurfaceGetter } from './useSurface';
+import type { SurfaceOption } from './useSurface';
+
+export type UseFrameOptions = {
+  frame: MaybeRefOrGetter<Frame>;
+  onChange: (frame: Frame) => void;
+  onTransaction?: ((transaction: Transaction) => void) | undefined;
+  constraints?: MaybeRefOrGetter<Constraints | undefined>;
+  snap?: MaybeRef<Snapper | Snapper[] | undefined>;
+  snapThreshold?: MaybeRefOrGetter<number | undefined>;
+  dragThreshold?: MaybeRefOrGetter<number | undefined>;
+  disabled?: MaybeRefOrGetter<boolean | undefined>;
+  interactiveSelector?: MaybeRefOrGetter<string | false | undefined>;
+  modifiers?: MaybeRefOrGetter<boolean | undefined>;
+  label?: MaybeRefOrGetter<string | undefined>;
+  surface?: SurfaceOption;
+};
+
+export type PointerProps = {
+  onPointerdown: (event: PointerEvent) => void;
+  onPointermove: (event: PointerEvent) => void;
+  onPointerup: (event: PointerEvent) => void;
+  onPointercancel: (event: PointerEvent) => void;
+  style: CSSProperties;
+  'data-frameable': Operation;
+  'data-frameable-handle'?: Handle;
+};
+
+export type KeyboardProps = {
+  tabindex: number;
+  role: string;
+  'aria-label': string;
+  'aria-roledescription': string;
+  onKeydown: (event: KeyboardEvent) => void;
+  onBlur: (event: FocusEvent) => void;
+};
+
+export type UseFrameResult = {
+  frame: ComputedRef<Frame>;
+  isActive: ComputedRef<boolean>;
+  transaction: ComputedRef<Transaction | null>;
+  guides: ComputedRef<Guide[]>;
+  operations: ComputedRef<readonly Operation[]>;
+  cancel: () => void;
+  getDragProps: () => PointerProps;
+  getHandleProps: (handle: Handle) => PointerProps;
+  getRotateProps: () => PointerProps;
+  getKeyboardProps: () => KeyboardProps;
+};
+
+export type FrameController = Omit<UseFrameResult, 'frame'> & {
+  frame: ComputedRef<Frame | null>;
+};
+
+export function useFrame(options: UseFrameOptions): UseFrameResult {
+  const frame = computed(() => ({ ...toValue(options.frame) }));
+  const state = shallowRef(IDLE_FRAME);
+  const { pointerDown, pointerMove, pointerUp, pointerCancel, keyDown, blur, cancel } =
+    createFrameController({
+      options: () => ({
+        frame: frame.value,
+        onChange: options.onChange,
+        onTransaction: options.onTransaction,
+        constraints: toValue(options.constraints),
+        snap: unref(options.snap),
+        snapThreshold: toValue(options.snapThreshold),
+        dragThreshold: toValue(options.dragThreshold),
+        disabled: toValue(options.disabled),
+        interactiveSelector: toValue(options.interactiveSelector),
+        modifiers: toValue(options.modifiers),
+      }),
+      surface: useSurfaceGetter(options.surface),
+      setState: next => {
+        state.value = next;
+      },
+    });
+  cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
+
+  const pointerProps = (kind: Operation, handle?: Handle): PointerProps => ({
+    onPointerdown: event => pointerDown(kind, event, handle),
+    onPointermove: pointerMove,
+    onPointerup: pointerUp,
+    onPointercancel: pointerCancel,
+    style: { touchAction: 'none' },
+    'data-frameable': kind,
+    ...(handle ? { 'data-frameable-handle': handle } : {}),
+  });
+
+  return {
+    frame,
+    isActive: computed(() => state.value.transaction !== null),
+    transaction: computed(() => state.value.transaction),
+    guides: computed(() => state.value.guides),
+    operations: computed(() => allowedOperations(toValue(options.constraints)?.operations)),
+    cancel,
+    getDragProps: () => pointerProps('move'),
+    getHandleProps: handle => pointerProps('resize', handle),
+    getRotateProps: () => pointerProps('rotate'),
+    getKeyboardProps: () => ({
+      tabindex: 0,
+      role: 'group',
+      'aria-label': toValue(options.label) ?? 'Frame',
+      'aria-roledescription': 'movable frame',
+      onKeydown: keyDown,
+      onBlur: blur,
+    }),
+  };
+}
