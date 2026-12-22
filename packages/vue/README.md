@@ -64,6 +64,22 @@ Frames may be replaced or mutated in place. `onChange: next => Object.assign(ite
 
 The template ref is the handle to pass as `surface`. It has `getMatrix()`, `element()`, `invalidate()` and `subscribe()`. Call `invalidate()` after you move the surface in a way that neither `viewport` nor a scroll event reports. `useSurface()` returns the handle of the closest `Surface`.
 
+## `useViewport`
+
+```ts
+const surface = ref<SurfaceHandle | null>(null);
+const viewport = ref({ zoom: 1, pan: { x: 0, y: 0 } });
+const view = useViewport({
+  viewport,
+  onChange: next => {
+    viewport.value = next;
+  },
+  surface,
+});
+```
+
+Same options and inputs as in React. `minZoom`, `maxZoom`, `autoPan` and `disabled` take refs or getters. Returns `{ panState, zoomTo, fit, cancel }`, where `panState` is a ref.
+
 ## `useSelection`
 
 ```vue

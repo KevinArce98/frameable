@@ -10,6 +10,8 @@ Shipped in 0.1 and 0.2: `useFrame`, `Surface`, `toStyle`, `toSVGTransform`, `sna
 
 Added for 0.3: `usePinch`, `useAnnouncer`, `Guides`, `guideToStyle`, `snapToBounds`, `snapToSpacing`, `alignFrames`, `distributeFrames`, `handleCursor`, keyboard transactions with `Enter`, `surface.invalidate()`. Vue bindings live in `packages/vue` and are published as `frameable-vue`. Both bindings share their interaction logic through the private package `packages/interactions`.
 
+Added for 0.4: `useViewport`, `clampZoom`, `zoomAround`, `fitViewport`. Moving, resizing and marquee selection pan the viewport when the pointer is held near an edge of the surface.
+
 Where the shipped API differs from the sections below:
 
 - **`useGroup`** takes `items`, `getFrame` and `getId` instead of `frames`, calls `onChange` with `{ id, frame }[]`, and adds `nonUniformScale`. It calls `useFrame` internally and returns its prop getters. The group transaction carries per-member `members`.
@@ -393,6 +395,7 @@ The main change for users is that the element no longer gets its position from M
 - **0.1**: `useFrame`, `Surface`, `toStyle`, `snapToGrid`, keyboard. Enough to replace `react-rnd`.
 - **0.2**: `useSelection`, `useGroup`, `snapToFrames`, `Transformer`. Enough to replace `react-moveable` plus `react-selecto` for 80 % of users.
 - **0.3**: `usePinch`, guides rendering helpers, Vue bindings from `frameable-core`.
+- **0.4**: `useViewport` with wheel, pan, zoom to fit and panning at the edges.
 - **1.0**: API freeze after two months without breaking changes.
 
 ## Feedback wanted

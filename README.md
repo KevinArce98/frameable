@@ -90,6 +90,8 @@ Pass your zoom and pan to `Surface` and every interaction resolves in surface un
 </Surface>
 ```
 
+[`useViewport`](#useviewportoptions) adds the wheel, space and drag, zoom to fit and panning at the edges.
+
 ## API
 
 ### `useFrame(options)`
@@ -286,6 +288,42 @@ useFrame({ frame, onChange, onTransaction: announcer.onTransaction });
 
 By default it announces the keyboard mode, the position, size or angle after every key, and the result of pointer interactions, in English. Pass `format(transaction)` to translate or change the text, and return `null` to stay silent. `announce(message)` reads anything else. Pass the `usePinch` transactions to the same announcer, so that a pinch taking over a drag is not read as a cancellation.
 
+### `useViewport(options)`
+
+Zoom and pan for the canvas. Like a frame, the viewport is a plain object that lives in your state.
+
+```tsx
+const surface = useRef<SurfaceHandle>(null);
+const [viewport, setViewport] = useState({ zoom: 1, pan: { x: 0, y: 0 } });
+const view = useViewport({ viewport, onChange: setViewport, surface });
+
+<Surface ref={surface} viewport={viewport} />;
+<button onClick={() => view.fit(frame, { padding: 48 })}>Zoom to fit</button>;
+```
+
+It listens on the `Surface` element, so there are no props to spread:
+
+| Input                                          | Result                                                        |
+| ---------------------------------------------- | ------------------------------------------------------------- |
+| Wheel, or two fingers on a trackpad            | Pan. `Shift` turns a vertical wheel sideways                  |
+| `Ctrl` or `Cmd` + wheel, or a trackpad pinch   | Zoom around the pointer                                       |
+| `Space` + drag, or drag with the middle button | Pan, also when it starts on a frame, without moving the frame |
+| Dragging, resizing or a marquee near an edge   | The canvas pans that way, faster closer to the edge           |
+
+| Option                 | Description                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `viewport`, `onChange` | Controlled value, always reported with `zoom` and `pan`                                                                                                            |
+| `surface`              | The `Surface` ref. Needed when the hook is called in the component that renders `Surface`                                                                          |
+| `minZoom`, `maxZoom`   | `0.1` and `8` by default                                                                                                                                           |
+| `autoPan`              | `true` by default. `false` turns off panning at the edges. `{ margin, speed }` sets the zone in screen pixels, `40`, and the top speed in pixels per second, `800` |
+| `disabled`             | Turns off every input. `zoomTo` and `fit` keep working                                                                                                             |
+
+- `zoomTo(zoom, point?)` keeps a client point in place, or the center of the surface. `fit(frames, { padding, minZoom, maxZoom })` centers one frame or several.
+- `panState` is `'idle'`, `'ready'` while `Space` is held, or `'panning'`. Use it for the cursor.
+- `Space` keeps its meaning in text fields and on focused buttons. The wheel does not pan over an element with `data-frameable-ignore`, so its content can scroll.
+- Panning at the edges finds the canvas through the surface. Pass the same `surface` ref to `useSelection` and `useGroup` when they are called above `Surface`.
+- Two fingers on a touch screen belong to `usePinch`. They do not move the viewport.
+
 ### `Surface`
 
 Provides the coordinate system. Renders a `div`, accepts `viewport={{ zoom, pan }}` and any div props. Exposes `getMatrix()` through its ref so you can convert pointer positions yourself.
@@ -298,21 +336,21 @@ Provides the coordinate system. Renders a `div`, accepts `viewport={{ zoom, pan 
 npm i frameable-core
 ```
 
-Everything above is built on pure functions with no React and no DOM: `move`, `resize`, `rotate`, `pinch`, `applyBounds`, `runSnappers`, `alignFrames`, `groupBounds`, `applyToGroup`, `selectInMarquee`, `combineSelection`, viewport matrices and style helpers. Use it to build bindings for other frameworks or to precompute layouts on the server.
+Everything above is built on pure functions with no React and no DOM: `move`, `resize`, `rotate`, `pinch`, `applyBounds`, `runSnappers`, `alignFrames`, `groupBounds`, `applyToGroup`, `selectInMarquee`, `combineSelection`, `zoomAround`, `fitViewport`, viewport matrices and style helpers. Use it to build bindings for other frameworks or to precompute layouts on the server.
 
 ## Comparison
 
-|                             | Frameable            | react-moveable | react-rnd    | @use-gesture/react |
-| --------------------------- | -------------------- | -------------- | ------------ | ------------------ |
-| Last release                | active               | Dec 2023       | Mar 2026     | Mar 2024           |
-| Controlled geometry         | yes                  | no             | partial      | n/a                |
-| Correct under zoomed parent | yes                  | no             | no           | manual             |
-| Rotate                      | yes                  | yes            | no           | manual             |
-| Snapping                    | function             | flags          | grid only    | no                 |
-| Keyboard                    | yes                  | no             | no           | no                 |
-| Pinch                       | yes                  | yes            | no           | yes                |
-| Headless                    | yes                  | no             | no           | yes                |
-| Size, min+gzip              | 9.4 kB + 6.5 kB core | 106 kB         | not measured | 8 kB               |
+|                             | Frameable             | react-moveable | react-rnd    | @use-gesture/react |
+| --------------------------- | --------------------- | -------------- | ------------ | ------------------ |
+| Last release                | active                | Dec 2023       | Mar 2026     | Mar 2024           |
+| Controlled geometry         | yes                   | no             | partial      | n/a                |
+| Correct under zoomed parent | yes                   | no             | no           | manual             |
+| Rotate                      | yes                   | yes            | no           | manual             |
+| Snapping                    | function              | flags          | grid only    | no                 |
+| Keyboard                    | yes                   | no             | no           | no                 |
+| Pinch                       | yes                   | yes            | no           | yes                |
+| Headless                    | yes                   | no             | no           | yes                |
+| Size, min+gzip              | 11.4 kB + 6.8 kB core | 106 kB         | not measured | 8 kB               |
 
 That is everything. With tree shaking, `useFrame` and `Surface` take 6.6 kB, core included.
 
@@ -322,7 +360,8 @@ Frameable is complementary to `@dnd-kit/react` and `pragmatic-drag-and-drop`. Us
 
 - **0.1** (released) `useFrame`, `Surface`, `snapToGrid`, keyboard. Replaces `react-rnd`.
 - **0.2** (released) `useSelection`, `useGroup`, `snapToFrames`, styled `Transformer`. Replaces `react-moveable` and `react-selecto`.
-- **0.3** `usePinch`, `useAnnouncer`, `Guides`, `snapToBounds`, `snapToSpacing`, align and distribute, keyboard transactions, Vue bindings.
+- **0.3** (released) `usePinch`, `useAnnouncer`, `Guides`, `snapToBounds`, `snapToSpacing`, align and distribute, keyboard transactions, Vue bindings.
+- **0.4** `useViewport`: wheel, zoom around the pointer, pan, zoom to fit, and panning at the edges during a drag.
 - **1.0** API freeze.
 
 The original design, with the data behind these decisions, is in [RFC 001](https://github.com/KevinArce98/frameable/blob/main/RFC-001-api.md). Its implementation status section lists where the shipped API differs.
@@ -340,6 +379,9 @@ pnpm lint
 pnpm typecheck
 pnpm build
 pnpm dev
+pnpm test:e2e
 ```
 
-`pnpm dev` starts the demo in `examples/demo`: a dark canvas with viewport zoom and pan, an optional CSS `zoom` on the parent, snapping to layers, equal spacing and an artboard, marquee selection, a group transformer, align and distribute, pinch gestures, screen reader announcements, a live frame inspector and the transaction log.
+`pnpm dev` starts the demo in `examples/demo`: a dark canvas with zoom, pan and zoom to fit, an optional CSS `zoom` on the parent, snapping to layers, equal spacing and an artboard, marquee selection, a group transformer, align and distribute, pinch gestures, screen reader announcements, a live frame inspector and the transaction log.
+
+`pnpm test:e2e` drives that demo in Chromium, Firefox and WebKit with Playwright. Install the browsers once with `pnpm --filter demo exec playwright install`. Pass `--project=chromium` to use only one.

@@ -1,6 +1,6 @@
 # frameable-core
 
-Framework-agnostic math for dragging, resizing and rotating frames on a 2D surface. No React, no DOM, no dependencies. 6.5 kB min+gzip, tree-shakeable.
+Framework-agnostic math for dragging, resizing and rotating frames on a 2D surface. No React, no DOM, no dependencies. 6.8 kB min+gzip, tree-shakeable.
 
 This is the engine behind [`frameable`](https://www.npmjs.com/package/frameable). Use it directly to build bindings for other frameworks or vanilla JS, or to precompute layouts on the server.
 
@@ -49,6 +49,15 @@ screenDeltaToSurface({ x: 10, y: 10 }, matrix);
 ```
 
 Matrices compose with `multiply`, so an outer CSS scale and an inner viewport resolve through one call.
+
+```ts
+import { clampZoom, fitViewport, zoomAround } from 'frameable-core';
+
+zoomAround({ zoom: 1, pan: { x: 0, y: 0 } }, clampZoom(2), { x: 300, y: 140 });
+fitViewport(frames, { width: 1200, height: 800 }, { padding: 48, maxZoom: 2 });
+```
+
+`zoomAround` changes the zoom and keeps the content under one point in place. `fitViewport` centers one frame or several, and returns `null` when there are none. The point and the size are in pixels of the element that holds the viewport.
 
 ## Snapping and constraints
 
