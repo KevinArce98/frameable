@@ -8,7 +8,7 @@
 
 Shipped in 0.1 and 0.2: `useFrame`, `Surface`, `toStyle`, `toSVGTransform`, `snapToGrid`, `snapToFrames`, `useSelection`, `useGroup`, `Transformer`, `frameable-core`.
 
-Added for 0.3: `usePinch`, `useAnnouncer`, `Guides`, `guideToStyle`, `snapToBounds`, `snapToSpacing`, `alignFrames`, `distributeFrames`, `handleCursor`, keyboard transactions with `Enter`, `surface.invalidate()`. Vue bindings live in `packages/vue` (`frameable-vue`) and are not published yet. Both bindings share their interaction logic through the private package `packages/interactions`.
+Added for 0.3: `usePinch`, `useAnnouncer`, `Guides`, `guideToStyle`, `snapToBounds`, `snapToSpacing`, `alignFrames`, `distributeFrames`, `handleCursor`, keyboard transactions with `Enter`, `surface.invalidate()`. Vue bindings live in `packages/vue` and are published as `frameable-vue`. Both bindings share their interaction logic through the private package `packages/interactions`.
 
 Where the shipped API differs from the sections below:
 
