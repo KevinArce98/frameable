@@ -1,0 +1,151 @@
+import type { CDPSession } from '@playwright/test';
+import type { Point } from 'frameable-core';
+import type { LayerId } from './editor';
+import { LAYERS, test as base, expect, shifted } from './editor';
+
+const STEPS = 6;
+
+class Fingers {
+  private points: Point[] = [];
+
+  constructor(private readonly session: CDPSession) {}
+
+  private send(type: 'touchStart' | 'touchMove' | 'touchEnd') {
+    const touchPoints = this.points.map((point, id) => ({ ...point, id }));
+    return this.session.send('Input.dispatchTouchEvent', { type, touchPoints });
+  }
+
+  async press(...points: Point[]) {
+    for (const point of points) {
+      this.points.push(point);
+      await this.send('touchStart');
+    }
+  }
+
+  async glideTo(...targets: Point[]) {
+    const from = this.points;
+    for (let step = 1; step <= STEPS; step += 1) {
+      this.points = from.map((point, index) => {
+        const target = targets[index] ?? point;
+        return shifted(
+          point,
+          ((target.x - point.x) * step) / STEPS,
+          ((target.y - point.y) * step) / STEPS
+        );
+      });
+      await this.send('touchMove');
+    }
+  }
+
+  async lift() {
+    this.points = [];
+    await this.send('touchEnd');
+  }
+}
+
+const test = base.extend<{ fingers: Fingers }>({
+  hasTouch: true,
+  fingers: async ({ page }, provide) => {
+    await provide(new Fingers(await page.context().newCDPSession(page)));
+  },
+});
+
+const around = (middle: Point, radius: number, degrees = 0): [Point, Point] => {
+  const angle = (degrees * Math.PI) / 180;
+  const dx = radius * Math.cos(angle);
+  const dy = radius * Math.sin(angle);
+  return [shifted(middle, -dx, -dy), shifted(middle, dx, dy)];
+};
+
+test('a pinch scales and rotates the selected layer', async ({ editor, fingers }) => {
+  const middle = shifted(await editor.centerOf(editor.layer('card')), 0, 25);
+  await fingers.press(...around(middle, 60));
+  await fingers.glideTo(...around(middle, 90));
+  await expect.poll(async () => (await editor.frame('card')).width).toBeCloseTo(390, 0);
+  await fingers.glideTo(...around(middle, 90, 45));
+  await fingers.glideTo(...around(middle, 90, 90));
+  await expect.poll(async () => (await editor.frame('card')).rotation).toBeCloseTo(90, 0);
+  await fingers.lift();
+  await expect(editor.active).toHaveCount(0);
+  await expect(editor.log.first()).toContainText('pinchend');
+});
+
+test('Escape cancels a pinch', async ({ editor, fingers, page }) => {
+  const before = await editor.frame('card');
+  const middle = shifted(await editor.centerOf(editor.layer('card')), 0, 25);
+  await fingers.press(...around(middle, 60));
+  await fingers.glideTo(...around(middle, 90));
+  await expect.poll(async () => (await editor.frame('card')).width).toBeGreaterThan(300);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => editor.frame('card')).toEqual(before);
+  await fingers.lift();
+});
+
+test('a second finger turns a drag into a pinch without a jump', async ({ editor, fingers }) => {
+  const from = shifted(await editor.centerOf(editor.layer('card')), -60, 25);
+  await fingers.press(from);
+  await fingers.glideTo(shifted(from, 30, 20));
+  await expect.poll(() => editor.frame('card')).toMatchObject({ x: 126, y: 116 });
+  await fingers.press(shifted(from, 130, 20));
+  await expect(editor.log.first()).toContainText('pinchstart');
+  expect(await editor.frame('card')).toMatchObject({ x: 126, y: 116, width: 260 });
+  await fingers.glideTo(shifted(from, 5, 20), shifted(from, 155, 20));
+  await expect.poll(async () => (await editor.frame('card')).width).toBeCloseTo(390, 0);
+  await fingers.lift();
+  await expect(editor.active).toHaveCount(0);
+});
+
+test('a pinch on another layer selects it first', async ({ editor, fingers }) => {
+  const middle = await editor.centerOf(editor.layer('image'));
+  await fingers.press(...around(middle, 40));
+  await editor.expectSelection('image');
+  await fingers.glideTo(...around(middle, 60));
+  await expect.poll(async () => (await editor.frame('image')).width).toBeCloseTo(330, 0);
+  expect((await editor.frame('card')).width).toBe(260);
+  await fingers.lift();
+});
+
+test('a pinch scales and rotates a whole group', async ({ editor, fingers }) => {
+  await editor.selectAll();
+  const before = await editor.frames();
+  const change = async (compare: (id: LayerId) => Promise<number>) => {
+    const values = await Promise.all(LAYERS.map(compare));
+    return values.map(value => Math.round(value * 10) / 10);
+  };
+  const middle = shifted(await editor.centerOf(editor.layer('card')), 0, 25);
+  await fingers.press(...around(middle, 60));
+  await fingers.glideTo(...around(middle, 48));
+  await expect
+    .poll(() => change(async id => (await editor.frame(id)).width / before[id].width))
+    .toEqual([0.8, 0.8, 0.8]);
+  await fingers.glideTo(...around(middle, 48, 30));
+  await expect
+    .poll(() => change(async id => (await editor.frame(id)).rotation - before[id].rotation))
+    .toEqual([30, 30, 30]);
+  await fingers.lift();
+  await editor.expectSelection(...LAYERS);
+});
+
+test('a pinch stays inside the artboard', async ({ editor, fingers }) => {
+  await editor.turnOn('Keep inside the artboard');
+  const middle = shifted(await editor.centerOf(editor.layer('card')), 0, 25);
+  await fingers.press(...around(middle, 40));
+  await fingers.glideTo(shifted(middle, -200, 0), shifted(middle, 400, 0));
+  await expect.poll(async () => (await editor.frame('card')).width).toBeGreaterThan(400);
+  const { x, y, width, height } = await editor.frame('card');
+  expect(x).toBeGreaterThanOrEqual(47.99);
+  expect(y).toBeGreaterThanOrEqual(47.99);
+  expect(x + width).toBeLessThanOrEqual(720.01);
+  expect(y + height).toBeLessThanOrEqual(552.01);
+  await fingers.lift();
+});
+
+test('one finger draws a marquee and a tap clears it', async ({ editor, fingers }) => {
+  await fingers.press({ x: 340, y: 80 });
+  await fingers.glideTo({ x: 1010, y: 500 });
+  await editor.expectSelection(...LAYERS);
+  await fingers.lift();
+  await fingers.press({ x: 1150, y: 700 });
+  await fingers.lift();
+  await editor.expectSelection();
+});
