@@ -1,3 +1,17 @@
+# [0.3.0](https://github.com/KevinArce98/frameable/compare/v0.2.1...v0.3.0) (2026-12-22)
+
+### Bug Fixes
+
+* **core:** keep the anchor fixed when resizing against a grid or bounds ([8b6a02d](https://github.com/KevinArce98/frameable/commit/8b6a02db2662ba08ae2caf45184974ae2c8a6de8))
+* **react:** correct surface measurement and interrupted interactions ([e11212a](https://github.com/KevinArce98/frameable/commit/e11212a661fee41efb071b75b9b42ff065d56bb1))
+* resolve CommonJS types for require consumers ([f42c6ab](https://github.com/KevinArce98/frameable/commit/f42c6abdb885bc97b50c3e5ae6e89e42fdd3080e))
+
+### Features
+
+* **core:** add equal spacing, bounds snapping, align, distribute and pinch ([7466589](https://github.com/KevinArce98/frameable/commit/7466589d073ab2b23ebc29387d862fea90268b3d))
+* **react:** add pinch gestures, announcements, guides and keyboard transactions ([61efbfc](https://github.com/KevinArce98/frameable/commit/61efbfcfeba61f9b0c2e856177903f8aca6152a1))
+* **vue:** add Vue 3 bindings ([e6d37ec](https://github.com/KevinArce98/frameable/commit/e6d37ec6598f5c1e97d59a3164b22a05e5bd17cc))
+
 ## [0.2.1](https://github.com/KevinArce98/frameable/compare/v0.2.0...v0.2.1) (2026-10-07)
 
 
