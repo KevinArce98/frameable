@@ -29,3 +29,5 @@ export { createSelectionController } from './selection';
 export type { SelectionInteractions, SelectionOptions, SelectionTransaction } from './selection';
 export { createSurface, measureSurface, screenSurface } from './surface';
 export type { SurfaceHandle } from './surface';
+export { createViewportController } from './viewport';
+export type { AutoPan, PanState, ViewportInteractions, ViewportOptions } from './viewport';

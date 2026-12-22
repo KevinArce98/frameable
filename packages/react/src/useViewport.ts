@@ -1,0 +1,47 @@
+'use client';
+import type { FitOptions, Frame, Point, Viewport, ZoomLimits } from 'frameable-core';
+import { createViewportController } from 'frameable-interactions';
+import type { AutoPan, PanState, SurfaceHandle } from 'frameable-interactions';
+import { useEffect, useMemo, useState } from 'react';
+import type { RefObject } from 'react';
+import { useSurface } from './Surface';
+import { useLatest } from './useLatest';
+
+export type { AutoPan, PanState } from 'frameable-interactions';
+
+export type UseViewportOptions = ZoomLimits & {
+  viewport: Viewport;
+  onChange: (viewport: Required<Viewport>) => void;
+  autoPan?: AutoPan;
+  disabled?: boolean;
+  surface?: RefObject<SurfaceHandle | null>;
+};
+
+export type UseViewportResult = {
+  panState: PanState;
+  zoomTo: (zoom: number, point?: Point) => void;
+  fit: (target: Frame | readonly Frame[], options?: FitOptions) => void;
+  cancel: () => void;
+};
+
+export function useViewport(options: UseViewportOptions): UseViewportResult {
+  const contextSurface = useSurface();
+  const latest = useLatest(options);
+  const [panState, setPanState] = useState<PanState>('idle');
+  const [controller] = useState(() =>
+    createViewportController({
+      options: () => latest.current,
+      surface: () => latest.current.surface?.current ?? contextSurface,
+      setState: setPanState,
+    })
+  );
+  const { connect, disconnect, zoomTo, fit, cancel } = controller;
+
+  useEffect(() => connect());
+  useEffect(() => disconnect, [disconnect]);
+
+  const disabled = Boolean(options.disabled);
+  useEffect(() => cancel, [disabled, cancel]);
+
+  return useMemo(() => ({ panState, zoomTo, fit, cancel }), [panState, zoomTo, fit, cancel]);
+}

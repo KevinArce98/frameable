@@ -14,6 +14,7 @@ import type {
   TransactionPhase,
   Viewport,
 } from 'frameable-core';
+import { startEdgePan } from './edgePan';
 import {
   clientPoint,
   distance,
@@ -79,6 +80,7 @@ type Session = {
   active: boolean;
   down: Modifiers;
   latest: { point: Point; modifiers: Modifiers };
+  stopEdgePan: () => void;
   unsubscribe: () => void;
   raf: number;
 };
@@ -181,6 +183,7 @@ export function createSelectionController<T>({
     if (s.raf) cancelAnimationFrame(s.raf);
     window.removeEventListener('keydown', onWindowKey);
     window.removeEventListener('keyup', onWindowKey);
+    s.stopEdgePan();
     s.unsubscribe();
     session = null;
     tryRelease(s.target, s.pointerId);
@@ -232,6 +235,7 @@ export function createSelectionController<T>({
       active: false,
       down: modifiers,
       latest: { point: start, modifiers },
+      stopEdgePan: () => undefined,
       unsubscribe: currentSurface.subscribe(remeasure),
       raf: 0,
     };
@@ -249,6 +253,7 @@ export function createSelectionController<T>({
     if (!s.active && distance(s.startScreen, s.client) >= dragThreshold()) {
       s.active = true;
       tryCapture(s.target, s.pointerId);
+      s.stopEdgePan = startEdgePan(s.surface, { start: s.startScreen, client: () => s.client });
     }
     return s;
   };

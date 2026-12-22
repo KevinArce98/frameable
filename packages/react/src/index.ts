@@ -32,5 +32,7 @@ export { Guides } from './Guides';
 export type { GuidesProps } from './Guides';
 export { useAnnouncer } from './useAnnouncer';
 export type { UseAnnouncerOptions, UseAnnouncerResult, LiveRegionProps } from './useAnnouncer';
+export { useViewport } from './useViewport';
+export type { AutoPan, PanState, UseViewportOptions, UseViewportResult } from './useViewport';
 export { usePinch } from './usePinch';
 export type { UsePinchOptions, UsePinchResult, PinchController, PinchProps } from './usePinch';

@@ -32,7 +32,7 @@ export type PointerInput = FocusInput &
     stopPropagation(): void;
   };
 
-const INTERACTIVE =
+export const INTERACTIVE =
   'input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [data-frameable-ignore]';
 
 export function readModifiers(event: ModifierKeys): Modifiers {

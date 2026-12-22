@@ -5,6 +5,8 @@ export type {
   GroupMemberChange,
   GroupTransaction,
   GroupUpdate,
+  AutoPan,
+  PanState,
   SelectionTransaction,
   SurfaceHandle,
 } from 'frameable-interactions';
@@ -35,5 +37,7 @@ export { Guides } from './Guides';
 export type { GuidesProps } from './Guides';
 export { useAnnouncer } from './useAnnouncer';
 export type { LiveRegionProps, UseAnnouncerOptions, UseAnnouncerResult } from './useAnnouncer';
+export { useViewport } from './useViewport';
+export type { UseViewportOptions, UseViewportResult } from './useViewport';
 export { usePinch } from './usePinch';
 export type { PinchController, PinchProps, UsePinchOptions, UsePinchResult } from './usePinch';

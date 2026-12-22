@@ -46,6 +46,7 @@ export {
 export { snapToSpacing } from './spacing';
 export { alignFrames, distributeFrames, type Alignment } from './align';
 export { pinch, type PointPair } from './pinch';
+export { clampZoom, fitViewport, zoomAround, type FitOptions, type ZoomLimits } from './viewport';
 export { groupBounds, applyToGroup, groupScaleIsExact, sharedRotation } from './group';
 export {
   marqueeFrame,

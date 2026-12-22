@@ -25,6 +25,7 @@ import type {
   Transaction,
   TransactionPhase,
 } from 'frameable-core';
+import { startEdgePan } from './edgePan';
 import { clientPoint, distance, readModifiers, startsOnInteractive, tryRelease } from './events';
 import type { FocusInput, KeyInput, PointerInput } from './events';
 import type { Host, SurfaceHandle } from './surface';
@@ -74,6 +75,7 @@ type PointerSession = SessionBase & {
   startAngle: number;
   point: Point | null;
   raf: number;
+  stopEdgePan: () => void;
   unsubscribe: () => void;
 };
 
@@ -299,6 +301,7 @@ export function createFrameController({
     window.removeEventListener('keyup', onWindowKey);
     if (s.source === 'pointer') {
       if (s.raf) cancelAnimationFrame(s.raf);
+      s.stopEdgePan();
       s.unsubscribe();
       tryRelease(s.target, s.pointerId);
     }
@@ -375,6 +378,7 @@ export function createFrameController({
       point: null,
       modifiers: readModifiers(event),
       raf: 0,
+      stopEdgePan: () => undefined,
       unsubscribe: currentSurface.subscribe(followSurface),
     });
   };
@@ -386,8 +390,11 @@ export function createFrameController({
     s.modifiers = readModifiers(event);
     s.lastScreen = clientPoint(event);
     const traveled = distance(s.startScreen, s.lastScreen);
-    if (s.point || (traveled > 0 && traveled >= dragThreshold))
+    const wasIdle = s.point === null;
+    if (!wasIdle || (traveled > 0 && traveled >= dragThreshold))
       s.point = screenToSurface(s.lastScreen, s.matrix);
+    if (wasIdle && s.point && s.kind !== 'rotate')
+      s.stopEdgePan = startEdgePan(s.surface, { start: s.startScreen, client: () => s.lastScreen });
     return s;
   };
 
