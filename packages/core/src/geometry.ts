@@ -55,6 +55,18 @@ export function handlePosition(frame: Frame, handle: Handle): Point {
   return localToSurface(frame, { x: (hx * frame.width) / 2, y: (hy * frame.height) / 2 });
 }
 
+export function resizeAround(
+  frame: Frame,
+  [ax, ay]: readonly [number, number],
+  width: number,
+  height: number
+): Frame {
+  const dx = (frame.width - width) / 2;
+  const dy = (frame.height - height) / 2;
+  const shift = rotateVector({ x: ax * dx, y: ay * dy }, frame.rotation);
+  return { ...frame, x: frame.x + (dx + shift.x), y: frame.y + (dy + shift.y), width, height };
+}
+
 export function corners(frame: Frame): [Point, Point, Point, Point] {
   return [
     handlePosition(frame, 'nw'),

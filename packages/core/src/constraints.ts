@@ -1,19 +1,30 @@
 import { aabb } from './geometry';
 import type { Constraints, Frame } from './types';
 
+function offsetInside(start: number, size: number, boundsStart: number, boundsSize: number) {
+  const startOffset = boundsStart - start;
+  if (startOffset > 0 || size > boundsSize) return startOffset;
+  const endOffset = boundsStart + boundsSize - (start + size);
+  return endOffset < 0 ? endOffset : 0;
+}
+
 export function applyBounds(frame: Frame, bounds: Frame | undefined): Frame {
   if (!bounds) return frame;
   const box = aabb(frame);
-  let dx = 0;
-  let dy = 0;
-  if (box.x < bounds.x) dx = bounds.x - box.x;
-  else if (box.x + box.width > bounds.x + bounds.width)
-    dx = bounds.x + bounds.width - (box.x + box.width);
-  if (box.y < bounds.y) dy = bounds.y - box.y;
-  else if (box.y + box.height > bounds.y + bounds.height)
-    dy = bounds.y + bounds.height - (box.y + box.height);
+  const dx = offsetInside(box.x, box.width, bounds.x, bounds.width);
+  const dy = offsetInside(box.y, box.height, bounds.y, bounds.height);
   if (dx === 0 && dy === 0) return frame;
   return { ...frame, x: frame.x + dx, y: frame.y + dy };
+}
+
+function isOutside(frame: Frame, bounds: Frame, tolerance: number): boolean {
+  const box = aabb(frame);
+  return (
+    box.x < bounds.x - tolerance ||
+    box.y < bounds.y - tolerance ||
+    box.x + box.width > bounds.x + bounds.width + tolerance ||
+    box.y + box.height > bounds.y + bounds.height + tolerance
+  );
 }
 
 export function satisfiesConstraints(
@@ -31,7 +42,7 @@ export function satisfiesConstraints(
       return false;
     if (constraints.maxHeight !== undefined && frame.height > constraints.maxHeight + epsilon)
       return false;
-    if (constraints.bounds && applyBounds(frame, constraints.bounds) !== frame) return false;
+    if (constraints.bounds && isOutside(frame, constraints.bounds, 1e-6)) return false;
   }
   if (lockedRatio !== undefined && frame.height > 0) {
     const ratio = frame.width / frame.height;

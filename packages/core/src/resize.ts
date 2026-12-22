@@ -1,4 +1,4 @@
-import { HANDLE_DIRECTION, center, rotateVector } from './geometry';
+import { HANDLE_DIRECTION, aabb, resizeAround, rotateVector } from './geometry';
 import type { Frame, Handle, Point } from './types';
 
 export type ResizeOptions = {
@@ -11,10 +11,19 @@ export type ResizeOptions = {
   minHeight?: number;
   maxWidth?: number;
   maxHeight?: number;
+  bounds?: Frame;
 };
+
+type Size = { width: number; height: number };
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+const SIDES = [0, 1, 2, 3] as const;
+
+function outwardEdges(box: Frame): readonly [number, number, number, number] {
+  return [-box.x, -box.y, box.x + box.width, box.y + box.height];
 }
 
 export function resize(frame: Frame, options: ResizeOptions): Frame {
@@ -29,8 +38,9 @@ export function resize(frame: Frame, options: ResizeOptions): Frame {
   let width = hx === 0 ? frame.width : frame.width + hx * local.x * factor;
   let height = hy === 0 ? frame.height : frame.height + hy * local.y * factor;
 
-  const ratio = options.aspectRatio ?? (frame.height === 0 ? 1 : frame.width / frame.height);
-  const keepRatio = options.preserveAspect || options.aspectRatio !== undefined;
+  const ratio =
+    options.aspectRatio ?? (options.preserveAspect ? frame.width / frame.height : undefined);
+  const keepRatio = ratio !== undefined && ratio > 0 && ratio < Infinity;
 
   if (keepRatio) {
     if (hx === 0) width = height * ratio;
@@ -51,21 +61,39 @@ export function resize(frame: Frame, options: ResizeOptions): Frame {
     else width = clamp(height * ratio, minWidth, maxWidth);
   }
 
-  const c = center(frame);
-  if (options.fromCenter) {
-    return { ...frame, x: c.x - width / 2, y: c.y - height / 2, width, height };
-  }
+  const anchor = options.fromCenter ? ([0, 0] as const) : ([-hx, -hy] as const);
+  const place = (size: Size) => resizeAround(frame, anchor, size.width, size.height);
+  const { bounds } = options;
+  if (!bounds) return place({ width, height });
 
-  const ax = keepRatio && hx === 0 ? 0 : -hx;
-  const ay = keepRatio && hy === 0 ? 0 : -hy;
-  const anchorBefore = rotateVector(
-    { x: (ax * frame.width) / 2, y: (ay * frame.height) / 2 },
-    frame.rotation
-  );
-  const anchorAfter = rotateVector({ x: (ax * width) / 2, y: (ay * height) / 2 }, frame.rotation);
-  const nextCenter = {
-    x: c.x + anchorBefore.x - anchorAfter.x,
-    y: c.y + anchorBefore.y - anchorAfter.y,
+  const boundsEdges = outwardEdges(bounds);
+  const initialEdges = outwardEdges(aabb(frame));
+  const growInside = (from: Size, to: Size): Size => {
+    const start = outwardEdges(aabb(place(from)));
+    const end = outwardEdges(aabb(place(to)));
+    let excess = 0;
+    for (const side of SIDES) {
+      const growth = end[side] - start[side];
+      const room = Math.max(Math.max(boundsEdges[side], initialEdges[side]) - start[side], 0);
+      if (growth > room + 1e-10) excess = Math.max(excess, (growth - room) / growth);
+    }
+    return {
+      width: to.width - (to.width - from.width) * excess,
+      height: to.height - (to.height - from.height) * excess,
+    };
   };
-  return { ...frame, x: nextCenter.x - width / 2, y: nextCenter.y - height / 2, width, height };
+
+  if (keepRatio) {
+    const smallest = Math.min(1, Math.max(minWidth / width || 0, minHeight / height || 0));
+    return place(
+      growInside({ width: width * smallest, height: height * smallest }, { width, height })
+    );
+  }
+  const start = {
+    width: Math.min(width, clamp(frame.width, minWidth, maxWidth)),
+    height: Math.min(height, clamp(frame.height, minHeight, maxHeight)),
+  };
+  const both = growInside(start, { width, height });
+  const wider = growInside(both, { width, height: both.height });
+  return place(growInside(wider, { width: wider.width, height }));
 }

@@ -11,6 +11,7 @@ import {
 import type { Frame } from './types';
 
 const DEG = Math.PI / 180;
+const FLAT = 1e-9;
 
 function unrotatedBounds(frames: readonly Frame[]): Frame {
   let minX = Infinity;
@@ -69,15 +70,18 @@ export function applyToGroup(members: readonly Frame[], from: Frame, to: Frame):
     const axisX = { x: scaleX * member.width * cos, y: scaleY * member.width * sin };
     const axisY = { x: -scaleX * member.height * sin, y: scaleY * member.height * cos };
     const width = Math.hypot(axisX.x, axisX.y);
-    const area = Math.abs(axisX.x * axisY.y - axisX.y * axisY.x);
-    const height = width === 0 ? 0 : area / width;
-    const angle = Math.atan2(axisX.y, axisX.x) / DEG;
+    let height = Math.hypot(axisY.x, axisY.y);
+    let angle = relative;
+    if (width > FLAT) {
+      height = Math.abs(axisX.x * axisY.y - axisX.y * axisY.x) / width;
+      angle = Math.atan2(axisX.y, axisX.x);
+    } else if (height > FLAT) angle = Math.atan2(-axisY.x, axisY.y);
     return {
       x: nextCenter.x - width / 2,
       y: nextCenter.y - height / 2,
       width,
       height,
-      rotation: normalizeAngle(to.rotation + angle),
+      rotation: normalizeAngle(to.rotation + angle / DEG),
     };
   });
 }
