@@ -1,0 +1,114 @@
+import { HANDLES, handleCursor } from 'frameable-core';
+import type { Constraints, Frame, Guide, Handle, Snapper, Transaction } from 'frameable-core';
+import { EMPTY_FRAME } from 'frameable-interactions';
+import type { SurfaceHandle } from 'frameable-interactions';
+import { computed, defineComponent, h, mergeProps, onBeforeUnmount, toRefs, watch } from 'vue';
+import type { PropType } from 'vue';
+import type { PublicComponent } from './component';
+import { toStyle } from './style';
+import { useFrame } from './useFrame';
+import type { FrameController } from './useFrame';
+
+export type TransformerProps = {
+  frame?: Frame | null | undefined;
+  controller?: FrameController | undefined;
+  handles?: readonly Handle[] | undefined;
+  rotate?: boolean | undefined;
+  draggable?: boolean | undefined;
+  zoom?: number | undefined;
+  constraints?: Constraints | undefined;
+  snap?: Snapper | Snapper[] | undefined;
+  snapThreshold?: number | undefined;
+  dragThreshold?: number | undefined;
+  disabled?: boolean | undefined;
+  interactiveSelector?: string | false | undefined;
+  modifiers?: boolean | undefined;
+  label?: string | undefined;
+  surface?: SurfaceHandle | null | undefined;
+  'onUpdate:frame'?: ((frame: Frame) => void) | undefined;
+  onTransaction?: ((transaction: Transaction) => void) | undefined;
+  onGuidesChange?: ((guides: Guide[]) => void) | undefined;
+};
+
+const component = defineComponent({
+  name: 'FrameableTransformer',
+  props: {
+    frame: { type: Object as PropType<Frame | null>, default: null },
+    controller: Object as PropType<FrameController>,
+    handles: { type: Array as PropType<readonly Handle[]>, default: () => HANDLES },
+    rotate: { type: Boolean, default: true },
+    draggable: { type: Boolean, default: true },
+    zoom: { type: Number, default: 1 },
+    constraints: Object as PropType<Constraints>,
+    snap: [Function, Array] as PropType<Snapper | Snapper[]>,
+    snapThreshold: Number,
+    dragThreshold: Number,
+    disabled: Boolean,
+    interactiveSelector: {
+      type: [String, Boolean] as PropType<string | false>,
+      default: undefined,
+    },
+    modifiers: { type: Boolean, default: true },
+    label: String,
+    surface: Object as PropType<SurfaceHandle | null>,
+  },
+  emits: ['update:frame', 'transaction', 'guidesChange'],
+  setup(props, { emit, slots }) {
+    const own = useFrame({
+      ...toRefs(props),
+      frame: () => props.frame ?? EMPTY_FRAME,
+      disabled: () => props.disabled || props.frame === null,
+      onChange: frame => emit('update:frame', frame),
+      onTransaction: transaction => emit('transaction', transaction),
+    });
+    const ownController: FrameController = {
+      ...own,
+      frame: computed(() => (props.frame ? own.frame.value : null)),
+    };
+    watch(
+      own.guides,
+      (guides, previous) => {
+        if (guides.length > 0 || previous.length > 0) emit('guidesChange', guides);
+      },
+      { flush: 'sync' }
+    );
+    onBeforeUnmount(own.cancel);
+
+    return () => {
+      const { controller = ownController, handles, rotate, draggable, zoom } = props;
+      const frame = controller.frame.value;
+      if (!frame) return null;
+      const operations = controller.operations.value;
+      const movable = draggable && operations.includes('move');
+      const body = mergeProps(
+        controller.getKeyboardProps(),
+        movable ? controller.getDragProps() : { style: { pointerEvents: 'none' } },
+        {
+          class: 'frameable-transformer',
+          'data-active': controller.isActive.value ? '' : undefined,
+          style: { ...toStyle(frame), '--frameable-zoom': zoom },
+        }
+      );
+      const grip = { 'aria-hidden': 'true', style: { pointerEvents: 'auto' } };
+      return h('div', body, [
+        operations.includes('resize') &&
+          handles.map(handle =>
+            h(
+              'span',
+              mergeProps(controller.getHandleProps(handle), grip, {
+                key: handle,
+                class: ['frameable-handle', `frameable-handle--${handle}`],
+                style: { '--frameable-cursor': handleCursor(handle, frame.rotation) },
+              })
+            )
+          ),
+        rotate &&
+          operations.includes('rotate') &&
+          h('span', mergeProps(controller.getRotateProps(), grip, { class: 'frameable-rotate' })),
+        slots.default?.(),
+      ]);
+    };
+  },
+});
+
+export const Transformer: PublicComponent<TransformerProps> = component;
