@@ -320,7 +320,7 @@ export function App() {
             />
           )}
           {current ? (
-            <div className="fields">
+            <div className="fields" key={current.id}>
               <NumberField
                 label="X"
                 name="x"
@@ -337,13 +337,15 @@ export function App() {
                 label="W"
                 name="width"
                 value={current.frame.width}
-                onChange={width => updateCurrent({ width: Math.max(MIN_SIZE, width) })}
+                min={MIN_SIZE}
+                onChange={width => updateCurrent({ width })}
               />
               <NumberField
                 label="H"
                 name="height"
                 value={current.frame.height}
-                onChange={height => updateCurrent({ height: Math.max(MIN_SIZE, height) })}
+                min={MIN_SIZE}
+                onChange={height => updateCurrent({ height })}
               />
               <NumberField
                 label="R°"

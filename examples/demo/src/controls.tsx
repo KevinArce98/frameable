@@ -1,4 +1,5 @@
 import type { Alignment } from 'frameable-core';
+import { useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { round } from './format';
 import {
@@ -59,25 +60,42 @@ export function NumberField({
   label,
   name,
   value,
+  min,
   onChange,
   wide,
 }: {
   label: string;
   name: string;
   value: number;
+  min?: number;
   onChange: (value: number) => void;
   wide?: boolean;
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const isBelowMin = (text: string) => min !== undefined && Number(text) < min;
+
+  const edit = (text: string) => {
+    setDraft(text);
+    if (text !== '' && !isBelowMin(text)) onChange(Number(text));
+  };
+
+  const settle = () => {
+    if (draft && min !== undefined && isBelowMin(draft)) onChange(min);
+    setDraft(null);
+  };
+
   return (
     <label className={`field${wide ? ' field--wide' : ''}`}>
       <span className="field__label">{label}</span>
       <input
         type="number"
         name={name}
-        value={round(value, 1)}
-        onChange={(e: ChangeEvent<HTMLInputElement>) => {
-          const next = Number(e.target.value);
-          if (!Number.isNaN(next)) onChange(next);
+        min={min}
+        value={draft ?? round(value, 1)}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => edit(e.target.value)}
+        onBlur={settle}
+        onKeyDown={e => {
+          if (e.key === 'Enter') settle();
         }}
       />
     </label>
