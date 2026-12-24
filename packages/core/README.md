@@ -1,4 +1,17 @@
+<div align="center">
+
+<a href="https://kevinarce98.github.io/frameable/">
+  <img src="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/logo.svg" alt="frameable" width="88" />
+</a>
+
 # frameable-core
+
+**The math behind frameable.**<br />
+Pure functions to move, resize, rotate, snap, group and align frames.
+
+[**Live demo**](https://kevinarce98.github.io/frameable/) &nbsp;&nbsp; [**React**](https://github.com/KevinArce98/frameable/tree/main/packages/react) &nbsp;&nbsp; [**Vue**](https://github.com/KevinArce98/frameable/tree/main/packages/vue)
+
+</div>
 
 Framework-agnostic math for dragging, resizing and rotating frames on a 2D surface. No React, no DOM, no dependencies. 6.8 kB min+gzip, tree-shakeable.
 

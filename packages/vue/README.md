@@ -1,8 +1,19 @@
+<div align="center">
+
+<a href="https://kevinarce98.github.io/frameable/">
+  <img src="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/logo.svg" alt="frameable" width="88" />
+</a>
+
 # frameable-vue
 
-Headless drag, resize, rotate and selection for Vue 3. Correct under any zoom.
+**Drag, resize, rotate, snap and select on a 2D canvas with Vue 3.**<br />
+Headless composables that stay correct under any zoom.
 
-**You own the geometry. Frameable owns the math.** Pointer and keyboard input become changes to a plain `Frame` object that lives in your state. These bindings run the same interaction code as [`frameable`](https://github.com/KevinArce98/frameable/tree/main/packages/react) for React, so its documentation of constraints, modifiers, keys and snapping applies here too. This page covers what is different in Vue.
+[**Live demo**](https://kevinarce98.github.io/frameable/) &nbsp;&nbsp; [**API reference**](https://github.com/KevinArce98/frameable/blob/main/docs/api.md) &nbsp;&nbsp; [**React**](https://github.com/KevinArce98/frameable/tree/main/packages/react) &nbsp;&nbsp; [**Core math**](https://github.com/KevinArce98/frameable/tree/main/packages/core)
+
+</div>
+
+**You own the geometry. Frameable owns the math.** Pointer and keyboard input become changes to a plain `Frame` object that lives in your state. These bindings run the same interaction code as [`frameable`](https://github.com/KevinArce98/frameable/tree/main/packages/react) for React, so the [API reference](https://github.com/KevinArce98/frameable/blob/main/docs/api.md) for constraints, modifiers, keys and snapping applies here too. This page covers what is different in Vue.
 
 ```bash
 npm i frameable-vue
