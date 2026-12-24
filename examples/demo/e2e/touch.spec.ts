@@ -235,3 +235,42 @@ test('a second finger turns the drag of a sortable card into a pinch of the sele
   await expect(editor.log.first()).toContainText(/pinch\s*end/);
   await expect.poll(() => editor.centerOf(card)).toEqual(from);
 });
+
+test('a second finger turns a slant into a pinch without a jump', async ({ editor, fingers }) => {
+  await editor.turnOn('Skew and warp');
+  const from = await editor.centerOf(editor.page.locator('.frameable-skew--s'));
+  await fingers.press(from);
+  await fingers.glideTo(shifted(from, 60, 0));
+  const slant = '17.5';
+  await expect(editor.field('skewX')).toHaveValue(slant);
+  const { width } = await editor.frame('card');
+  await fingers.press(shifted(from, 160, 0));
+  await expect(editor.log.nth(0)).toContainText(/pinch\s*start/);
+  await expect(editor.log.nth(1)).toContainText(/skew\s*cancel/);
+  await expect(editor.field('skewX')).toHaveValue(slant);
+  await fingers.glideTo(shifted(from, 60, 0), shifted(from, 210, 0));
+  await expect.poll(async () => (await editor.frame('card')).width / width).toBeCloseTo(1.5, 1);
+  await fingers.lift();
+  await expect(editor.log.first()).toContainText(/pinch\s*end/);
+  await expect(editor.field('skewX')).toHaveValue(slant);
+});
+
+test('a second finger turns the drag of a corner into a pinch', async ({ editor, fingers }) => {
+  await editor.turnOn('Skew and warp');
+  const corner = editor.page.getByRole('group', { name: 'Bottom right corner' });
+  const { width } = await editor.frame('card');
+  const from = await editor.centerOf(corner);
+  await fingers.press(from);
+  await fingers.glideTo(shifted(from, 40, 20));
+  await expect.poll(() => editor.centerOf(corner)).toEqual(shifted(from, 40, 20));
+  await fingers.press(shifted(from, 140, 20));
+  await expect(editor.log.nth(0)).toContainText(/pinch\s*start/);
+  await expect(editor.log.nth(1)).toContainText(/warp\s*cancel/);
+  await expect.poll(() => editor.centerOf(corner)).toEqual(from);
+  await fingers.glideTo(shifted(from, 40, 20), shifted(from, 190, 20));
+  await expect.poll(async () => (await editor.frame('card')).width / width).toBeCloseTo(1.5, 1);
+  await fingers.lift();
+  await expect(editor.log).toHaveCount(4);
+  await expect(editor.log.first()).toContainText(/pinch\s*end/);
+  await expect(editor.page.getByRole('button', { name: 'Reset the shape' })).toBeDisabled();
+});

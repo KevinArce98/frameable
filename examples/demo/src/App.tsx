@@ -26,7 +26,7 @@ import {
   useSelection,
   useViewport,
 } from 'frameable';
-import type { GroupUpdate, Rearrange, SurfaceHandle } from 'frameable';
+import type { GroupUpdate, PinchController, Rearrange, SurfaceHandle } from 'frameable';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { version } from '../../../packages/react/package.json';
@@ -86,6 +86,7 @@ export function App() {
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [distorting, setDistorting] = useState<readonly PinchController[]>([]);
   const surface = useRef<SurfaceHandle>(null);
   const sortableBoard = useRef<BoardHandle>(null);
   const { zoom, pan } = viewport;
@@ -249,7 +250,7 @@ export function App() {
   const sorting = { cancel: () => sortableBoard.current?.cancel() };
   const pinch = usePinch({
     ...(multiple ? group.getPinchOptions() : layerPinchOptions),
-    controller: liveController ? [sel, sorting, liveController] : [sel, sorting],
+    controller: [sel, sorting, ...distorting, ...(liveController ? [liveController] : [])],
     surface,
     ...(drawing ? { disabled: true } : {}),
   });
@@ -582,6 +583,7 @@ export function App() {
                 onWarp={onWarp}
                 onTransaction={onTransaction}
                 onWarpTransaction={record}
+                onActivity={setDistorting}
               />
             )}
             {board && (

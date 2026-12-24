@@ -1,7 +1,7 @@
 import type { Constraints, Frame, Transaction, Warp } from 'frameable-core';
-import { CORNERS, Transformer, useWarp } from 'frameable';
-import type { WarpTransaction } from 'frameable';
-import { useCallback } from 'react';
+import { CORNERS, Transformer, useFrame, useWarp } from 'frameable';
+import type { PinchController, WarpTransaction } from 'frameable';
+import { useCallback, useEffect } from 'react';
 import { NumberField } from './controls';
 import type { Item } from './items';
 
@@ -19,29 +19,45 @@ export function Distort({
   onWarp,
   onTransaction,
   onWarpTransaction,
+  onActivity,
 }: ShapeProps & {
   zoom: number;
   constraints: Constraints;
   onChange: (id: string, frame: Frame) => void;
   onTransaction: (transaction: Transaction) => void;
   onWarpTransaction: (transaction: WarpTransaction) => void;
+  onActivity: (controllers: readonly PinchController[]) => void;
 }) {
   const change = useCallback((next: Frame) => onChange(id, next), [id, onChange]);
-  const { corners, getCornerProps } = useWarp({
+  const slant = useFrame({
+    frame,
+    onChange: change,
+    onTransaction,
+    constraints,
+    label: `${name}, frame`,
+  });
+  const {
+    corners,
+    getCornerProps,
+    cancel: cancelWarp,
+  } = useWarp({
     frame,
     warp,
     onChange: next => onWarp(id, next),
     onTransaction: onWarpTransaction,
   });
 
+  const { cancel: cancelSlant, transaction } = slant;
+  useEffect(
+    () => onActivity([{ cancel: cancelWarp }, { cancel: cancelSlant, transaction }]),
+    [cancelWarp, cancelSlant, transaction, onActivity]
+  );
+  useEffect(() => () => onActivity([]), [onActivity]);
+
   return (
     <>
       <Transformer
-        frame={frame}
-        onChange={change}
-        onTransaction={onTransaction}
-        constraints={constraints}
-        label={`${name}, frame`}
+        controller={slant}
         zoom={zoom}
         skew
         handles={[]}
