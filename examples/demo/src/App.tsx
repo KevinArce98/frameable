@@ -390,7 +390,7 @@ export function App() {
           />
           <Toggle
             label="Snap to layers"
-            hint="Edges, centers, gaps, angles and artboard"
+            hint="Edges, centers, gaps, angles, artboard"
             checked={snapLayers}
             onChange={setSnapLayers}
           />

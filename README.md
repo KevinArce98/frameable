@@ -127,7 +127,7 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 
 <p>
   <a href="https://kevinarce98.github.io/frameable/">
-    <img src="assets/demo.png" alt="The frameable demo: a rotated image is being dragged on an artboard, two red guides show what it snapped to, and a side panel lists its frame and the transaction log." width="100%" />
+    <img src="assets/demo.png" alt="The frameable demo: a rotated image is being dragged on an artboard, and two red guides show what it snapped to. A note below it is warped in perspective, a board with sortable lists is next to the artboard, and a side panel has the options and the frame of the image." width="100%" />
   </a>
 </p>
 
