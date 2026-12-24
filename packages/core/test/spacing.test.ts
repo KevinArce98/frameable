@@ -124,7 +124,47 @@ describe('snapToSpacing scope', () => {
     expect(snap(box(105, 0), ctx)).toBeNull();
     expect(snap(box(102, 0), { ...ctx, source: 'keyboard' })).toBeNull();
     expect(snap(box(102, 0), { ...ctx, source: 'programmatic' })).toBeNull();
-    expect(snap(box(102, 0), { ...ctx, kind: 'resize', handle: 'e' })).toBeNull();
+    expect(snap(box(102, 0), { ...ctx, kind: 'rotate' })).toBeNull();
+    expect(snap(box(102, 0), { ...ctx, kind: 'resize' })).toBeNull();
     expect(snapToSpacing([])(box(102, 0), ctx)).toBeNull();
+  });
+});
+
+describe('snapToSpacing while resizing', () => {
+  const resizing = { ...ctx, kind: 'resize' } as const;
+
+  it('matches the gap on the other side of the frame', () => {
+    const between = snapToSpacing([box(0, 0), box(300, 0)]);
+    const result = between(box(100, 0, 147), { ...resizing, handle: 'e' })!;
+    expect(result.frame).toEqual(box(100, 0, 150));
+    expect(result.guides).toEqual([
+      { axis: 'x', position: 25, from: 50, to: 100, kind: 'gap' },
+      { axis: 'x', position: 25, from: 250, to: 300, kind: 'gap' },
+    ]);
+  });
+
+  it('matches a gap between two other frames and keeps the opposite edge', () => {
+    const result = snapToSpacing([box(200, 0), box(280, 0)])(box(0, 0, 168), {
+      ...resizing,
+      handle: 'e',
+    })!;
+    expect(result.frame).toEqual(box(0, 0, 170));
+    expect(result.guides).toHaveLength(2);
+    const fromTheLeft = snapToSpacing([box(0, 0), box(80, 0)])(box(163, 0, 137), {
+      ...resizing,
+      handle: 'w',
+    })!;
+    expect(fromTheLeft.frame).toEqual(box(160, 0, 140));
+  });
+
+  it('leaves equal gaps on an axis that is not being resized alone', () => {
+    const between = snapToSpacing([box(0, 0), box(200, 0)]);
+    expect(between(box(100, 0), { ...resizing, handle: 's' })).toBeNull();
+  });
+
+  it('ignores the opposite gap while resizing from the center', () => {
+    const between = snapToSpacing([box(0, 0), box(300, 0)]);
+    const modifiers = { shift: false, alt: true, meta: false, ctrl: false };
+    expect(between(box(100, 0, 147), { ...resizing, handle: 'e', modifiers })).toBeNull();
   });
 });

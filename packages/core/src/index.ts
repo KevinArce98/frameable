@@ -15,6 +15,7 @@ export {
   framesEqual,
   frameDelta,
   handleCursor,
+  mirroredHandle,
   type HandleCursor,
 } from './geometry';
 export {
@@ -40,13 +41,25 @@ export {
   snapToGrid,
   snapToFrames,
   snapToBounds,
+  snapToLines,
+  snapToRotation,
   type SnapToFramesOptions,
   type SnapToBoundsOptions,
+  type SnapLine,
+  type SnapToRotationOptions,
 } from './snap';
 export { snapToSpacing } from './spacing';
 export { alignFrames, distributeFrames, type Alignment } from './align';
 export { pinch, type PointPair } from './pinch';
-export { clampZoom, fitViewport, zoomAround, type FitOptions, type ZoomLimits } from './viewport';
+export {
+  clampViewport,
+  clampZoom,
+  fitViewport,
+  interpolateViewport,
+  zoomAround,
+  type FitOptions,
+  type ZoomLimits,
+} from './viewport';
 export { groupBounds, applyToGroup, groupScaleIsExact, sharedRotation } from './group';
 export {
   marqueeFrame,
@@ -59,6 +72,7 @@ export {
   type SelectionModifiers,
 } from './selection';
 export {
+  toFlipTransform,
   toStyle,
   toSVGTransform,
   guideToStyle,

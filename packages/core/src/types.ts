@@ -6,6 +6,8 @@ export type Frame = {
   width: number;
   height: number;
   rotation: number;
+  flipX?: boolean;
+  flipY?: boolean;
 };
 
 export type Handle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
@@ -19,6 +21,8 @@ export type Operation = 'move' | 'resize' | 'rotate';
 export type TransactionKind = Operation | 'select' | 'pinch';
 
 export type TransactionPhase = 'start' | 'update' | 'end' | 'cancel';
+
+export type Axis = 'x' | 'y';
 
 export type TransactionSource = 'pointer' | 'keyboard' | 'programmatic';
 
@@ -34,6 +38,7 @@ export type Transaction = {
   delta: Partial<Frame>;
   modifiers: Modifiers;
   source: TransactionSource;
+  duplicate?: true;
 };
 
 export type Constraints = {
@@ -45,10 +50,12 @@ export type Constraints = {
   bounds?: Frame;
   operations?: Operation[];
   rotationStep?: number;
+  axis?: Axis;
+  flip?: boolean;
 };
 
 export type Guide = {
-  axis: 'x' | 'y';
+  axis: Axis;
   position: number;
   from?: number;
   to?: number;

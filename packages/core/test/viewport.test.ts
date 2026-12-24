@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   apply,
+  clampViewport,
   clampZoom,
   fitViewport,
   fromViewport,
+  interpolateViewport,
   screenToSurface,
   surfaceToScreen,
   zoomAround,
@@ -75,5 +77,50 @@ describe('fitViewport', () => {
 
   it('has nothing to fit without frames', () => {
     expect(fitViewport([], size)).toBeNull();
+  });
+});
+
+describe('clampViewport', () => {
+  const size = { width: 400, height: 300 };
+  const bounds = frame(0, 0, 1000, 200);
+
+  it('keeps the view inside the bounds and centers an axis with room to spare', () => {
+    const clamp = (x: number) => clampViewport({ zoom: 1, pan: { x, y: 999 } }, size, bounds).pan;
+    expect(clamp(50)).toEqual({ x: 0, y: 50 });
+    expect(clamp(-300)).toEqual({ x: -300, y: 50 });
+    expect(clamp(-900)).toEqual({ x: -600, y: 50 });
+  });
+
+  it('follows the zoom and the origin of the bounds', () => {
+    const shifted = frame(-100, 50, 500, 400);
+    const viewport = { zoom: 2, pan: { x: 999, y: -999 } };
+    expect(clampViewport(viewport, size, shifted)).toEqual({ zoom: 2, pan: { x: 200, y: -600 } });
+  });
+});
+
+describe('interpolateViewport', () => {
+  const from = { zoom: 1, pan: { x: 0, y: 0 } };
+
+  it('starts and ends at the given viewports', () => {
+    const to = { zoom: 4, pan: { x: -300, y: 80 } };
+    expect(interpolateViewport(from, to, 0)).toEqual(from);
+    expect(interpolateViewport(from, to, 1)).toBe(to);
+    expect(interpolateViewport(from, to, 0.5).zoom).toBeCloseTo(2);
+  });
+
+  it('keeps the anchor of a zoom in place all the way', () => {
+    const anchor = { x: 120, y: 70 };
+    const to = zoomAround(from, 5, anchor);
+    for (const progress of [0.2, 0.5, 0.9]) {
+      const viewport = interpolateViewport(from, to, progress);
+      const expected = zoomAround(from, viewport.zoom, anchor);
+      expect(viewport.pan.x).toBeCloseTo(expected.pan.x);
+      expect(viewport.pan.y).toBeCloseTo(expected.pan.y);
+    }
+  });
+
+  it('moves evenly when the zoom stays the same', () => {
+    const to = { zoom: 1, pan: { x: 100, y: -40 } };
+    expect(interpolateViewport(from, to, 0.25).pan).toEqual({ x: 25, y: -10 });
   });
 });

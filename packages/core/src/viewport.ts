@@ -1,4 +1,4 @@
-import { center } from './geometry';
+import { aabb, center } from './geometry';
 import { groupBounds } from './group';
 import type { Frame, Point, Viewport } from './types';
 
@@ -22,9 +22,50 @@ export function zoomAround(viewport: Viewport, zoom: number, anchor: Point): Req
   };
 }
 
+type Size = { width: number; height: number };
+
+function clampAxis(pan: number, start: number, length: number, visible: number): number {
+  if (length <= visible) return (visible - length) / 2 - start;
+  return Math.min(0 - start, Math.max(visible - start - length, pan));
+}
+
+export function clampViewport(
+  { zoom = 1, pan = { x: 0, y: 0 } }: Viewport,
+  size: Size,
+  bounds: Frame
+): Required<Viewport> {
+  const box = aabb(bounds);
+  return {
+    zoom,
+    pan: {
+      x: clampAxis(pan.x, box.x * zoom, box.width * zoom, size.width),
+      y: clampAxis(pan.y, box.y * zoom, box.height * zoom, size.height),
+    },
+  };
+}
+
+export function interpolateViewport(
+  from: Required<Viewport>,
+  to: Required<Viewport>,
+  progress: number
+): Required<Viewport> {
+  if (progress >= 1) return to;
+  const zoom = from.zoom * (to.zoom / from.zoom) ** progress;
+  const zoomChange = to.zoom - from.zoom;
+  const share =
+    Math.abs(zoomChange) < 1e-6 * from.zoom ? progress : (zoom - from.zoom) / zoomChange;
+  return {
+    zoom,
+    pan: {
+      x: from.pan.x + (to.pan.x - from.pan.x) * share,
+      y: from.pan.y + (to.pan.y - from.pan.y) * share,
+    },
+  };
+}
+
 export function fitViewport(
   target: Frame | readonly Frame[],
-  size: { width: number; height: number },
+  size: Size,
   { padding = 0, ...limits }: FitOptions = {}
 ): Required<Viewport> | null {
   const bounds = groupBounds([target].flat());

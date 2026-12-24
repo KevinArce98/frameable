@@ -2,7 +2,9 @@ import {
   aabb,
   center,
   corners,
+  flipped,
   framesEqual,
+  isMirrored,
   localToSurface,
   normalizeAngle,
   rotatePoint,
@@ -61,10 +63,16 @@ export function applyToGroup(members: readonly Frame[], from: Frame, to: Frame):
   if (framesEqual(from, to)) return [...members];
   const scaleX = from.width === 0 ? 1 : to.width / from.width;
   const scaleY = from.height === 0 ? 1 : to.height / from.height;
+  const acrossX = isMirrored(from, to, 'x');
+  const acrossY = isMirrored(from, to, 'y');
+  const turn = acrossX === acrossY ? 1 : -1;
   return members.map(member => {
     const local = surfaceToLocal(from, center(member));
-    const nextCenter = localToSurface(to, { x: local.x * scaleX, y: local.y * scaleY });
-    const relative = (member.rotation - from.rotation) * DEG;
+    const nextCenter = localToSurface(to, {
+      x: local.x * scaleX * (acrossX ? -1 : 1),
+      y: local.y * scaleY * (acrossY ? -1 : 1),
+    });
+    const relative = (member.rotation - from.rotation) * DEG * turn;
     const cos = Math.cos(relative);
     const sin = Math.sin(relative);
     const axisX = { x: scaleX * member.width * cos, y: scaleY * member.width * sin };
@@ -77,6 +85,7 @@ export function applyToGroup(members: readonly Frame[], from: Frame, to: Frame):
       angle = Math.atan2(axisX.y, axisX.x);
     } else if (height > FLAT) angle = Math.atan2(-axisY.x, axisY.y);
     return {
+      ...flipped(member, acrossX, acrossY),
       x: nextCenter.x - width / 2,
       y: nextCenter.y - height / 2,
       width,

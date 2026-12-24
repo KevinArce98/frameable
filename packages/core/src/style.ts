@@ -23,6 +23,10 @@ export function toStyle(frame: Frame): FrameStyle {
   };
 }
 
+export function toFlipTransform({ flipX, flipY }: Frame): string {
+  return flipX || flipY ? `scale(${flipX ? -1 : 1}, ${flipY ? -1 : 1})` : 'none';
+}
+
 export function toSVGTransform(frame: Frame): string {
   if (frame.rotation === 0) return '';
   const c = center(frame);

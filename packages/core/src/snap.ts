@@ -1,5 +1,5 @@
-import { HANDLE_DIRECTION, aabb, resizeAround, rotateVector } from './geometry';
-import type { Frame, Guide, Handle, Point, SnapContext, Snapper, SnapResult } from './types';
+import { HANDLE_DIRECTION, aabb, normalizeAngle, resizeAround, rotateVector } from './geometry';
+import type { Axis, Frame, Guide, Handle, Point, SnapContext, Snapper, SnapResult } from './types';
 
 export function runSnappers(
   frame: Frame,
@@ -67,11 +67,9 @@ export function snapToGrid(size: number | Point): Snapper {
 
 export type SnapToFramesOptions = { edges?: boolean; centers?: boolean };
 
-type Axis = 'x' | 'y';
+export type Target = { position: number; from: number; to: number };
 
-type Target = { position: number; from: number; to: number };
-
-type Targets = Record<Axis, Target[]>;
+export type Targets = Record<Axis, Target[]>;
 
 type Alignment = { offset: number; target: Target };
 
@@ -148,7 +146,7 @@ function sidePosition(box: Frame, axis: Axis, end: 0 | 1): number {
   return axis === 'x' ? box.x + end * box.width : box.y + end * box.height;
 }
 
-function snapResize(
+export function snapResize(
   candidate: Frame,
   handle: Handle,
   ctx: SnapContext,
@@ -235,8 +233,7 @@ function snapResize(
   };
 }
 
-export function snapToFrames(frames: Frame[], options: SnapToFramesOptions = {}): Snapper {
-  const targets = collectTargets(frames, options);
+function snapToTargets(targets: Targets): Snapper {
   return (candidate, ctx) => {
     if (ctx.source === 'keyboard') return null;
     if (ctx.kind === 'resize' && ctx.handle) return snapResize(candidate, ctx.handle, ctx, targets);
@@ -260,6 +257,52 @@ export function snapToFrames(frames: Frame[], options: SnapToFramesOptions = {})
       frame: { ...candidate, x: candidate.x + dx, y: candidate.y + dy },
       guides: guidesFor(movedBox, snapX, snapY, targets),
     };
+  };
+}
+
+export function snapToFrames(frames: Frame[], options: SnapToFramesOptions = {}): Snapper {
+  return snapToTargets(collectTargets(frames, options));
+}
+
+export type SnapLine = Pick<Guide, 'axis' | 'position'>;
+
+export function snapToLines(lines: readonly SnapLine[]): Snapper {
+  const targetsOn = (axis: Axis) =>
+    lines
+      .filter(line => line.axis === axis)
+      .map(({ position }) => ({ position, from: position, to: position }));
+  const snap = snapToTargets({ x: targetsOn('x'), y: targetsOn('y') });
+  return (candidate, ctx) => {
+    const result = snap(candidate, ctx);
+    return (
+      result && {
+        ...result,
+        guides: result.guides.map(({ axis, position }) => ({ axis, position })),
+      }
+    );
+  };
+}
+
+export type SnapToRotationOptions = { threshold?: number };
+
+export function snapToRotation(
+  references: readonly (Frame | number)[],
+  { threshold = 3 }: SnapToRotationOptions = {}
+): Snapper {
+  const angles = references.map(reference =>
+    typeof reference === 'number' ? reference : reference.rotation
+  );
+  return (candidate, ctx) => {
+    if (ctx.kind !== 'rotate' || ctx.source === 'keyboard' || ctx.modifiers?.shift) return null;
+    let nearestTurn = Infinity;
+    for (const angle of angles) {
+      const turn = angle - candidate.rotation;
+      const toParallel = turn - Math.round(turn / 90) * 90;
+      if (Math.abs(toParallel) < Math.abs(nearestTurn)) nearestTurn = toParallel;
+    }
+    if (Math.abs(nearestTurn) > threshold) return null;
+    const rotation = normalizeAngle(candidate.rotation + nearestTurn);
+    return { frame: { ...candidate, rotation }, guides: [] };
   };
 }
 

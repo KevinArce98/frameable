@@ -1,4 +1,4 @@
-import type { Frame, Handle, Point } from './types';
+import type { Axis, Frame, Handle, Point } from './types';
 
 export const DEG = Math.PI / 180;
 
@@ -67,6 +67,47 @@ export function resizeAround(
   return { ...frame, x: frame.x + (dx + shift.x), y: frame.y + (dy + shift.y), width, height };
 }
 
+export function flipped(frame: Frame, acrossX: boolean, acrossY: boolean): Frame {
+  return {
+    ...frame,
+    ...(acrossX ? { flipX: !frame.flipX } : {}),
+    ...(acrossY ? { flipY: !frame.flipY } : {}),
+  };
+}
+
+export function isMirrored(a: Frame, b: Frame, axis: Axis): boolean {
+  return axis === 'x'
+    ? Boolean(a.flipX) !== Boolean(b.flipX)
+    : Boolean(a.flipY) !== Boolean(b.flipY);
+}
+
+const OPPOSITE_X: Record<Handle, Handle> = {
+  n: 'n',
+  ne: 'nw',
+  e: 'w',
+  se: 'sw',
+  s: 's',
+  sw: 'se',
+  w: 'e',
+  nw: 'ne',
+};
+
+const OPPOSITE_Y: Record<Handle, Handle> = {
+  n: 's',
+  ne: 'se',
+  e: 'e',
+  se: 'ne',
+  s: 'n',
+  sw: 'nw',
+  w: 'w',
+  nw: 'sw',
+};
+
+export function mirroredHandle(handle: Handle, from: Frame, to: Frame): Handle {
+  const acrossX = isMirrored(from, to, 'x') ? OPPOSITE_X[handle] : handle;
+  return isMirrored(from, to, 'y') ? OPPOSITE_Y[acrossX] : acrossX;
+}
+
 export function corners(frame: Frame): [Point, Point, Point, Point] {
   return [
     handlePosition(frame, 'nw'),
@@ -107,7 +148,9 @@ export function framesEqual(a: Frame, b: Frame, epsilon = 1e-9): boolean {
     Math.abs(a.y - b.y) < epsilon &&
     Math.abs(a.width - b.width) < epsilon &&
     Math.abs(a.height - b.height) < epsilon &&
-    Math.abs(normalizeAngle(a.rotation - b.rotation)) < epsilon
+    Math.abs(normalizeAngle(a.rotation - b.rotation)) < epsilon &&
+    !isMirrored(a, b, 'x') &&
+    !isMirrored(a, b, 'y')
   );
 }
 
@@ -118,6 +161,8 @@ export function frameDelta(from: Frame, to: Frame): Partial<Frame> {
   if (from.width !== to.width) delta.width = to.width - from.width;
   if (from.height !== to.height) delta.height = to.height - from.height;
   if (from.rotation !== to.rotation) delta.rotation = normalizeAngle(to.rotation - from.rotation);
+  if (isMirrored(from, to, 'x')) delta.flipX = Boolean(to.flipX);
+  if (isMirrored(from, to, 'y')) delta.flipY = Boolean(to.flipY);
   return delta;
 }
 
