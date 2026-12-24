@@ -1,6 +1,12 @@
-import type { Frame } from 'frameable-core';
+import type { Frame, Warp } from 'frameable-core';
 
-export type Item = { id: string; kind: 'card' | 'image' | 'note'; name: string; frame: Frame };
+export type Item = {
+  id: string;
+  kind: 'card' | 'image' | 'note';
+  name: string;
+  frame: Frame;
+  warp?: Warp;
+};
 
 export const MIN_SIZE = 48;
 

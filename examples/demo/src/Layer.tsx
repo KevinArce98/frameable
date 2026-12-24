@@ -1,6 +1,6 @@
 import { HANDLES, handleCursor } from 'frameable-core';
 import type { Constraints, Frame, Guide, Snapper, Transaction } from 'frameable-core';
-import { toStyle, useFrame } from 'frameable';
+import { toWarpedStyle, useFrame } from 'frameable';
 import type { FrameController, PinchController, SelectionItemProps } from 'frameable';
 import { useCallback, useEffect } from 'react';
 import type { FocusEvent } from 'react';
@@ -51,6 +51,7 @@ export function Layer({
   pinch,
   constraints,
   snap,
+  inertia,
   onChange,
   onTransaction,
   onActivity,
@@ -63,6 +64,7 @@ export function Layer({
   pinch: Transaction | null;
   constraints: Constraints;
   snap: Snapper[];
+  inertia: boolean;
   onChange: (id: string, frame: Frame) => void;
   onTransaction: (transaction: Transaction) => void;
   onActivity: (id: string, activity: LayerActivity) => void;
@@ -74,6 +76,7 @@ export function Layer({
     onTransaction,
     constraints,
     snap,
+    inertia,
     label: item.name,
   });
 
@@ -106,7 +109,7 @@ export function Layer({
       {...drag}
       {...(keyboard ?? ownKeyboard)}
       {...itemProps}
-      style={{ ...toStyle(item.frame), ...drag.style }}
+      style={{ ...toWarpedStyle(item.frame, item.warp), ...drag.style }}
     >
       <LayerContent item={item} />
       {showHandles &&

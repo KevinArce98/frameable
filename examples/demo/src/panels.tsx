@@ -1,6 +1,12 @@
 import type { Transaction } from 'frameable-core';
+import type { SortTransaction, WarpTransaction } from 'frameable';
 
-export function TransactionLog({ transactions }: { transactions: readonly Transaction[] }) {
+export type LogEntry = Pick<Transaction, 'id' | 'phase' | 'source'> & {
+  kind: Transaction['kind'] | WarpTransaction['kind'] | SortTransaction<unknown>['kind'];
+  handle?: string;
+};
+
+export function TransactionLog({ transactions }: { transactions: readonly LogEntry[] }) {
   return (
     <section className="section">
       <h2 className="section__title">Transactions</h2>

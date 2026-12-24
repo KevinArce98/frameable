@@ -1,5 +1,13 @@
 import { alignFrames, clampZoom, distributeFrames, screenToSurface } from 'frameable-core';
-import type { Alignment, Constraints, Frame, Snapper, Transaction, Viewport } from 'frameable-core';
+import type {
+  Alignment,
+  Constraints,
+  Frame,
+  Snapper,
+  Transaction,
+  Viewport,
+  Warp,
+} from 'frameable-core';
 import {
   Guides,
   Surface,
@@ -19,14 +27,17 @@ import type { GroupUpdate, SurfaceHandle } from 'frameable';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { version } from '../../../packages/react/package.json';
+import { BOARD, Board } from './Board';
 import { ArrangeButtons, NumberField, Toggle } from './controls';
 import type { Axis } from './controls';
+import { Distort, ShapeFields } from './Distort';
 import { formatMeasurement, formatPoint, round } from './format';
 import { CheckIcon, CopyIcon, FitIcon, GithubIcon, MinusIcon, PlusIcon, ResetIcon } from './icons';
 import { ARTBOARD, EMPTY_FRAME, MIN_SIZE, initialItems } from './items';
 import { Layer } from './Layer';
 import type { LayerActivity } from './Layer';
 import { KeyboardShortcuts, TransactionLog } from './panels';
+import type { LogEntry } from './panels';
 
 const ZOOM_LIMITS = { minZoom: 0.25, maxZoom: 4 };
 const HOME: Required<Viewport> = { zoom: 1, pan: { x: 0, y: 0 } };
@@ -41,9 +52,12 @@ export function App() {
   const [snapLayers, setSnapLayers] = useState(false);
   const [keepInside, setKeepInside] = useState(false);
   const [lockAspect, setLockAspect] = useState(false);
+  const [inertia, setInertia] = useState(false);
+  const [distort, setDistort] = useState(false);
+  const [board, setBoard] = useState(false);
   const [activities, setActivities] = useState<Record<string, LayerActivity>>({});
   const [livePinch, setLivePinch] = useState<Transaction | null>(null);
-  const [log, setLog] = useState<Transaction[]>([]);
+  const [log, setLog] = useState<LogEntry[]>([]);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -57,19 +71,27 @@ export function App() {
   });
   const { announce, onTransaction: announceTransaction, getLiveRegionProps } = useAnnouncer();
 
+  const record = useCallback((entry: LogEntry) => {
+    if (entry.phase === 'update') return;
+    setDragging(entry.phase === 'start' && entry.source === 'pointer');
+    setLog(lines => [entry, ...lines].slice(0, 6));
+  }, []);
+
   const onTransaction = useCallback(
     (t: Transaction) => {
       announceTransaction(t);
       if (t.kind === 'pinch') setLivePinch(t.phase === 'start' || t.phase === 'update' ? t : null);
-      if (t.phase === 'update') return;
-      setDragging(t.phase === 'start' && t.source === 'pointer');
-      setLog(lines => [t, ...lines].slice(0, 6));
+      record(t);
     },
-    [announceTransaction]
+    [announceTransaction, record]
   );
 
   const onChange = useCallback((id: string, frame: Frame) => {
     setItems(list => list.map(item => (item.id === id ? { ...item, frame } : item)));
+  }, []);
+
+  const onWarp = useCallback((id: string, warp: Warp) => {
+    setItems(list => list.map(item => (item.id === id ? { ...item, warp } : item)));
   }, []);
 
   const applyUpdates = useCallback((updates: GroupUpdate[]) => {
@@ -139,6 +161,7 @@ export function App() {
     onTransaction,
     constraints,
     snap: groupSnap,
+    inertia,
     surface,
     label: 'Selection',
   });
@@ -179,6 +202,12 @@ export function App() {
       { padding: 64 }
     );
     announce(selectedItems.length > 0 ? 'Zoomed to the selection' : 'Zoomed to every layer');
+  };
+
+  const toggleBoard = (next: boolean) => {
+    setBoard(next);
+    if (next) fit([ARTBOARD, BOARD], { padding: 48 });
+    else setViewport(HOME);
   };
 
   const arrange = (rearrange: (frames: Frame[]) => Frame[], message: string) => {
@@ -299,6 +328,24 @@ export function App() {
             checked={lockAspect}
             onChange={setLockAspect}
           />
+          <Toggle
+            label="Inertia"
+            hint="A thrown layer slows down and stops"
+            checked={inertia}
+            onChange={setInertia}
+          />
+          <Toggle
+            label="Skew and warp"
+            hint="Slant from the sides, pull the corners"
+            checked={distort}
+            onChange={setDistort}
+          />
+          <Toggle
+            label="Sortable board"
+            hint="Lists next to the artboard"
+            checked={board}
+            onChange={toggleBoard}
+          />
         </section>
 
         <section className="section">
@@ -349,6 +396,7 @@ export function App() {
                 onChange={rotation => updateCurrent({ rotation })}
                 wide
               />
+              {distort && <ShapeFields item={current} onChange={onChange} onWarp={onWarp} />}
             </div>
           ) : (
             <p className="empty">
@@ -408,17 +456,31 @@ export function App() {
                 key={item.id}
                 item={item}
                 selected={selected.includes(item.id)}
-                showHandles={selected.length === 1 && selected[0] === item.id}
+                showHandles={!distort && selected.length === 1 && selected[0] === item.id}
                 itemProps={sel.getItemProps(item.id)}
                 group={multiple && selected.includes(item.id) ? group : null}
                 pinch={current?.id === item.id ? livePinch : null}
                 constraints={layerConstraints}
                 snap={snapFor([item.id])}
+                inertia={inertia}
                 onChange={onChange}
                 onTransaction={onTransaction}
                 onActivity={onActivity}
               />
             ))}
+            {distort && current && (
+              <Distort
+                key={current.id}
+                item={current}
+                zoom={zoom}
+                constraints={constraints}
+                onChange={onChange}
+                onWarp={onWarp}
+                onTransaction={onTransaction}
+                onWarpTransaction={record}
+              />
+            )}
+            {board && <Board zoom={zoom} announce={announce} onTransaction={record} />}
             {multiple && (
               <Transformer {...group.getTransformerProps()} draggable={false} zoom={zoom} />
             )}
