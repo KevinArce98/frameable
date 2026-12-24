@@ -21,13 +21,6 @@ function Icon({ size = 16, children, ...rest }: IconProps) {
   );
 }
 
-export const FrameIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <rect x="5" y="5" width="14" height="14" rx="2" />
-    <path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" />
-  </Icon>
-);
-
 export const PlusIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M12 5v14M5 12h14" />

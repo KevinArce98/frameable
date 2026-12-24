@@ -22,16 +22,7 @@ import { version } from '../../../packages/react/package.json';
 import { ArrangeButtons, NumberField, Toggle } from './controls';
 import type { Axis } from './controls';
 import { formatMeasurement, formatPoint, round } from './format';
-import {
-  CheckIcon,
-  CopyIcon,
-  FitIcon,
-  FrameIcon,
-  GithubIcon,
-  MinusIcon,
-  PlusIcon,
-  ResetIcon,
-} from './icons';
+import { CheckIcon, CopyIcon, FitIcon, GithubIcon, MinusIcon, PlusIcon, ResetIcon } from './icons';
 import { ARTBOARD, EMPTY_FRAME, MIN_SIZE, initialItems } from './items';
 import { Layer } from './Layer';
 import type { LayerActivity } from './Layer';
@@ -216,9 +207,7 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand__mark">
-            <FrameIcon size={16} />
-          </span>
+          <img className="brand__mark" src={`${import.meta.env.BASE_URL}logo.svg`} alt="" />
           <span className="brand__name">frameable</span>
           <span className="pill">v{version}</span>
           <span className="brand__tagline">You own the geometry. Frameable owns the math.</span>

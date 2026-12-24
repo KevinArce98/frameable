@@ -9,8 +9,10 @@
   --fg: #f8fafc;
   --fg-muted: #94a3b8;
   --fg-subtle: #64748b;
-  --accent: #3b82f6;
-  --accent-strong: #60a5fa;
+  --accent: #2454ff;
+  --accent-hover: #3d68ff;
+  --accent-strong: #5b80ff;
+  --frameable-color: var(--accent-strong);
   --on-accent: #ffffff;
   --success: #22c55e;
   --warning: #f59e0b;
@@ -105,11 +107,6 @@ kbd {
 .brand__mark {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, var(--accent) 0%, #8b5cf6 100%);
-  display: grid;
-  place-items: center;
-  color: var(--on-accent);
   flex: none;
 }
 
@@ -183,8 +180,8 @@ kbd {
 }
 
 .btn--primary:hover {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .btn--primary code {
@@ -367,7 +364,7 @@ kbd {
 }
 
 .field:focus-within {
-  border-color: var(--accent);
+  border-color: var(--accent-strong);
 }
 
 .field__label {
@@ -448,9 +445,9 @@ kbd {
 }
 
 .tag--move {
-  color: #93c5fd;
-  background: rgba(59, 130, 246, 0.12);
-  border-color: rgba(59, 130, 246, 0.3);
+  color: #a9bdff;
+  background: rgba(36, 84, 255, 0.18);
+  border-color: rgba(91, 128, 255, 0.4);
 }
 .tag--resize {
   color: #c4b5fd;
@@ -567,7 +564,7 @@ kbd {
 }
 
 .layer[data-selected='true'] {
-  border-color: var(--accent);
+  border-color: var(--accent-strong);
 }
 
 .layer[data-active='true'] {
@@ -612,7 +609,7 @@ kbd {
 }
 
 .layer__input:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-strong);
   outline: none;
 }
 
@@ -633,7 +630,7 @@ kbd {
   padding: 0;
   background:
     radial-gradient(120% 80% at 20% 10%, rgba(139, 92, 246, 0.7), transparent 60%),
-    radial-gradient(100% 90% at 90% 90%, rgba(59, 130, 246, 0.8), transparent 60%),
+    radial-gradient(100% 90% at 90% 90%, rgba(36, 84, 255, 0.8), transparent 60%),
     linear-gradient(160deg, #1e293b, #0f172a);
   align-items: center;
   justify-content: center;
@@ -721,7 +718,7 @@ kbd {
   width: 1px;
   height: 16px;
   margin-top: -6px;
-  background: var(--accent);
+  background: var(--accent-strong);
 }
 
 .rotate::after {
@@ -812,8 +809,8 @@ kbd {
 }
 
 .marquee {
-  background: rgba(59, 130, 246, 0.12);
-  border: 1px solid rgb(59, 130, 246);
+  background: rgba(36, 84, 255, 0.18);
+  border: 1px solid var(--accent-strong);
   pointer-events: none;
 }
 
