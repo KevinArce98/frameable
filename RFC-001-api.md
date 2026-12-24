@@ -12,6 +12,8 @@ Added for 0.3: `usePinch`, `useAnnouncer`, `Guides`, `guideToStyle`, `snapToBoun
 
 Added for 0.4: `useViewport`, `clampZoom`, `zoomAround`, `fitViewport`. Moving, resizing and marquee selection pan the viewport when the pointer is held near an edge of the surface.
 
+Also added for 0.4, and listed as non-goals in the first version of this RFC: skew (`skewX` and `skewY` on `Frame`, `getSkewProps`, `skew`), warp (`useWarp`, `moveCorner`, `warpedCorners`, `warpedBounds`, `toWarpedStyle`), sortable lists (`useSortable`, `moveItem`, `arrangeFrames`, `describeSort`) and `inertia` for moves. They keep the model of the RFC: controlled values, one transaction per interaction, coordinates through `Surface`. With them, all of `frameable-core` is 9.8 kB, over the 8 kB of goal 6. It is still tree-shakeable.
+
 Where the shipped API differs from the sections below:
 
 - **`useGroup`** takes `items`, `getFrame` and `getId` instead of `frames`, calls `onChange` with `{ id, frame }[]`, and adds `nonUniformScale`. It calls `useFrame` internally and returns its prop getters. The group transaction carries per-member `members`.
@@ -25,6 +27,9 @@ Where the shipped API differs from the sections below:
 - **`useFrame`** has a `dragThreshold`, 3 screen pixels by default, and takes a `surface` ref for when it is called above `Surface`.
 - **`disabled`** keeps the handlers attached and makes them do nothing. Turning it on mid-interaction cancels the live transaction.
 - **`interactiveSelector`** does not match `contenteditable="false"` by default.
+- **`Frame`** has optional `skewX` and `skewY`. A missing value is `0`. Code that builds or stores frames without them does not change.
+- **`Operation`** includes `'skew'`, so `operations` contains it unless `constraints.operations` leaves it out.
+- **Warp** is a separate value next to the frame, not part of `Frame`. Bounds, snapping, groups and selection do not see it.
 - **`Surface`** measures its element at the start of every interaction, also when `viewport` is passed, and again on scroll, window resize, `viewport` changes and `invalidate()`.
 
 Not shipped yet: remapping modifiers per interaction.
@@ -65,12 +70,12 @@ Secondary motivation: the incumbents have no keyboard story, no React 19 or Stri
 
 ## Non-goals for v1
 
-- Sortable lists and drop zones. Use `@dnd-kit/react` or `pragmatic-drag-and-drop`.
+- Drop zones and lists that are measured from the DOM. Use `@dnd-kit/react` or `pragmatic-drag-and-drop`. Sorting items whose frames the app owns is covered by `useSortable`.
 - Rendering. Frameable does not draw anything. It works with DOM, SVG, Canvas or WebGL through the same props.
 - Undo/redo, persistence, collaboration. The transaction model makes them easy to add on top.
-- Warp, skew, clip paths, bezier editing. Possible later as plugins.
+- Clip paths, bezier editing. Possible later as plugins.
 - Multi-touch pinch and rotate gestures. Planned for v1.1 once the pointer model is stable.
-- Physics, inertia, spring animations. Compose with `motion` or `react-spring` on the resulting `Frame`.
+- Physics and spring animations beyond the `inertia` of a move. Compose with `motion` or `react-spring` on the resulting `Frame`.
 
 ## Core concepts
 
@@ -366,7 +371,7 @@ Because the library never reads element geometry, subpixel rounding, CSS transit
 
 Sizes measured September 2026: `react-moveable` from its bundled ESM entry, `@use-gesture/react` and `interactjs` from Bundlephobia. `react-rnd` and `@dnd-kit/react` split their code across dependencies, so the entry file alone understates them and is omitted.
 
-`dnd-kit` and Frameable are complementary. Use `dnd-kit` when the question is "where in this list does this go". Use Frameable when the question is "what are the coordinates of this thing now".
+`dnd-kit` and Frameable are complementary. Use `dnd-kit` when the question is "where in this list does this go" and the browser lays out the list. Use Frameable when the question is "what are the coordinates of this thing now", or when the items of the list already have frames.
 
 ## Migration from react-moveable
 
@@ -395,7 +400,7 @@ The main change for users is that the element no longer gets its position from M
 - **0.1**: `useFrame`, `Surface`, `toStyle`, `snapToGrid`, keyboard. Enough to replace `react-rnd`.
 - **0.2**: `useSelection`, `useGroup`, `snapToFrames`, `Transformer`. Enough to replace `react-moveable` plus `react-selecto` for 80 % of users.
 - **0.3**: `usePinch`, guides rendering helpers, Vue bindings from `frameable-core`.
-- **0.4**: `useViewport` with wheel, pan, zoom to fit and panning at the edges.
+- **0.4**: `useViewport` with wheel, pan, zoom to fit and panning at the edges. Sortable lists, skew, warp and inertia.
 - **1.0**: API freeze after two months without breaking changes.
 
 ## Feedback wanted
