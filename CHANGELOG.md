@@ -1,3 +1,13 @@
+# [0.4.0](https://github.com/KevinArce98/frameable/compare/v0.3.0...v0.4.0) (2026-12-24)
+
+### Features
+
+* add drawing, duplicating, keyboard selection and touch zoom ([fe65429](https://github.com/KevinArce98/frameable/commit/fe65429d0544db7814715ae7805ad483acbe7f18))
+* add sortable lists, skewing, warping and inertia ([cd1584e](https://github.com/KevinArce98/frameable/commit/cd1584eb396f6e14091401942a4b7aa1970d6160))
+* add useViewport and pan the canvas at the edges ([bccfa33](https://github.com/KevinArce98/frameable/commit/bccfa335a30b8f5c0844d9da98896ab3b25fa4d5))
+* **core:** add flipping, axis lock and new snappers ([02ba4d2](https://github.com/KevinArce98/frameable/commit/02ba4d2eb106ef179beee94e93fd5e2521323481))
+* **core:** add skew, warp, sortable list and inertia math ([5f574b5](https://github.com/KevinArce98/frameable/commit/5f574b540004019ab56a0a00df84d943ed5dc424))
+
 # [0.3.0](https://github.com/KevinArce98/frameable/compare/v0.2.1...v0.3.0) (2026-12-22)
 
 ### Bug Fixes

@@ -1,6 +1,6 @@
 {
   "name": "frameable-vue",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Headless Vue 3 composables for dragging, resizing and rotating frames on a 2D surface",
   "type": "module",
   "sideEffects": [
