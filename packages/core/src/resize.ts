@@ -1,4 +1,5 @@
 import { HANDLE_DIRECTION, aabb, resizeAround, rotateVector } from './geometry';
+import { unshearVector } from './shear';
 import type { Frame, Handle, Point } from './types';
 
 export type ResizeOptions = {
@@ -28,7 +29,7 @@ function outwardEdges(box: Frame): readonly [number, number, number, number] {
 
 export function resize(frame: Frame, options: ResizeOptions): Frame {
   const [hx, hy] = HANDLE_DIRECTION[options.handle];
-  const local = rotateVector(options.delta, -frame.rotation);
+  const local = unshearVector(frame, rotateVector(options.delta, -frame.rotation));
   const factor = options.fromCenter ? 2 : 1;
   const minWidth = options.minWidth ?? 0;
   const minHeight = options.minHeight ?? 0;

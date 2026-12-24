@@ -8,10 +8,12 @@ import {
   rotatePoint,
   surfaceToLocal,
 } from './geometry';
-import type { Frame } from './types';
+import { isSkewed, shearVector, unshearVector } from './shear';
+import type { Frame, Point } from './types';
 
 const DEG = Math.PI / 180;
 const FLAT = 1e-9;
+const ORIGIN: Point = { x: 0, y: 0 };
 
 function unrotatedBounds(frames: readonly Frame[]): Frame {
   let minX = Infinity;
@@ -57,6 +59,42 @@ export function groupBounds(frames: readonly Frame[], rotation = 0): Frame | nul
   };
 }
 
+type Shape = Omit<Frame, 'x' | 'y'>;
+
+function shapeFrom(axisX: Point, axisY: Point, rotation: number): Shape | null {
+  const x = rotatePoint(axisX, ORIGIN, -rotation);
+  const y = rotatePoint(axisY, ORIGIN, -rotation);
+  const area = x.x * y.y - x.y * y.x;
+  if (!(x.x > FLAT && y.y > FLAT && area > FLAT)) return null;
+  return {
+    width: x.x,
+    height: y.y,
+    rotation,
+    skewX: Math.atan(y.x / y.y) / DEG,
+    skewY: Math.atan(x.y / x.x) / DEG,
+  };
+}
+
+function exactShape(member: Frame, from: Frame, to: Frame, scale: Point): Shape {
+  const relative = member.rotation - from.rotation;
+  const axisOf = (local: Point) => {
+    const surface = rotatePoint(shearVector(member, local), ORIGIN, relative);
+    const { x, y } = unshearVector(from, surface);
+    return shearVector(to, { x: x * scale.x, y: y * scale.y });
+  };
+  const axisX = axisOf({ x: 1, y: 0 });
+  const axisY = axisOf({ x: 0, y: 1 });
+  const alongX = Math.atan2(axisX.y, axisX.x) / DEG;
+  const shape = shapeFrom(axisX, axisY, relative) ??
+    shapeFrom(axisX, axisY, alongX) ?? { ...member, width: 0, height: 0, rotation: relative };
+  return {
+    ...shape,
+    width: member.width * shape.width,
+    height: member.height * shape.height,
+    rotation: normalizeAngle(to.rotation + shape.rotation),
+  };
+}
+
 export function applyToGroup(members: readonly Frame[], from: Frame, to: Frame): Frame[] {
   if (framesEqual(from, to)) return [...members];
   const scaleX = from.width === 0 ? 1 : to.width / from.width;
@@ -64,6 +102,14 @@ export function applyToGroup(members: readonly Frame[], from: Frame, to: Frame):
   return members.map(member => {
     const local = surfaceToLocal(from, center(member));
     const nextCenter = localToSurface(to, { x: local.x * scaleX, y: local.y * scaleY });
+    if (isSkewed(member) || isSkewed(from) || isSkewed(to)) {
+      const shape = exactShape(member, from, to, { x: scaleX, y: scaleY });
+      return {
+        ...shape,
+        x: nextCenter.x - shape.width / 2,
+        y: nextCenter.y - shape.height / 2,
+      };
+    }
     const relative = (member.rotation - from.rotation) * DEG;
     const cos = Math.cos(relative);
     const sin = Math.sin(relative);
@@ -92,6 +138,7 @@ export function groupScaleIsExact(
   epsilon = 1e-6
 ): boolean {
   return members.every(member => {
+    if (isSkewed(member)) return true;
     const quarterTurns = normalizeAngle(member.rotation - group.rotation) / 90;
     return Math.abs(quarterTurns - Math.round(quarterTurns)) * 90 < epsilon;
   });

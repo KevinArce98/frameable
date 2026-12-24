@@ -1,4 +1,5 @@
 import { center } from './geometry';
+import { isSkewed, shearVector } from './shear';
 import type { Frame, Guide } from './types';
 
 export type FrameStyle = {
@@ -11,6 +12,12 @@ export type FrameStyle = {
   transformOrigin: string;
 };
 
+function transformOf({ rotation, skewX = 0, skewY = 0 }: Frame): string {
+  const turn = rotation === 0 ? '' : `rotate(${rotation}deg)`;
+  const slant = skewX === 0 && skewY === 0 ? '' : `skew(${skewX}deg, ${skewY}deg)`;
+  return [turn, slant].filter(Boolean).join(' ') || 'none';
+}
+
 export function toStyle(frame: Frame): FrameStyle {
   return {
     position: 'absolute',
@@ -18,15 +25,18 @@ export function toStyle(frame: Frame): FrameStyle {
     top: frame.y,
     width: frame.width,
     height: frame.height,
-    transform: frame.rotation === 0 ? 'none' : `rotate(${frame.rotation}deg)`,
+    transform: transformOf(frame),
     transformOrigin: 'center',
   };
 }
 
 export function toSVGTransform(frame: Frame): string {
-  if (frame.rotation === 0) return '';
   const c = center(frame);
-  return `rotate(${frame.rotation} ${c.x} ${c.y})`;
+  const turn = frame.rotation === 0 ? '' : `rotate(${frame.rotation} ${c.x} ${c.y})`;
+  if (!isSkewed(frame)) return turn;
+  const { y: b } = shearVector(frame, { x: 1, y: 0 });
+  const { x: a } = shearVector(frame, { x: 0, y: 1 });
+  return `${turn} matrix(1 ${b} ${a} 1 ${-a * c.y} ${-b * c.x})`.trim();
 }
 
 export type GuideStyle = {

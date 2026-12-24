@@ -1,4 +1,5 @@
 import { HANDLE_DIRECTION, aabb, resizeAround, rotateVector } from './geometry';
+import { isSkewed, shearVector } from './shear';
 import type { Frame, Guide, Handle, Point, SnapContext, Snapper, SnapResult } from './types';
 
 export function runSnappers(
@@ -159,7 +160,7 @@ function snapResize(
   const ratio = lockedRatio(ctx);
   const isFreeCorner = hx !== 0 && hy !== 0 && !ratio;
   const lockedDirection = ratio ? { width: ratio, height: 1 } : { width: hx, height: hy };
-  const isTilted = candidate.rotation % 90 !== 0;
+  const isTilted = candidate.rotation % 90 !== 0 || isSkewed(candidate);
   const maxChange = ctx.threshold * (ctx.modifiers?.alt ? 4 : 2);
   const maxWidthChange = hx !== 0 || isTilted ? maxChange : Infinity;
   const maxHeightChange = hy !== 0 || isTilted ? maxChange : Infinity;
@@ -167,8 +168,10 @@ function snapResize(
     Math.abs(change.width) <= maxWidthChange && Math.abs(change.height) <= maxHeightChange;
 
   const box = aabb(candidate);
-  const widthDirection = rotateVector({ x: 1, y: 0 }, candidate.rotation);
-  const heightDirection = rotateVector({ x: 0, y: 1 }, candidate.rotation);
+  const directionOf = (local: Point) =>
+    rotateVector(shearVector(candidate, local), candidate.rotation);
+  const widthDirection = directionOf({ x: 1, y: 0 });
+  const heightDirection = directionOf({ x: 0, y: 1 });
 
   const movingSides = (axis: Axis): MovingSide[] =>
     ([0, 1] as const)
