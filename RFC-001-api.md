@@ -10,7 +10,13 @@ Shipped in 0.1 and 0.2: `useFrame`, `Surface`, `toStyle`, `toSVGTransform`, `sna
 
 Added for 0.3: `usePinch`, `useAnnouncer`, `Guides`, `guideToStyle`, `snapToBounds`, `snapToSpacing`, `alignFrames`, `distributeFrames`, `handleCursor`, keyboard transactions with `Enter`, `surface.invalidate()`. Vue bindings live in `packages/vue` and are published as `frameable-vue`. Both bindings share their interaction logic through the private package `packages/interactions`.
 
-Added for 0.4: `useViewport`, `clampZoom`, `zoomAround`, `fitViewport`. Moving, resizing and marquee selection pan the viewport when the pointer is held near an edge of the surface.
+Added for 0.4:
+
+- `useViewport`, `clampZoom`, `zoomAround`, `fitViewport`, `clampViewport` and `interpolateViewport`. Wheel, touch, space and zoom keys, pan limits and animated zoom. Moving, resizing and marquee selection pan the viewport when the pointer is held near an edge of the surface, or scroll the container when there is no viewport.
+- `useDraw` to draw a new frame, and `onDuplicate` to drag a copy with `Alt`.
+- `transform` on `useFrame` and `useGroup`, and `arrange` on `useGroup`. They are the interactions with the source `'programmatic'`.
+- `constraints.axis`, `constraints.flip` with `flipX` and `flipY` on `Frame`, `keyboardSteps`, `snapToLines`, `snapToRotation` and spacing guides while resizing.
+- Selecting with the keyboard, and `Cmd` or `Ctrl` to turn snapping off during an interaction.
 
 Where the shipped API differs from the sections below:
 
@@ -18,6 +24,8 @@ Where the shipped API differs from the sections below:
 - **`Transformer`** accepts a `controller` (the result of `useGroup`) besides `frame` and `onChange`, and takes a `zoom` prop. Its CSS ships as `frameable/transformer.css`.
 - **`useSelection`** takes `items`, `getFrame` and `getId`, and adds `surface`, `viewport`, `onTransaction` and `interactiveSelector`.
 - **`SnapContext`** is `{ kind, handle, threshold, source, modifiers, initial, aspectRatio }`, not `{ transaction, surface, threshold }`. `snapThreshold` is in screen pixels. Keyboard nudges are not snapped.
+- **`Frame`** has optional `flipX` and `flipY`. `toStyle` ignores them, and `toFlipTransform` mirrors the content.
+- **`Transaction`** has the kind `'pinch'` and an optional `duplicate`.
 - **`Constraints.bounds`** is a `Frame`. The `'parent'` form is not implemented.
 - **`Guide`** has an optional `kind`. With `'gap'`, `axis` is the direction of the measured gap instead of the direction the line is perpendicular to.
 - **`getKeyboardProps`** also returns `onBlur`, which confirms a live keyboard transaction.
@@ -368,19 +376,6 @@ Sizes measured September 2026: `react-moveable` from its bundled ESM entry, `@us
 
 `dnd-kit` and Frameable are complementary. Use `dnd-kit` when the question is "where in this list does this go". Use Frameable when the question is "what are the coordinates of this thing now".
 
-## Migration from react-moveable
-
-A recipe, not a compatibility layer:
-
-- `<Moveable target={ref} draggable resizable rotatable onDrag onResize onRotate>` becomes `useFrame({ frame, onChange })` plus a `Frame` in state.
-- `onRenderEnd` becomes `onTransaction` with `phase === 'end'`.
-- `snappable` plus its 20 props become one `snap` array.
-- `MoveableGroup` becomes `useGroup`.
-- `bounds` becomes `constraints.bounds`.
-- `keepRatio` becomes `constraints.aspectRatio: 'preserve'`.
-
-The main change for users is that the element no longer gets its position from Moveable's inline styles but from your state. Most Moveable users already mirror that state to persist it, so this usually deletes code.
-
 ## Open questions
 
 1. **Rotation origin.** Center is the right default. Should `origin` be configurable per frame, or only per transaction? Per frame complicates groups.
@@ -395,7 +390,7 @@ The main change for users is that the element no longer gets its position from M
 - **0.1**: `useFrame`, `Surface`, `toStyle`, `snapToGrid`, keyboard. Enough to replace `react-rnd`.
 - **0.2**: `useSelection`, `useGroup`, `snapToFrames`, `Transformer`. Enough to replace `react-moveable` plus `react-selecto` for 80 % of users.
 - **0.3**: `usePinch`, guides rendering helpers, Vue bindings from `frameable-core`.
-- **0.4**: `useViewport` with wheel, pan, zoom to fit and panning at the edges.
+- **0.4**: `useViewport` with wheel, touch, pan, zoom to fit and panning at the edges. `useDraw`, flipping, duplicating, keyboard selection and changes from code.
 - **1.0**: API freeze after two months without breaking changes.
 
 ## Feedback wanted

@@ -14,7 +14,7 @@ Headless hooks for React and Vue that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![17.3 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-17.3%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
+[![21.1 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-21.1%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
 [![types included](https://img.shields.io/npm/types/frameable?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![MIT license](https://img.shields.io/npm/l/frameable?color=2454ff&labelColor=0b1020)](LICENSE)
 
@@ -100,23 +100,26 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 <Surface viewport={{ zoom, pan }}>{children}</Surface>
 ```
 
-[`useViewport`](docs/api.md#useviewportoptions) adds the wheel, trackpad pinch, space and drag, zoom to fit, and panning when a drag reaches the edge.
+[`useViewport`](docs/api.md#useviewportoptions) adds the wheel, trackpad and touch pinch, space and drag, zoom to fit, and panning when a drag reaches the edge. In a native scroll container, a drag that reaches the edge scrolls it.
 
 ## Everything a canvas editor needs
 
-| You want to                                           | Use                                                                                         |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Move, resize and rotate an element                    | [`useFrame`](docs/api.md#useframeoptions)                                                   |
-| Get handles that are already drawn                    | [`Transformer`](docs/api.md#usegroupoptions-and-transformer)                                |
-| Select with a marquee or `Shift` + click              | [`useSelection`](docs/api.md#useselectionoptions)                                           |
-| Transform many elements as one                        | [`useGroup`](docs/api.md#usegroupoptions-and-transformer)                                   |
-| Snap to a grid, other frames, a container, equal gaps | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](docs/api.md#snapping)       |
-| Draw the alignment guides                             | [`Guides`](docs/api.md#guides)                                                              |
-| Align and distribute a selection                      | [`alignFrames`, `distributeFrames`](docs/api.md#align-and-distribute)                       |
-| Zoom, pan and fit the canvas                          | [`useViewport`](docs/api.md#useviewportoptions)                                             |
-| Scale and rotate with two fingers                     | [`usePinch`](docs/api.md#usepinchoptions)                                                   |
-| Read changes to a screen reader                       | [`useAnnouncer`](docs/api.md#useannounceroptions)                                           |
-| Compute layouts on a server or in another framework   | [`frameable-core`](packages/core/README.md), pure functions with no DOM and no dependencies |
+| You want to                                            | Use                                                                                         |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Move, resize and rotate an element                     | [`useFrame`](docs/api.md#useframeoptions)                                                   |
+| Get handles that are already drawn                     | [`Transformer`](docs/api.md#usegroupoptions-and-transformer)                                |
+| Select with a marquee, `Shift` + click or the keyboard | [`useSelection`](docs/api.md#useselectionoptions)                                           |
+| Transform many elements as one                         | [`useGroup`](docs/api.md#usegroupoptions-and-transformer)                                   |
+| Draw a new element by dragging                         | [`useDraw`](docs/api.md#usedrawoptions)                                                     |
+| Drag a copy with `Alt`                                 | [`onDuplicate`](docs/api.md#duplicating)                                                    |
+| Snap to a grid, other frames, a container, equal gaps  | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](docs/api.md#snapping)       |
+| Snap to guide lines or to the angle of other frames    | [`snapToLines`, `snapToRotation`](docs/api.md#snapping)                                     |
+| Draw the alignment guides                              | [`Guides`](docs/api.md#guides)                                                              |
+| Align and distribute a selection                       | [`group.arrange`, `alignFrames`, `distributeFrames`](docs/api.md#align-and-distribute)      |
+| Zoom, pan and fit the canvas                           | [`useViewport`](docs/api.md#useviewportoptions)                                             |
+| Scale and rotate with two fingers                      | [`usePinch`](docs/api.md#usepinchoptions)                                                   |
+| Read changes to a screen reader                        | [`useAnnouncer`](docs/api.md#useannounceroptions)                                           |
+| Compute layouts on a server or in another framework    | [`frameable-core`](packages/core/README.md), pure functions with no DOM and no dependencies |
 
 <p>
   <a href="https://kevinarce98.github.io/frameable/">
@@ -140,7 +143,7 @@ const snapToBaseline: Snapper = (candidate, ctx) => {
 useFrame({ frame, onChange, snap: [snapToFrames(others), snapToBaseline] });
 ```
 
-**Undo has one place to live.** Every interaction is a transaction that knows the frame before and after it:
+**Undo has one place to live.** Every interaction is a transaction that knows the frame before and after it, and so is every change you make with `transform` or `arrange`:
 
 ```ts
 useFrame({
@@ -152,27 +155,27 @@ useFrame({
 });
 ```
 
-**The keyboard works.** Arrows move, `Alt` + arrows resize, `Cmd` or `Ctrl` + `[` `]` rotate, `Escape` restores the frame. `Shift` and `Alt` do what they do in Figma. [All keys and modifiers](docs/api.md#keyboard).
+**The keyboard works.** Arrows move, `Alt` + arrows resize, `Cmd` or `Ctrl` + `[` `]` rotate, `Escape` restores the frame, `Space` selects. `Shift` and `Alt` do what they do in Figma, and holding `Cmd` or `Ctrl` turns snapping off. [All keys and modifiers](docs/api.md#keyboard).
 
 **Inputs stay inputs.** Pressing a text field, a button or a link inside a frame does not start a drag.
 
 ## How it compares
 
-|                             | frameable                 | react-moveable           | react-rnd                      | @use-gesture/react    |
-| --------------------------- | ------------------------- | ------------------------ | ------------------------------ | --------------------- |
-| What you get                | Hooks and a `Transformer` | A component              | A component                    | Gesture deltas        |
-| Resize handles              | Yes                       | Yes                      | Yes                            | You build them        |
-| Rotate                      | Yes                       | Yes                      | No                             | You build it          |
-| Groups                      | Yes                       | Yes                      | No                             | No                    |
-| Marquee selection           | Yes                       | With `react-selecto`     | No                             | No                    |
-| Snapping                    | Functions you can combine | Built in, set with props | Grid                           | No                    |
-| Keyboard                    | Move, resize and rotate   | No                       | No                             | Arrow keys drag       |
-| Drag under a scaled parent  | Follows the pointer       | Follows the pointer      | Follows it if you pass `scale` | You convert the delta |
-| Drag under a rotated parent | Follows the pointer       | Follows the pointer      | Drifts                         | You convert the delta |
-| Size, min+gzip              | 17.3 kB                   | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
-| Last release                | Dec 2026                  | Dec 2023                 | Dec 2026                       | Mar 2024              |
+|                             | frameable                       | react-moveable           | react-rnd                      | @use-gesture/react    |
+| --------------------------- | ------------------------------- | ------------------------ | ------------------------------ | --------------------- |
+| What you get                | Hooks and a `Transformer`       | A component              | A component                    | Gesture deltas        |
+| Resize handles              | Yes                             | Yes                      | Yes                            | You build them        |
+| Rotate                      | Yes                             | Yes                      | No                             | You build it          |
+| Groups                      | Yes                             | Yes                      | No                             | No                    |
+| Marquee selection           | Yes                             | With `react-selecto`     | No                             | No                    |
+| Snapping                    | Functions you can combine       | Built in, set with props | Grid                           | No                    |
+| Keyboard                    | Move, resize, rotate and select | No                       | No                             | Arrow keys drag       |
+| Drag under a scaled parent  | Follows the pointer             | Follows the pointer      | Follows it if you pass `scale` | You convert the delta |
+| Drag under a rotated parent | Follows the pointer             | Follows the pointer      | Drifts                         | You convert the delta |
+| Size, min+gzip              | 21.1 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
+| Last release                | Dec 2026                        | Dec 2023                 | Dec 2026                       | Mar 2024              |
 
-Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 6.7 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
+Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 7.9 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
 
 Pick something else when it fits better:
 
@@ -182,7 +185,7 @@ Pick something else when it fits better:
 
 ## Where it is going
 
-`0.4` adds `useViewport`, and `1.0` freezes the API. The [changelog](CHANGELOG.md) lists what each release changed.
+`0.4` adds `useViewport`, `useDraw`, flipping, duplicating and changes from code, and `1.0` freezes the API. The [changelog](CHANGELOG.md) lists what each release changed.
 
 The design started from the open issues of the libraries above. [RFC 001](RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
 

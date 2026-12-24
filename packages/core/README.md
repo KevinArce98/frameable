@@ -13,7 +13,7 @@ Pure functions to move, resize, rotate, snap, group and align frames.
 
 </div>
 
-Framework-agnostic math for dragging, resizing and rotating frames on a 2D surface. No React, no DOM, no dependencies. 6.8 kB min+gzip, tree-shakeable.
+Framework-agnostic math for dragging, resizing and rotating frames on a 2D surface. No React, no DOM, no dependencies. 7.9 kB min+gzip, tree-shakeable.
 
 This is the engine behind [`frameable`](https://www.npmjs.com/package/frameable). Use it directly to build bindings for other frameworks or vanilla JS, or to precompute layouts on the server.
 
@@ -26,10 +26,18 @@ npm i frameable-core
 All values are in surface units, never screen pixels.
 
 ```ts
-type Frame = { x: number; y: number; width: number; height: number; rotation: number };
+type Frame = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  flipX?: boolean;
+  flipY?: boolean;
+};
 ```
 
-`x` and `y` are the top-left corner before rotation. `rotation` is in degrees, clockwise, around the center.
+`x` and `y` are the top-left corner before rotation. `rotation` is in degrees, clockwise, around the center. `flipX` and `flipY` say that the content is mirrored: they do not change the box, `toStyle` ignores them and `toFlipTransform(frame)` returns the transform for the content.
 
 ## Operations
 
@@ -47,7 +55,7 @@ rotationFromPointer(initialFrame, startPoint, currentPoint);
 pinch(frame, [fingerA, fingerB], [movedA, movedB], { minWidth: 40, bounds });
 ```
 
-`resize` keeps the handle opposite to the one being dragged fixed in surface space, for any rotation. `fromCenter: true` keeps the center fixed instead. `bounds` takes a `Frame` and stops the dragged edge there instead of shifting the frame.
+`resize` keeps the handle opposite to the one being dragged fixed in surface space, for any rotation. `fromCenter: true` keeps the center fixed instead. `bounds` takes a `Frame` and stops the dragged edge there instead of shifting the frame. `flip: true` mirrors the frame when the handle goes past the opposite edge, and `mirroredHandle(handle, before, after)` tells which handle the pointer holds then.
 
 `rotate` also takes `bounds`: the frame turns around its center, is pushed back inside, and stops at the closest angle that fits. `pinch` applies the move, uniform scale and rotation of two fingers, within the same `Constraints` as the hooks.
 
@@ -64,13 +72,21 @@ screenDeltaToSurface({ x: 10, y: 10 }, matrix);
 Matrices compose with `multiply`, so an outer CSS scale and an inner viewport resolve through one call.
 
 ```ts
-import { clampZoom, fitViewport, zoomAround } from 'frameable-core';
+import {
+  clampViewport,
+  clampZoom,
+  fitViewport,
+  interpolateViewport,
+  zoomAround,
+} from 'frameable-core';
 
 zoomAround({ zoom: 1, pan: { x: 0, y: 0 } }, clampZoom(2), { x: 300, y: 140 });
 fitViewport(frames, { width: 1200, height: 800 }, { padding: 48, maxZoom: 2 });
+clampViewport(viewport, { width: 1200, height: 800 }, bounds);
+interpolateViewport(from, to, 0.5);
 ```
 
-`zoomAround` changes the zoom and keeps the content under one point in place. `fitViewport` centers one frame or several, and returns `null` when there are none. The point and the size are in pixels of the element that holds the viewport.
+`zoomAround` changes the zoom and keeps the content under one point in place. `fitViewport` centers one frame or several, and returns `null` when there are none. `clampViewport` keeps the view inside a frame, and `interpolateViewport` returns the steps of an animation. The point and the size are in pixels of the element that holds the viewport.
 
 ## Snapping and constraints
 
@@ -85,7 +101,9 @@ applyBounds(frame, { x: 0, y: 0, width: 1200, height: 800, rotation: 0 });
 
 - `snapToFrames(frames, { edges, centers })` aligns to other frames and returns guides.
 - `snapToBounds(bounds, { edges, centers })` aligns to one container.
-- `snapToSpacing(frames)` makes the gaps between neighbors equal when moving. Its guides have `kind: 'gap'`: `axis` is the direction of the gap, `from` and `to` its ends, and `position` where to draw it on the other axis.
+- `snapToLines(lines)` aligns to `{ axis, position }` lines.
+- `snapToRotation(references, { threshold })` turns to the angle of other frames, or to a quarter turn from it.
+- `snapToSpacing(frames)` makes the gaps between neighbors equal when moving and resizing. Its guides have `kind: 'gap'`: `axis` is the direction of the gap, `from` and `to` its ends, and `position` where to draw it on the other axis.
 
 `guideToStyle(guide, { thickness, bounds })` turns any guide into an absolute-position style.
 
@@ -128,7 +146,7 @@ const selected = combineSelection(
 
 ## Geometry helpers
 
-`center`, `corners`, `aabb`, `handlePosition`, `localToSurface`, `surfaceToLocal`, `pointerAngle`, `normalizeAngle`, `frameDelta`, `handleCursor`, `toStyle`, `toSVGTransform`.
+`center`, `corners`, `aabb`, `handlePosition`, `localToSurface`, `surfaceToLocal`, `pointerAngle`, `normalizeAngle`, `frameDelta`, `handleCursor`, `mirroredHandle`, `toStyle`, `toFlipTransform`, `toSVGTransform`.
 
 ## License
 

@@ -63,7 +63,9 @@ const { getDragProps, getHandleProps, getKeyboardProps, getRotateProps } = useFr
 
 ## `useFrame`
 
-Same options as in React. Returns `{ frame, isActive, transaction, guides, operations, cancel, getDragProps, getHandleProps, getRotateProps, getKeyboardProps }`.
+Same options as in React. Returns `{ frame, isActive, transaction, guides, operations, transform, cancel, getDragProps, getHandleProps, getRotateProps, getKeyboardProps }`.
+
+`keyboardSteps` takes a ref or a getter. `onDuplicate` is a plain callback, and passing it is what turns `Alt` + drag into a copy.
 
 Frames may be replaced or mutated in place. `onChange: next => Object.assign(item.frame, next)` works with a reactive store.
 
@@ -73,7 +75,7 @@ Frames may be replaced or mutated in place. `onChange: next => Object.assign(ite
 <Surface ref="surface" :viewport="{ zoom, pan }">...</Surface>
 ```
 
-The template ref is the handle to pass as `surface`. It has `getMatrix()`, `element()`, `invalidate()` and `subscribe()`. Call `invalidate()` after you move the surface in a way that neither `viewport` nor a scroll event reports. `useSurface()` returns the handle of the closest `Surface`.
+The template ref is the handle to pass as `surface`. It has `getMatrix()`, `element()`, `invalidate()` and `subscribe()`. Call `invalidate()` after you move the surface in a way that neither `viewport` nor a scroll event reports. `useSurface()` returns the handle of the closest `Surface`. `:auto-scroll="false"` turns off scrolling at the edges of a scroll container.
 
 ## `useViewport`
 
@@ -89,7 +91,7 @@ const view = useViewport({
 });
 ```
 
-Same options and inputs as in React. `minZoom`, `maxZoom`, `autoPan` and `disabled` take refs or getters. Returns `{ panState, zoomTo, fit, cancel }`, where `panState` is a ref.
+Same options and inputs as in React. `minZoom`, `maxZoom`, `autoPan`, `bounds`, `touch`, `shortcuts` and `disabled` take refs or getters. Returns `{ panState, zoomTo, fit, cancel }`, where `panState` is a ref.
 
 ## `useSelection`
 
@@ -112,7 +114,7 @@ const { marquee, getItemProps, getSurfaceProps } = useSelection({
 </template>
 ```
 
-`getSurfaceProps()` and `getItemProps(id)` take no props to compose, unlike in React. Put your listeners on the element.
+`getSurfaceProps()` and `getItemProps(id)` take no props to compose, unlike in React. Put your listeners on the element. `selectAll()` and `clear()` change the selection from code.
 
 ## `useGroup`
 
@@ -125,7 +127,7 @@ const group = useGroup({
 });
 ```
 
-`group.frame` is `null` for an empty selection.
+`group.frame` is `null` for an empty selection. `group.arrange(frames => alignFrames(frames, 'left'))` changes its members in one transaction.
 
 To drag the group from its members, bind `group.getDragProps()` on every item, not only on the selected ones. Vue ignores a listener that is added while its event is being dispatched, so an item that gets the listeners when it becomes selected needs a second press to be dragged.
 
@@ -136,6 +138,26 @@ To drag the group from its members, bind `group.getDragProps()` on every item, n
   v-bind="mergeProps(getItemProps(item.id), group.getDragProps())"
 />
 ```
+
+## `useDraw`
+
+```vue
+<script setup lang="ts">
+const { frame: drawn, getDrawProps } = useDraw({
+  disabled: () => tool.value !== 'rectangle',
+  onDraw: frame => addItem(frame),
+  surface,
+});
+</script>
+
+<template>
+  <Surface ref="surface" v-bind="mergeProps(getSurfaceProps(), getDrawProps())">
+    <div v-if="drawn" class="preview" :style="toStyle(drawn)" />
+  </Surface>
+</template>
+```
+
+Same options as in React. Returns `{ frame, guides, cancel, getDrawProps }`, where `frame` and `guides` are refs.
 
 ## `Transformer`
 
@@ -150,7 +172,7 @@ import 'frameable-vue/transformer.css';
 </template>
 ```
 
-The callbacks of React are events here: `update:frame`, `transaction` and `guidesChange`. With the props of a group, use the callbacks of `useGroup` instead. The default slot replaces `children`.
+The callbacks of React are events here: `update:frame`, `transaction` and `guidesChange`. `@duplicate` turns on `Alt` + drag to copy. With the props of a group, use the callbacks of `useGroup` instead. The default slot replaces `children`.
 
 ## `usePinch`
 

@@ -2,29 +2,31 @@
 
 Everything exported by `frameable` for React. [`frameable-vue`](../packages/vue/README.md) has the same features as composables, with the differences listed in its README. [`frameable-core`](../packages/core/README.md) is the math on its own.
 
-- One element: [`useFrame`](#useframeoptions), [constraints](#constraints), [modifiers](#modifiers), [keyboard](#keyboard)
+- One element: [`useFrame`](#useframeoptions), [constraints](#constraints), [flipping](#flipping), [modifiers](#modifiers), [keyboard](#keyboard), [duplicating](#duplicating), [changes from code](#changes-from-code)
 - Snapping: [snappers](#snapping), [`Guides`](#guides)
-- Several elements: [`useSelection`](#useselectionoptions), [`useGroup` and `Transformer`](#usegroupoptions-and-transformer), [align and distribute](#align-and-distribute)
+- Several elements: [`useSelection`](#useselectionoptions), [`useGroup` and `Transformer`](#usegroupoptions-and-transformer), [`useDraw`](#usedrawoptions), [align and distribute](#align-and-distribute)
 - The canvas: [`Surface`](#surface), [zoomed canvases](#zoomed-canvases), [`useViewport`](#useviewportoptions), [`usePinch`](#usepinchoptions), [`useAnnouncer`](#useannounceroptions)
 
 ## `useFrame(options)`
 
-| Option                | Type                   | Description                                                                                                        |
-| --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `frame`               | `Frame`                | Controlled value: `{ x, y, width, height, rotation }` in surface units                                             |
-| `onChange`            | `(frame) => void`      | Called on every animation frame during an interaction and once at the end                                          |
-| `onTransaction`       | `(t) => void`          | Full lifecycle: `start`, `update`, `end`, `cancel` with `initial`, `frame`, `delta`, `modifiers`, `source`         |
-| `constraints`         | `Constraints`          | `minWidth`, `minHeight`, `maxWidth`, `maxHeight`, `aspectRatio`, `bounds`, `operations`, `rotationStep`, see below |
-| `snap`                | `Snapper \| Snapper[]` | Composable snapping, see below                                                                                     |
-| `snapThreshold`       | `number`               | Snap distance in screen pixels. Default `4`                                                                        |
-| `dragThreshold`       | `number`               | Screen pixels the pointer must travel before the frame changes. Default `3`. `0` reacts to the first pixel         |
-| `disabled`            | `boolean`              | Handlers stay attached but do nothing. Turning it on mid-interaction cancels the live transaction                  |
-| `interactiveSelector` | `string \| false`      | Elements inside the frame, not its ancestors, that should receive pointer events instead of starting a drag        |
-| `modifiers`           | `boolean`              | Set to `false` to turn off the Shift and Alt behaviors below, also for the keyboard                                |
-| `label`               | `string`               | Accessible name for the frame                                                                                      |
-| `surface`             | `RefObject`            | The `Surface` ref. Only needed when the hook is called in the component that renders `Surface`, or above it        |
+| Option                | Type                   | Description                                                                                                                        |
+| --------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `frame`               | `Frame`                | Controlled value: `{ x, y, width, height, rotation }` in surface units, and `flipX` and `flipY` once it is mirrored                |
+| `onChange`            | `(frame) => void`      | Called on every animation frame during an interaction and once at the end                                                          |
+| `onTransaction`       | `(t) => void`          | Full lifecycle: `start`, `update`, `end`, `cancel` with `initial`, `frame`, `delta`, `modifiers`, `source`                         |
+| `onDuplicate`         | `(t) => void`          | Turns on `Alt` + drag to copy, see [duplicating](#duplicating)                                                                     |
+| `constraints`         | `Constraints`          | `minWidth`, `minHeight`, `maxWidth`, `maxHeight`, `aspectRatio`, `bounds`, `operations`, `rotationStep`, `axis`, `flip`, see below |
+| `snap`                | `Snapper \| Snapper[]` | Composable snapping, see below                                                                                                     |
+| `snapThreshold`       | `number`               | Snap distance in screen pixels. Default `4`                                                                                        |
+| `dragThreshold`       | `number`               | Screen pixels the pointer must travel before the frame changes. Default `3`. `0` reacts to the first pixel                         |
+| `disabled`            | `boolean`              | Handlers stay attached but do nothing. Turning it on mid-interaction cancels the live transaction                                  |
+| `interactiveSelector` | `string \| false`      | Elements inside the frame, not its ancestors, that should receive pointer events instead of starting a drag                        |
+| `modifiers`           | `boolean`              | Set to `false` to turn off the modifiers below, also for the keyboard                                                              |
+| `keyboardSteps`       | `KeyboardSteps`        | `{ distance: 1, largeDistance: 10, angle: 1, largeAngle: 15 }` by default. Pass only the ones you change                           |
+| `label`               | `string`               | Accessible name for the frame                                                                                                      |
+| `surface`             | `RefObject`            | The `Surface` ref. Only needed when the hook is called in the component that renders `Surface`, or above it                        |
 
-Returns `{ frame, isActive, transaction, guides, operations, cancel, getDragProps, getHandleProps, getRotateProps, getKeyboardProps }`. Spread the prop getters on your elements. `operations` lists the allowed operations, so you can skip the handles you do not need. Handles are named `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`.
+Returns `{ frame, isActive, transaction, guides, operations, transform, cancel, getDragProps, getHandleProps, getRotateProps, getKeyboardProps }`. Spread the prop getters on your elements. `operations` lists the allowed operations, so you can skip the handles you do not need. Handles are named `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`.
 
 A click never changes the frame, even with snapping on and a slightly shaky pointer. Once the pointer passes `dragThreshold`, the frame follows it from the point where it was pressed. Unmounting mid-interaction emits `cancel`. The default `interactiveSelector` does not treat `contenteditable="false"` as editable.
 
@@ -33,13 +35,30 @@ A click never changes the frame, even with snapping on and a slightly shaky poin
 - `bounds` is a `Frame`. A move is pushed back inside. A resize stops the dragged edge at the bounds and keeps the opposite edge fixed. A rotation turns around the center and is then pushed back inside. If the turned frame cannot fit, it stops at the closest angle that does. A frame that already does not fit at its current angle rotates freely.
 - `rotationStep` applies to pointer and keyboard rotation. Each key press goes to the next multiple. `Shift` uses 15° instead.
 - `operations` limits the frame to some of `move`, `resize` and `rotate`. All are allowed by default.
+- `axis: 'x'` or `axis: 'y'` allows moving along one axis only, with the pointer, the keyboard and two fingers. Snapping cannot move the frame off it.
+- `flip: true` lets a resize go past the opposite edge, see below.
+
+## Flipping
+
+With `constraints: { flip: true }`, dragging a handle past the opposite edge mirrors the frame instead of stopping at zero. The size stays positive and the frame gets `flipX` or `flipY`.
+
+`toStyle` ignores both, so handles inside the element stay where they are. Mirror the content instead:
+
+```tsx
+<div style={toStyle(frame)}>
+  <img style={{ transform: toFlipTransform(frame) }} src={src} />
+</div>
+```
+
+A flip that has no room inside `bounds` does not happen. Resizing from the keyboard never flips. A group mirrors each of its members.
 
 ## Modifiers
 
 Same semantics as Figma, on by default. Pressing or releasing a modifier mid-drag applies immediately, without moving the pointer.
 
 - `Shift` while resizing keeps the aspect ratio. While rotating, snaps to 15°. While moving, locks to one axis.
-- `Alt` while resizing scales from the center.
+- `Alt` while resizing scales from the center. While moving, it drags a copy if you pass `onDuplicate`.
+- `Cmd` or `Ctrl` turns snapping off while it is held. Snappers are not called.
 - `Escape` cancels the interaction and restores the initial frame.
 
 ## Keyboard
@@ -53,7 +72,33 @@ Same semantics as Figma, on by default. Pressing or releasing a modifier mid-dra
 | `Enter`                | Start a keyboard transaction, `Enter` again confirms it                     |
 | `Escape`               | Cancel the keyboard transaction and restore the initial frame               |
 
-Without `Enter`, every key press is its own transaction. After `Enter`, all keys belong to one transaction until it is confirmed, cancelled or the element loses focus, so undo sees a single step. `getKeyboardProps()` returns `onKeyDown` and `onBlur`: if you add your own, call these too.
+`keyboardSteps` changes the distances and angles. Without `Enter`, every key press is its own transaction. After `Enter`, all keys belong to one transaction until it is confirmed, cancelled or the element loses focus, so undo sees a single step. `getKeyboardProps()` returns `onKeyDown` and `onBlur`: if you add your own, call these too.
+
+## Duplicating
+
+```tsx
+useFrame({
+  frame: item.frame,
+  onChange,
+  onDuplicate: ({ initial }) => insertBefore(item, { ...item, id: newId(), frame: initial }),
+});
+```
+
+`Alt` + drag moves the original as usual. When it ends, `onDuplicate` is called once, after `onChange` and before the `end` transaction, and you insert the copy where the drag started. While `Alt` is held, transactions have `duplicate: true`, so you can draw a ghost at `transaction.initial`. Releasing `Alt` or pressing `Escape` leaves nothing to clean up. In `useGroup`, the transaction also has `members`, with one `{ id, initial, frame }` per copy.
+
+## Changes from code
+
+Number fields, buttons and scripts can change a frame through the same lifecycle as a drag, so undo and sync see them:
+
+```tsx
+const box = useFrame({ frame, onChange, onTransaction });
+
+box.transform({ x: 120, rotation: 0 });
+```
+
+`transform(changes)` emits one transaction with the source `'programmatic'`. Its kind is `resize` when the size changes, `rotate` when only the rotation does, and `move` otherwise. Pass everything that changes in one call. It applies the values as they are, without constraints or snapping, and does nothing while the frame is disabled, a pointer is dragging it or nothing would change. `useAnnouncer` does not read these transactions.
+
+For a group, `transform` changes the group box, and [`arrange`](#align-and-distribute) changes each member.
 
 ## Snapping
 
@@ -67,14 +112,16 @@ useFrame({
 });
 ```
 
-| Snapper                                    | Snaps                                                                                                   |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `snapToGrid(size)`                         | The position when moving. When resizing, the dragged dimension, with the opposite edge fixed            |
-| `snapToFrames(frames, { edges, centers })` | Edges and centers to other frames, when moving and resizing, also rotated or with a locked aspect ratio |
-| `snapToBounds(bounds, { edges, centers })` | The same against one container. Its guides span the whole container                                     |
-| `snapToSpacing(frames)`                    | Equal gaps between neighbors when moving, with one guide per gap                                        |
+| Snapper                                     | Snaps                                                                                                          |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `snapToGrid(size)`                          | The position when moving. When resizing, the dragged dimension, with the opposite edge fixed                   |
+| `snapToFrames(frames, { edges, centers })`  | Edges and centers to other frames, when moving and resizing, also rotated or with a locked aspect ratio        |
+| `snapToBounds(bounds, { edges, centers })`  | The same against one container. Its guides span the whole container                                            |
+| `snapToSpacing(frames)`                     | Equal gaps between neighbors when moving and resizing, with one guide per gap                                  |
+| `snapToLines(lines)`                        | Edges and centers to `{ axis, position }` lines, such as the ones a user drags from a ruler                    |
+| `snapToRotation(references, { threshold })` | The angle to other frames or to angles in degrees, also at quarter turns from them. `threshold` is `3` degrees |
 
-`snapThreshold` is in screen pixels, converted to surface units through the current zoom. Keyboard nudges are never snapped. Snappers run in order and each one receives the result of the previous one, so the last to move an axis wins and guides that no longer apply are dropped. A snap that would break `minWidth`, `maxHeight` or a locked aspect ratio, or push the frame further out of `bounds`, is discarded. When moving, that is decided per axis. A custom snapper is a pure function. Return `null` to pass through.
+`snapThreshold` is in screen pixels, converted to surface units through the current zoom. Holding `Cmd` or `Ctrl` turns snapping off. Keyboard nudges are never snapped. Snappers run in order and each one receives the result of the previous one, so the last to move an axis wins and guides that no longer apply are dropped. A snap that would break `minWidth`, `maxHeight` or a locked aspect ratio, or push the frame further out of `bounds`, is discarded. When moving, that is decided per axis. A custom snapper is a pure function. Return `null` to pass through.
 
 ```ts
 const snapToBaseline: Snapper = (candidate, ctx) => {
@@ -130,7 +177,16 @@ const sel = useSelection({
 | `onTransaction`       | `select` lifecycle (`start`, `update`, `end`, `cancel`) so history can coalesce a marquee into one step |
 | `interactiveSelector` | Presses on matching elements never start a marquee. Same default as `useFrame`                          |
 
-`Shift` + click toggles, `Shift` + drag adds, `Alt` + drag subtracts, `Escape` restores the previous selection. Pressing a member of a multi-selection keeps the selection so you can drag the group. Releasing without dragging selects only that member, also when a draggable `Transformer` covers it. `cancel()` drops a live marquee. `getSurfaceProps(userProps)` and `getItemProps(id, userProps)` compose with your own handlers and `style`.
+`Shift` + click toggles, `Shift` + drag adds, `Alt` + drag subtracts, `Escape` during a marquee restores the previous selection. Pressing a member of a multi-selection keeps the selection so you can drag the group. Releasing without dragging selects only that member, also when a draggable `Transformer` covers it. `selectAll()` and `clear()` change the selection from code, and `cancel()` drops a live marquee. `getSurfaceProps(userProps)` and `getItemProps(id, userProps)` compose with your own handlers and `style`.
+
+| Keys               | Action                                                |
+| ------------------ | ----------------------------------------------------- |
+| `Space`            | Select the focused item                               |
+| `Shift` + `Space`  | Add the focused item, or remove it                    |
+| `Cmd`/`Ctrl` + `A` | Select every item                                     |
+| `Escape`           | Clear the selection, unless it cancels an interaction |
+
+The keys work while the focus is inside the surface, which takes it when you press on an empty part of it. An item needs a `tabIndex` to be focused: `getKeyboardProps()` adds one. `Space` selects when it is released, so holding it to pan the canvas selects nothing. Like clicks, keys call `onChange` and emit no transaction.
 
 ## `useGroup(options)` and `Transformer`
 
@@ -151,11 +207,38 @@ const group = useGroup({
 
 - `onChange` receives `{ id, frame }[]`. `onTransaction` receives the group transaction plus `members`, one `{ id, initial, frame }` per item, so undo and sync get per-member before and after values.
 - `group.frame` is `null` for an empty selection. It keeps its rotation after a transaction for as long as the items stay where the group left them, so repeated rotation pivots around the same point. If the items change from outside, it falls back to an unrotated bounding box.
+- `group.transform(changes)` changes the group box from code, and `group.arrange(rearrange)` changes its members, see [align and distribute](#align-and-distribute).
 - To drag the group from the members themselves, spread `group.getDragProps()` on each selected member and render `<Transformer draggable={false} />`. Members stay clickable and `Shift` + click keeps working.
 - `constraints` apply to the group box, not to each member.
 - A `Frame` cannot represent shear, so a non-uniform scale is only exact for members aligned to the group axes in quarter turns. `nonUniformScale` decides what happens otherwise. `'lock'` (default) keeps the aspect ratio of the group while any member is turned off the group axes, so every resize stays exact. `'approximate'` allows free resizing and fits each turned member to its stretched axis, keeping its area. When all members share one rotation, the group adopts it and resizes freely and exactly.
 - `Transformer` also works alone with `frame` and `onChange`, accepts every `useFrame` option plus `handles`, `rotate`, `draggable`, `zoom`, `className` and `onGuidesChange`. Pass the viewport `zoom` so handles and outline keep their on-screen size. It hides the handles for operations that `constraints.operations` excludes. Style it with `--frameable-color` and `--frameable-handle-size`, which can be set on any ancestor. Handle cursors follow the rotation of the frame. If you draw your own handles, `handleCursor(handle, rotation)` returns the cursor.
 - When `useGroup` is called in the component that renders `Surface`, pass it the `surface` ref, or it will ignore the zoom and pan.
+
+## `useDraw(options)`
+
+Draws a new frame by dragging. Turn it on while the drawing tool is active:
+
+```tsx
+const draw = useDraw({
+  disabled: tool !== 'rectangle',
+  onDraw: frame => {
+    addItem(frame);
+    setTool('select');
+  },
+  snap: snapToFrames(otherFrames),
+  surface,
+});
+
+<Surface ref={surface} {...sel.getSurfaceProps(draw.getDrawProps())}>
+  {draw.frame && <div className="preview" style={toStyle(draw.frame)} />}
+  <Guides guides={draw.guides} />
+</Surface>;
+```
+
+- `frame` is the live preview, or `null`. `onDraw` receives the finished frame once. A click or `Escape` draws nothing.
+- `Shift` draws a square, `Alt` draws from the center and `Cmd` or `Ctrl` turns snapping off.
+- `constraints` takes the size limits, `aspectRatio` and `bounds`. `snap`, `snapThreshold`, `dragThreshold`, `modifiers` and `surface` work as in `useFrame`. The corner where you press snaps too.
+- While it is on, a press draws even on top of an item, without selecting or moving it. Turning it off mid-drag drops the drawing.
 
 ## Align and distribute
 
@@ -166,6 +249,12 @@ alignFrames(frames, 'left');
 alignFrames(frames, 'middle', artboard);
 distributeFrames(frames, 'x');
 distributeFrames(frames, 'y', 24);
+```
+
+To arrange a selection, pass them to the group. The change is one transaction with its `members`:
+
+```ts
+group.arrange(frames => alignFrames(frames, 'left'));
 ```
 
 Both return the new frames in the same order. Alignments are `left`, `center`, `right`, `top`, `middle` and `bottom`, against the box around all frames or a reference frame. `distributeFrames` keeps the outermost frames in place and equalizes the gaps between them, or uses the gap you pass. Rotated frames are measured by their bounding box.
@@ -199,7 +288,7 @@ useFrame({ frame, onChange, onTransaction: announcer.onTransaction });
 <div {...announcer.getLiveRegionProps()} />;
 ```
 
-By default it announces the keyboard mode, the position, size or angle after every key, and the result of pointer interactions, in English. Pass `format(transaction)` to translate or change the text, and return `null` to stay silent. `announce(message)` reads anything else. Pass the `usePinch` transactions to the same announcer, so that a pinch taking over a drag is not read as a cancellation.
+By default it announces the keyboard mode, the position, size or angle after every key, and the result of pointer interactions, in English. Changes from code are not read. Pass `format(transaction)` to translate or change the text, and return `null` to stay silent. `announce(message)` reads anything else. Pass the `usePinch` transactions to the same announcer, so that a pinch taking over a drag is not read as a cancellation.
 
 ## `useViewport(options)`
 
@@ -216,12 +305,14 @@ const view = useViewport({ viewport, onChange: setViewport, surface });
 
 It listens on the `Surface` element, so there are no props to spread:
 
-| Input                                          | Result                                                        |
-| ---------------------------------------------- | ------------------------------------------------------------- |
-| Wheel, or two fingers on a trackpad            | Pan. `Shift` turns a vertical wheel sideways                  |
-| `Ctrl` or `Cmd` + wheel, or a trackpad pinch   | Zoom around the pointer                                       |
-| `Space` + drag, or drag with the middle button | Pan, also when it starts on a frame, without moving the frame |
-| Dragging, resizing or a marquee near an edge   | The canvas pans that way, faster closer to the edge           |
+| Input                                          | Result                                                                   |
+| ---------------------------------------------- | ------------------------------------------------------------------------ |
+| Wheel, or two fingers on a trackpad            | Pan. `Shift` turns a vertical wheel sideways                             |
+| `Ctrl` or `Cmd` + wheel, or a trackpad pinch   | Zoom around the pointer                                                  |
+| `Space` + drag, or drag with the middle button | Pan, also when it starts on a frame, without moving the frame            |
+| Dragging, resizing or a marquee near an edge   | The canvas pans that way, faster closer to the edge                      |
+| Two fingers on a touch screen                  | Pan and zoom, unless `usePinch` has something to transform               |
+| `Cmd` or `Ctrl` + `+` `-` `0`                  | Zoom in, zoom out, back to 100%, while the focus is inside the `Surface` |
 
 | Option                 | Description                                                                                                                                                        |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -229,13 +320,16 @@ It listens on the `Surface` element, so there are no props to spread:
 | `surface`              | The `Surface` ref. Needed when the hook is called in the component that renders `Surface`                                                                          |
 | `minZoom`, `maxZoom`   | `0.1` and `8` by default                                                                                                                                           |
 | `autoPan`              | `true` by default. `false` turns off panning at the edges. `{ margin, speed }` sets the zone in screen pixels, `40`, and the top speed in pixels per second, `800` |
+| `bounds`               | A `Frame` the view cannot leave. On an axis where all of it fits, it stays centered                                                                                |
+| `touch`, `shortcuts`   | `true` by default. `false` turns off two fingers, or the zoom keys                                                                                                 |
 | `disabled`             | Turns off every input. `zoomTo` and `fit` keep working                                                                                                             |
 
-- `zoomTo(zoom, point?)` keeps a client point in place, or the center of the surface. `fit(frames, { padding, minZoom, maxZoom })` centers one frame or several.
+- `zoomTo(zoom, point?, { duration })` keeps a client point in place, or the center of the surface. `fit(frames, { padding, minZoom, maxZoom, duration })` centers one frame or several.
+- `duration` animates the change, in milliseconds. Any input or `cancel()` stops it, and it jumps to the end for people who prefer reduced motion.
 - `panState` is `'idle'`, `'ready'` while `Space` is held, or `'panning'`. Use it for the cursor.
 - `Space` keeps its meaning in text fields and on focused buttons. The wheel does not pan over an element with `data-frameable-ignore`, so its content can scroll.
 - Panning at the edges finds the canvas through the surface. Pass the same `surface` ref to `useSelection` and `useGroup` when they are called above `Surface`.
-- Two fingers on a touch screen belong to `usePinch`. They do not move the viewport.
+- Two fingers go to `usePinch` while it is enabled, and to the viewport otherwise. Pass `disabled: !frame` to `usePinch` when nothing is selected. A drag or a marquee started by the first finger is cancelled.
 
 ## Zoomed canvases
 
@@ -254,13 +348,15 @@ Pass your zoom and pan to `Surface` and every interaction resolves in surface un
 </Surface>
 ```
 
-[`useViewport`](#useviewportoptions) adds the wheel, space and drag, zoom to fit and panning at the edges.
+[`useViewport`](#useviewportoptions) adds the wheel, touch, space and drag, zoom to fit and panning at the edges.
 
 ## `Surface`
 
 Provides the coordinate system. Renders a `div`, accepts `viewport={{ zoom, pan }}` and any div props. Exposes `getMatrix()` through its ref so you can convert pointer positions yourself.
 
 `Surface` accounts for its own border and scroll position, and for rotated ancestors. It is measured when an interaction starts and again when something scrolls, the window is resized or `viewport` changes, so a frame stays under the pointer while you scroll or zoom mid-drag. If you transform an ancestor by other means during a drag, call `invalidate()` on the ref.
+
+Inside a native scroll container, or on a page that scrolls, dragging near an edge scrolls it, up to the size its content had when the drag started. Pass `autoScroll={false}` to turn it off. When `useViewport` controls the surface, its `autoPan` is used instead.
 
 ## `frameable-core`
 
