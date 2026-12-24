@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import type { Frame } from 'frameable-core';
+import { describe, expect, it, vi } from 'vitest';
+import { snapToGrid } from 'frameable-core';
+import type { Frame, Snapper, Transaction } from 'frameable-core';
 import { IDLE_FRAME, allowedOperations, createFrameController, createSurface } from '../src';
 import type { FrameOptions, FrameState } from '../src';
-import { elementWith, nextFrame, phasesOf, pointer, start, transactionSpy } from './helpers';
+import { elementWith, key, nextFrame, phasesOf, pointer, start, transactionSpy } from './helpers';
 
 function setup(overrides: Partial<FrameOptions> = {}, zoom = 1) {
   let frame: Frame = start;
@@ -31,6 +32,7 @@ function setup(overrides: Partial<FrameOptions> = {}, zoom = 1) {
     pointermove: controller.pointerMove,
     pointerup: controller.pointerUp,
     pointercancel: controller.pointerCancel,
+    keydown: controller.keyDown,
   });
   return { controller, element, onTransaction, surface, frame: () => frame, state: () => state };
 }
@@ -79,6 +81,183 @@ describe('createFrameController', () => {
     const { element, onTransaction } = setup({ disabled: true });
     pointer(element, 'down', 0, 0);
     expect(onTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('a locked axis', () => {
+  it('holds for the pointer, snapping and the arrows', () => {
+    const { element, frame } = setup({ constraints: { axis: 'x' }, snap: snapToGrid(7) });
+    pointer(element, 'down', 0, 0);
+    pointer(element, 'up', 19, 40);
+    expect(frame()).toEqual({ ...start, x: 28 });
+    key(element, 'ArrowDown');
+    key(element, 'ArrowRight');
+    expect(frame()).toEqual({ ...start, x: 29 });
+  });
+});
+
+describe('snapping with Cmd or Ctrl held', () => {
+  it.each(['ctrlKey', 'metaKey'])('is off while %s is down', async modifier => {
+    const { element, frame, state } = setup({
+      snap: candidate => ({
+        frame: { ...candidate, x: 50 },
+        guides: [{ axis: 'x', position: 50 }],
+      }),
+    });
+    pointer(element, 'down', 0, 0);
+    pointer(element, 'move', 33, 0);
+    await nextFrame();
+    expect(frame().x).toBe(50);
+    expect(state().guides).toHaveLength(1);
+    key(window, 'Control', { [modifier]: true });
+    await nextFrame();
+    expect(frame().x).toBe(43);
+    expect(state().guides).toEqual([]);
+    key(window, 'Control', { type: 'keyup' });
+    await nextFrame();
+    expect(frame().x).toBe(50);
+    pointer(element, 'up', 33, 0);
+  });
+
+  it('stays on when modifiers are turned off', () => {
+    const { element, frame } = setup({ snap: snapToGrid(50), modifiers: false });
+    pointer(element, 'down', 0, 0);
+    pointer(element, 'up', 33, 0, { ctrlKey: true });
+    expect(frame().x).toBe(50);
+  });
+});
+
+describe('keyboard steps', () => {
+  it('replace the defaults for moving, resizing and rotating', () => {
+    const { element, frame } = setup({
+      keyboardSteps: { distance: 4, largeDistance: 40, angle: 2, largeAngle: 45 },
+    });
+    key(element, 'ArrowRight');
+    key(element, 'ArrowDown', { shiftKey: true });
+    key(element, 'ArrowRight', { altKey: true });
+    key(element, ']', { ctrlKey: true });
+    key(element, '}', { ctrlKey: true, shiftKey: true });
+    expect(frame()).toEqual({ x: 14, y: 50, width: 104, height: 50, rotation: 47 });
+  });
+
+  it('keep the default of the ones left out', () => {
+    const { element, frame } = setup({ keyboardSteps: { distance: 0.5 } });
+    key(element, 'ArrowRight');
+    key(element, 'ArrowRight', { shiftKey: true });
+    expect(frame().x).toBe(20.5);
+  });
+});
+
+describe('flipping', () => {
+  it('tells snappers which handle leads after the flip', () => {
+    const handles: unknown[] = [];
+    const record: Snapper = (_, { handle }) => {
+      handles.push(handle);
+      return null;
+    };
+    const { controller, frame } = setup({ constraints: { flip: true }, snap: record });
+    const handle = elementWith({
+      pointerdown: event => controller.pointerDown('resize', event, 'se'),
+      pointerup: controller.pointerUp,
+    });
+    pointer(handle, 'down', 110, 60);
+    pointer(handle, 'up', -40, 60);
+    expect(frame()).toEqual({ ...start, x: -40, width: 50, flipX: true });
+    expect(handles).toEqual(['sw']);
+  });
+
+  it('does not happen from the keyboard', () => {
+    const { element, frame } = setup({ constraints: { flip: true } });
+    for (let i = 0; i < 7; i += 1) key(element, 'ArrowUp', { altKey: true, shiftKey: true });
+    expect(frame()).toEqual({ ...start, height: 0 });
+  });
+});
+
+describe('transform', () => {
+  it('is one programmatic transaction with the kind of the change', () => {
+    const { controller, frame, onTransaction } = setup();
+    controller.transform({ x: 40 });
+    expect(frame()).toEqual({ ...start, x: 40 });
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end']);
+    expect(onTransaction.mock.lastCall?.[0]).toMatchObject({
+      source: 'programmatic',
+      kind: 'move',
+      initial: start,
+      delta: { x: 30 },
+    });
+    controller.transform({ rotation: 20 });
+    expect(onTransaction.mock.lastCall?.[0].kind).toBe('rotate');
+    controller.transform({ width: 20, x: 0 });
+    expect(onTransaction.mock.lastCall?.[0].kind).toBe('resize');
+    controller.transform({ flipX: true });
+    expect(onTransaction.mock.lastCall?.[0].kind).toBe('resize');
+  });
+
+  it('skips a change to the same frame, a live drag and a disabled frame', () => {
+    const { controller, element, onTransaction } = setup();
+    controller.transform({ x: start.x });
+    expect(onTransaction).not.toHaveBeenCalled();
+    pointer(element, 'down', 0, 0);
+    controller.transform({ x: 90 });
+    pointer(element, 'up', 0, 0);
+    expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
+    const locked = setup({ disabled: true });
+    locked.controller.transform({ x: 90 });
+    expect(locked.frame()).toEqual(start);
+  });
+
+  it('confirms a live keyboard transaction first', () => {
+    const { controller, element, frame, onTransaction } = setup();
+    key(element, 'Enter');
+    key(element, 'ArrowRight');
+    controller.transform({ y: 0 });
+    expect(frame()).toEqual({ ...start, x: 11, y: 0 });
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end', 'start', 'update', 'end']);
+  });
+});
+
+describe('duplicating', () => {
+  const duplicateSpy = () => vi.fn<(transaction: Transaction) => void>();
+
+  it('marks a move with Alt and reports it once, before the end', async () => {
+    const onDuplicate = duplicateSpy();
+    const { element, frame, state, onTransaction } = setup({ onDuplicate });
+    pointer(element, 'down', 0, 0, { altKey: true });
+    pointer(element, 'move', 20, 0, { altKey: true });
+    await nextFrame();
+    expect(state().transaction?.duplicate).toBe(true);
+    key(window, 'Alt', { type: 'keyup' });
+    await nextFrame();
+    expect(state().transaction).not.toHaveProperty('duplicate');
+    onDuplicate.mockImplementation(() => {
+      expect(phasesOf(onTransaction)).not.toContain('end');
+    });
+    pointer(element, 'up', 30, 0, { altKey: true });
+    expect(onDuplicate).toHaveBeenCalledOnce();
+    expect(onDuplicate.mock.lastCall?.[0]).toMatchObject({ initial: start, frame: frame() });
+    expect(onTransaction.mock.lastCall?.[0]).toMatchObject({ phase: 'end', duplicate: true });
+  });
+
+  it.each<[string, Partial<FrameOptions>, PointerEventInit, 'up' | 'cancel', number]>([
+    ['without Alt', {}, {}, 'up', 30],
+    ['when canceled', {}, { altKey: true }, 'cancel', 30],
+    ['after a click', {}, { altKey: true }, 'up', 0],
+    ['when modifiers are off', { modifiers: false }, { altKey: true }, 'up', 30],
+  ])('does not happen %s', (_, overrides, init, end, x) => {
+    const onDuplicate = duplicateSpy();
+    const { element, onTransaction } = setup({ onDuplicate, ...overrides });
+    pointer(element, 'down', 0, 0, init);
+    pointer(element, 'move', x, 0, init);
+    pointer(element, end, x, 0, init);
+    expect(onDuplicate).not.toHaveBeenCalled();
+    expect(onTransaction.mock.lastCall?.[0]).not.toHaveProperty('duplicate');
+  });
+
+  it('is not reported to an app that does not handle it', () => {
+    const { element, onTransaction } = setup();
+    pointer(element, 'down', 0, 0, { altKey: true });
+    pointer(element, 'up', 30, 0, { altKey: true });
+    expect(onTransaction.mock.lastCall?.[0]).not.toHaveProperty('duplicate');
   });
 });
 

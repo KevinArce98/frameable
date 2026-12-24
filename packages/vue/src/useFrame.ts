@@ -8,6 +8,7 @@ import type {
   Transaction,
 } from 'frameable-core';
 import { IDLE_FRAME, allowedOperations, createFrameController } from 'frameable-interactions';
+import type { KeyboardSteps } from 'frameable-interactions';
 import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
 import { cancelWhenInterrupted } from './lifecycle';
@@ -25,6 +26,8 @@ export type UseFrameOptions = {
   disabled?: MaybeRefOrGetter<boolean | undefined>;
   interactiveSelector?: MaybeRefOrGetter<string | false | undefined>;
   modifiers?: MaybeRefOrGetter<boolean | undefined>;
+  keyboardSteps?: MaybeRefOrGetter<KeyboardSteps | undefined>;
+  onDuplicate?: ((transaction: Transaction) => void) | undefined;
   label?: MaybeRefOrGetter<string | undefined>;
   surface?: SurfaceOption;
 };
@@ -54,6 +57,7 @@ export type UseFrameResult = {
   transaction: ComputedRef<Transaction | null>;
   guides: ComputedRef<Guide[]>;
   operations: ComputedRef<readonly Operation[]>;
+  transform: (changes: Partial<Frame>) => void;
   cancel: () => void;
   getDragProps: () => PointerProps;
   getHandleProps: (handle: Handle) => PointerProps;
@@ -68,7 +72,7 @@ export type FrameController = Omit<UseFrameResult, 'frame'> & {
 export function useFrame(options: UseFrameOptions): UseFrameResult {
   const frame = computed(() => ({ ...toValue(options.frame) }));
   const state = shallowRef(IDLE_FRAME);
-  const { pointerDown, pointerMove, pointerUp, pointerCancel, keyDown, blur, cancel } =
+  const { pointerDown, pointerMove, pointerUp, pointerCancel, keyDown, blur, transform, cancel } =
     createFrameController({
       options: () => ({
         frame: frame.value,
@@ -81,6 +85,8 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
         disabled: toValue(options.disabled),
         interactiveSelector: toValue(options.interactiveSelector),
         modifiers: toValue(options.modifiers),
+        keyboardSteps: toValue(options.keyboardSteps),
+        onDuplicate: options.onDuplicate,
       }),
       surface: useSurfaceGetter(options.surface),
       setState: next => {
@@ -105,6 +111,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
     transaction: computed(() => state.value.transaction),
     guides: computed(() => state.value.guides),
     operations: computed(() => allowedOperations(toValue(options.constraints)?.operations)),
+    transform,
     cancel,
     getDragProps: () => pointerProps('move'),
     getHandleProps: handle => pointerProps('resize', handle),

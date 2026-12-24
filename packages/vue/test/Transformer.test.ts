@@ -185,3 +185,18 @@ describe('Transformer', () => {
     });
   });
 });
+
+it('passes keyboard steps on and reports a duplicate only to a listener', () => {
+  const onDuplicate = vi.fn<(transaction: Transaction) => void>();
+  const onTransaction = vi.fn<(transaction: Transaction) => void>();
+  const copying = setup({ keyboardSteps: { distance: 5 }, onDuplicate });
+  key(copying.root(), 'ArrowRight');
+  expect(copying.frame.value?.x).toBe(15);
+  pointer(copying.root(), 'down', 0, 0, { altKey: true });
+  pointer(copying.root(), 'up', 30, 0, { altKey: true });
+  expect(onDuplicate).toHaveBeenCalledOnce();
+  const plain = setup({ onTransaction });
+  pointer(plain.root(), 'down', 0, 0, { altKey: true });
+  pointer(plain.root(), 'up', 30, 0, { altKey: true });
+  expect(onTransaction.mock.lastCall?.[0]).not.toHaveProperty('duplicate');
+});

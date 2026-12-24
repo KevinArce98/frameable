@@ -32,6 +32,7 @@ function describeEnd(kind: TransactionKind, frame: Frame): string {
 
 export function describeTransaction(transaction: Transaction): string | null {
   const { kind, phase, source, initial, frame } = transaction;
+  if (source === 'programmatic') return null;
   if (phase === 'cancel') return 'Canceled';
   if (phase === 'end') return framesEqual(initial, frame) ? null : describeEnd(kind, frame);
   if (kind === 'pinch' && phase === 'start') return '';

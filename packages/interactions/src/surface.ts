@@ -7,6 +7,7 @@ export type SurfaceHandle = {
   element(): HTMLElement | null;
   invalidate(): void;
   subscribe(listener: () => void): () => void;
+  autoScrolls?(): boolean;
 };
 
 export type Host<Options, State> = {
@@ -20,6 +21,7 @@ export const screenSurface: SurfaceHandle = {
   element: () => null,
   invalidate: () => undefined,
   subscribe: () => () => undefined,
+  autoScrolls: () => false,
 };
 
 function ratio(measured: number, predicted: number): number {
@@ -79,9 +81,11 @@ function watchLayout(element: () => HTMLElement | null, listener: () => void): (
 export function createSurface({
   element,
   viewport,
+  autoScroll,
 }: {
   element: () => HTMLElement | null;
   viewport: () => Viewport | undefined;
+  autoScroll?: () => boolean | undefined;
 }): SurfaceHandle {
   const listeners = new Set<() => void>();
   return {
@@ -97,5 +101,6 @@ export function createSurface({
         unwatch();
       };
     },
+    autoScrolls: () => autoScroll?.() ?? true,
   };
 }

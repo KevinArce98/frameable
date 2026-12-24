@@ -5,6 +5,7 @@ export type {
   UseFrameOptions,
   UseFrameResult,
   FrameController,
+  KeyboardSteps,
   PointerProps,
   KeyboardProps,
 } from './useFrame';
@@ -17,12 +18,15 @@ export type {
   SelectionItemProps,
   SelectionTransaction,
 } from './useSelection';
+export { useDraw } from './useDraw';
+export type { DrawConstraints, DrawProps, UseDrawOptions, UseDrawResult } from './useDraw';
 export { useGroup } from './useGroup';
 export type {
   GroupPinchOptions,
   UseGroupOptions,
   UseGroupResult,
   GroupUpdate,
+  Rearrange,
   GroupMemberChange,
   GroupTransaction,
 } from './useGroup';
@@ -33,6 +37,12 @@ export type { GuidesProps } from './Guides';
 export { useAnnouncer } from './useAnnouncer';
 export type { UseAnnouncerOptions, UseAnnouncerResult, LiveRegionProps } from './useAnnouncer';
 export { useViewport } from './useViewport';
-export type { AutoPan, PanState, UseViewportOptions, UseViewportResult } from './useViewport';
+export type {
+  AnimationOptions,
+  AutoPan,
+  PanState,
+  UseViewportOptions,
+  UseViewportResult,
+} from './useViewport';
 export { usePinch } from './usePinch';
 export type { UsePinchOptions, UsePinchResult, PinchController, PinchProps } from './usePinch';

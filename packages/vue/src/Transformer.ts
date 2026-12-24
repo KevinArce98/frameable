@@ -1,7 +1,7 @@
 import { HANDLES, handleCursor } from 'frameable-core';
 import type { Constraints, Frame, Guide, Handle, Snapper, Transaction } from 'frameable-core';
 import { EMPTY_FRAME } from 'frameable-interactions';
-import type { SurfaceHandle } from 'frameable-interactions';
+import type { KeyboardSteps, SurfaceHandle } from 'frameable-interactions';
 import { computed, defineComponent, h, mergeProps, onBeforeUnmount, toRefs, watch } from 'vue';
 import type { PropType } from 'vue';
 import type { PublicComponent } from './component';
@@ -23,10 +23,12 @@ export type TransformerProps = {
   disabled?: boolean | undefined;
   interactiveSelector?: string | false | undefined;
   modifiers?: boolean | undefined;
+  keyboardSteps?: KeyboardSteps | undefined;
   label?: string | undefined;
   surface?: SurfaceHandle | null | undefined;
   'onUpdate:frame'?: ((frame: Frame) => void) | undefined;
   onTransaction?: ((transaction: Transaction) => void) | undefined;
+  onDuplicate?: ((transaction: Transaction) => void) | undefined;
   onGuidesChange?: ((guides: Guide[]) => void) | undefined;
 };
 
@@ -49,6 +51,8 @@ const component = defineComponent({
       default: undefined,
     },
     modifiers: { type: Boolean, default: true },
+    keyboardSteps: Object as PropType<KeyboardSteps>,
+    onDuplicate: Function as PropType<(transaction: Transaction) => void>,
     label: String,
     surface: Object as PropType<SurfaceHandle | null>,
   },
@@ -58,6 +62,9 @@ const component = defineComponent({
       ...toRefs(props),
       frame: () => props.frame ?? EMPTY_FRAME,
       disabled: () => props.disabled || props.frame === null,
+      get onDuplicate() {
+        return props.onDuplicate;
+      },
       onChange: frame => emit('update:frame', frame),
       onTransaction: transaction => emit('transaction', transaction),
     });

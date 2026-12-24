@@ -25,17 +25,23 @@ export function useSurface(): SurfaceHandle {
 
 export type SurfaceProps = HTMLAttributes<HTMLDivElement> & {
   viewport?: Viewport;
+  autoScroll?: boolean;
   children?: ReactNode;
   style?: CSSProperties;
 };
 
 function useMeasuredSurface(
   element: RefObject<HTMLElement | null>,
-  viewport: Viewport | undefined
+  viewport: Viewport | undefined,
+  autoScroll: boolean
 ): SurfaceHandle {
-  const latestViewport = useLatest(viewport);
+  const latest = useLatest({ viewport, autoScroll });
   const [handle] = useState(() =>
-    createSurface({ element: () => element.current, viewport: () => latestViewport.current })
+    createSurface({
+      element: () => element.current,
+      viewport: () => latest.current.viewport,
+      autoScroll: () => latest.current.autoScroll,
+    })
   );
   const { zoom, pan } = viewport ?? {};
   useEffect(() => handle.invalidate(), [handle, zoom, pan?.x, pan?.y]);
@@ -43,11 +49,11 @@ function useMeasuredSurface(
 }
 
 export const Surface = forwardRef(function Surface(
-  { viewport, children, style, ...rest }: SurfaceProps,
+  { viewport, autoScroll = true, children, style, ...rest }: SurfaceProps,
   ref: Ref<SurfaceHandle>
 ) {
   const element = useRef<HTMLDivElement>(null);
-  const handle = useMeasuredSurface(element, viewport);
+  const handle = useMeasuredSurface(element, viewport, autoScroll);
   useImperativeHandle(ref, () => handle, [handle]);
 
   return (

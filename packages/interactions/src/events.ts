@@ -16,6 +16,7 @@ export type KeyInput = FocusInput &
   ModifierKeys & {
     readonly key: string;
     readonly repeat: boolean;
+    readonly defaultPrevented: boolean;
     preventDefault(): void;
   };
 
@@ -35,8 +36,14 @@ export type PointerInput = FocusInput &
 export const INTERACTIVE =
   'input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [data-frameable-ignore]';
 
+export const NO_MODIFIERS: Modifiers = { shift: false, alt: false, meta: false, ctrl: false };
+
 export function readModifiers(event: ModifierKeys): Modifiers {
   return { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey, ctrl: event.ctrlKey };
+}
+
+export function sameModifiers(a: Modifiers, b: Modifiers): boolean {
+  return a.shift === b.shift && a.alt === b.alt && a.meta === b.meta && a.ctrl === b.ctrl;
 }
 
 export function clientPoint(event: { clientX: number; clientY: number }): Point {

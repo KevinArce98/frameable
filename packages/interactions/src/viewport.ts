@@ -1,17 +1,20 @@
 import {
+  clampViewport,
   clampZoom,
   fitViewport,
   fromViewport,
+  interpolateViewport,
   screenDeltaToSurface,
   screenToSurface,
   zoomAround,
 } from 'frameable-core';
 import type { FitOptions, Frame, Point, Viewport, ZoomLimits } from 'frameable-core';
-import { createEdgePull, registerEdgePanner } from './edgePan';
+import { EDGE_MARGIN, EDGE_SPEED, createEdgePull, everyFrame, registerEdgePanner } from './edgePan';
 import type { EdgeDrag } from './edgePan';
-import { INTERACTIVE, clientPoint, tryCapture, tryRelease } from './events';
+import { INTERACTIVE, clientPoint, distance, tryCapture, tryRelease } from './events';
 import { measureSurface } from './surface';
 import type { Host } from './surface';
+import { isClaimed } from './touches';
 
 export type AutoPan = boolean | { margin?: number | undefined; speed?: number | undefined };
 
@@ -19,18 +22,29 @@ export type ViewportOptions = ZoomLimits & {
   viewport: Viewport;
   onChange: (viewport: Required<Viewport>) => void;
   autoPan?: AutoPan | undefined;
+  bounds?: Frame | undefined;
+  touch?: boolean | undefined;
+  shortcuts?: boolean | undefined;
   disabled?: boolean | undefined;
 };
 
 export type PanState = 'idle' | 'ready' | 'panning';
 
+export type AnimationOptions = { duration?: number | undefined };
+
 export type ViewportInteractions = {
   connect: () => void;
   disconnect: () => void;
-  zoomTo: (zoom: number, point?: Point) => void;
-  fit: (target: Frame | readonly Frame[], options?: FitOptions) => void;
+  zoomTo: (zoom: number, point?: Point, options?: AnimationOptions) => void;
+  fit: (target: Frame | readonly Frame[], options?: FitOptions & AnimationOptions) => void;
   cancel: () => void;
 };
+
+type Contact = { pointerId: number; target: EventTarget; client: Point };
+
+type ContactPair = readonly [Contact, Contact];
+
+type TouchGesture = { contacts: ContactPair; content: readonly [Point, Point] };
 
 type GestureInput = Event & { scale: number; clientX: number; clientY: number };
 
@@ -39,7 +53,19 @@ const TEXT_ENTRY =
 const LINE_HEIGHT = 16;
 const MAX_ZOOM_DELTA = 20;
 const ZOOM_SPEED = 0.01;
-const MAX_FRAME_MS = 50;
+const ZOOM_KEYS: Record<string, number> = { '+': 1.25, '=': 1.25, '-': 0.8, _: 0.8 };
+
+function midpoint(a: Point, b: Point): Point {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
+function isIgnored(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-frameable-ignore]') !== null;
+}
 
 function wheelUnit({ deltaMode }: WheelEvent): number {
   if (deltaMode === WheelEvent.DOM_DELTA_LINE) return LINE_HEIGHT;
@@ -57,6 +83,10 @@ export function createViewportController({
   let isSpaceHeld = false;
   let hasSpacePanned = false;
   let gestureZoom = 1;
+  let touches: Contact[] = [];
+  let touchGesture: TouchGesture | null = null;
+  let isTakingOver = false;
+  let animation = 0;
 
   const elementMatrix = () => measureSurface(surface().element(), undefined);
 
@@ -69,7 +99,19 @@ export function createViewportController({
     return { zoom, pan };
   };
 
-  const change = (next: Required<Viewport>) => {
+  const withinBounds = (viewport: Required<Viewport>): Required<Viewport> => {
+    const { bounds } = options();
+    const element = surface().element();
+    if (!bounds || !element) return viewport;
+    const { scrollLeft, scrollTop, clientWidth: width, clientHeight: height } = element;
+    const { zoom, pan } = viewport;
+    const unscrolled = { zoom, pan: { x: pan.x - scrollLeft, y: pan.y - scrollTop } };
+    const clamped = clampViewport(unscrolled, { width, height }, bounds).pan;
+    return { zoom, pan: { x: clamped.x + scrollLeft, y: clamped.y + scrollTop } };
+  };
+
+  const change = (requested: Required<Viewport>) => {
+    const next = withinBounds(requested);
     const { viewport: rendered, onChange } = options();
     const { zoom, pan } = current();
     if (next.zoom === zoom && next.pan.x === pan.x && next.pan.y === pan.y) return;
@@ -81,7 +123,28 @@ export function createViewportController({
     onChange(next);
   };
 
+  const stopAnimation = () => {
+    cancelAnimationFrame(animation);
+    animation = 0;
+  };
+
+  const changeOver = (duration: number, requested: Required<Viewport>) => {
+    stopAnimation();
+    if (duration <= 0 || prefersReducedMotion()) return change(requested);
+    const from = current();
+    const to = withinBounds(requested);
+    let startedAt: number | undefined;
+    const step = (now: number) => {
+      startedAt ??= now;
+      const progress = Math.min(1, (now - startedAt) / duration);
+      animation = progress < 1 ? requestAnimationFrame(step) : 0;
+      change(interpolateViewport(from, to, 1 - (1 - progress) ** 3));
+    };
+    animation = requestAnimationFrame(step);
+  };
+
   const panBy = (screenDelta: Point) => {
+    stopAnimation();
     const { zoom, pan } = current();
     const delta = screenDeltaToSurface(screenDelta, elementMatrix());
     change({ zoom, pan: { x: pan.x + delta.x, y: pan.y + delta.y } });
@@ -94,12 +157,15 @@ export function createViewportController({
     return { x: scrollLeft + clientWidth / 2, y: scrollTop + clientHeight / 2 };
   };
 
-  const zoomTo = (zoom: number, point?: Point) => {
+  const zoomTo = (zoom: number, point?: Point, { duration = 0 }: AnimationOptions = {}) => {
     const anchor = point ? toLocal(point) : visibleCenter();
-    change(zoomAround(current(), clampZoom(zoom, options()), anchor));
+    changeOver(duration, zoomAround(current(), clampZoom(zoom, options()), anchor));
   };
 
-  const fit = (target: Frame | readonly Frame[], fitOptions?: FitOptions) => {
+  const fit = (
+    target: Frame | readonly Frame[],
+    { duration = 0, ...fitOptions }: FitOptions & AnimationOptions = {}
+  ) => {
     const element = surface().element();
     if (!element) return;
     const { minZoom, maxZoom } = options();
@@ -107,21 +173,24 @@ export function createViewportController({
     const next = fitViewport(target, { width, height }, { minZoom, maxZoom, ...fitOptions });
     if (!next) return;
     const { zoom, pan } = next;
-    change({ zoom, pan: { x: pan.x + scrollLeft, y: pan.y + scrollTop } });
+    changeOver(duration, { zoom, pan: { x: pan.x + scrollLeft, y: pan.y + scrollTop } });
   };
 
   const report = () => {
     const resting = isSpaceHeld ? 'ready' : 'idle';
-    setPanState(grab ? 'panning' : resting);
+    setPanState(grab || touchGesture ? 'panning' : resting);
   };
 
   const release = () => {
     if (grab && connection) tryRelease(connection.element, grab.pointerId);
     grab = null;
+    touchGesture = null;
     report();
   };
 
   const cancel = () => {
+    stopAnimation();
+    touches = [];
     isSpaceHeld = false;
     release();
   };
@@ -132,7 +201,7 @@ export function createViewportController({
   const onWheel = (event: WheelEvent) => {
     if (options().disabled || event.defaultPrevented) return;
     const isZoom = event.ctrlKey || event.metaKey;
-    if (!isZoom && (event.target as Element).closest('[data-frameable-ignore]')) return;
+    if (!isZoom && isIgnored(event.target)) return;
     event.preventDefault();
     const unit = wheelUnit(event);
     const { deltaX, deltaY, shiftKey } = event;
@@ -153,11 +222,84 @@ export function createViewportController({
     else zoomTo(gestureZoom * gesture.scale, clientPoint(gesture));
   };
 
+  const handlesTouch = () => {
+    const { touch = true, disabled } = options();
+    return touch && !disabled;
+  };
+
+  const cancelInteractionOf = ({ pointerId, target, client }: Contact) => {
+    const init = { bubbles: true, pointerId, pointerType: 'touch' };
+    target.dispatchEvent(
+      new PointerEvent('pointercancel', { ...init, clientX: client.x, clientY: client.y })
+    );
+  };
+
+  const startTouchGesture = (contacts: ContactPair) => {
+    stopAnimation();
+    isTakingOver = true;
+    contacts.forEach(cancelInteractionOf);
+    isTakingOver = false;
+    const matrix = fromViewport(current());
+    const contentUnder = ({ client }: Contact) => screenToSurface(toLocal(client), matrix);
+    touchGesture = {
+      contacts,
+      content: [contentUnder(contacts[0]), contentUnder(contacts[1])],
+    };
+    report();
+  };
+
+  const followTouches = ({ contacts, content }: TouchGesture) => {
+    const [first, second] = [toLocal(contacts[0].client), toLocal(contacts[1].client)];
+    const spread = distance(...content);
+    const zoom = spread ? clampZoom(distance(first, second) / spread, options()) : current().zoom;
+    const anchor = midpoint(...content);
+    const { x, y } = midpoint(first, second);
+    change({ zoom, pan: { x: x - anchor.x * zoom, y: y - anchor.y * zoom } });
+  };
+
+  const onTouchDown = (event: PointerEvent) => {
+    if (!handlesTouch() || !isInside(event)) return;
+    if (touchGesture) return event.stopImmediatePropagation();
+    if (event.isPrimary) touches = [];
+    const { pointerId, target } = event;
+    if (target && !isIgnored(target))
+      touches.push({ pointerId, target, client: clientPoint(event) });
+  };
+
+  const onTouchMove = (event: PointerEvent) => {
+    const touch = touches.find(({ pointerId }) => pointerId === event.pointerId);
+    if (!touch) return;
+    const [first, second] = touches;
+    if (!touchGesture && first && second) {
+      if (touches.some(isClaimed)) touches = [];
+      else if (handlesTouch()) startTouchGesture([first, second]);
+    }
+    touch.client = clientPoint(event);
+    if (!touchGesture) return;
+    event.stopImmediatePropagation();
+    followTouches(touchGesture);
+  };
+
+  const onTouchEnd = ({ pointerId }: PointerEvent) => {
+    if (isTakingOver) return;
+    touches = touches.filter(touch => touch.pointerId !== pointerId);
+    if (!touchGesture?.contacts.some(contact => contact.pointerId === pointerId)) return;
+    touchGesture = null;
+    report();
+  };
+
+  const onTouchStart = (event: TouchEvent) => {
+    if (event.touches.length > 1 && handlesTouch() && !isIgnored(event.target))
+      event.preventDefault();
+  };
+
   const onPointerDown = (event: PointerEvent) => {
     const { pointerId, button } = event;
+    if (event.pointerType === 'touch') onTouchDown(event);
     const pans = button === 1 || (button === 0 && isSpaceHeld);
     if (!connection || !pans || grab || options().disabled || !isInside(event)) return;
     event.stopImmediatePropagation();
+    stopAnimation();
     hasSpacePanned = isSpaceHeld;
     const content = screenToSurface(toLocal(clientPoint(event)), fromViewport(current()));
     grab = { pointerId, content };
@@ -172,6 +314,7 @@ export function createViewportController({
   };
 
   const onPointerMove = (event: PointerEvent) => {
+    onTouchMove(event);
     if (event.pointerId !== grab?.pointerId) return;
     event.stopImmediatePropagation();
     const { zoom } = current();
@@ -180,12 +323,23 @@ export function createViewportController({
   };
 
   const onPointerEnd = (event: PointerEvent) => {
+    onTouchEnd(event);
     if (event.pointerId !== grab?.pointerId) return;
     event.stopImmediatePropagation();
     release();
   };
 
+  const zoomFromKeyboard = (event: KeyboardEvent) => {
+    const { shortcuts = true, disabled } = options();
+    if (disabled || !shortcuts || event.defaultPrevented || !isInside(event)) return;
+    const factor = ZOOM_KEYS[event.key];
+    if (event.altKey || (event.key !== '0' && factor === undefined)) return;
+    event.preventDefault();
+    zoomTo(factor === undefined ? 1 : current().zoom * factor);
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey) zoomFromKeyboard(event);
     const { key, target } = event;
     if (key !== ' ' || !connection || options().disabled || !(target instanceof Element)) return;
     if (target.closest(TEXT_ENTRY)) return;
@@ -210,22 +364,14 @@ export function createViewportController({
     if (!connection) return () => undefined;
     const { element, listeners } = connection;
     const pullOf = createEdgePull(element, drag);
-    let raf = 0;
-    let previous = 0;
-    const step = (now: number) => {
-      if (listeners.signal.aborted) return;
-      raf = requestAnimationFrame(step);
-      const seconds = Math.min(now - (previous || now), MAX_FRAME_MS) / 1000;
-      previous = now;
+    return everyFrame(seconds => {
       const { autoPan = true, disabled } = options();
-      if (!autoPan || disabled) return;
-      const { margin = 40, speed = 800 } = autoPan === true ? {} : autoPan;
+      if (!autoPan || disabled || listeners.signal.aborted) return;
+      const { margin = EDGE_MARGIN, speed = EDGE_SPEED } = autoPan === true ? {} : autoPan;
       const pull = pullOf(margin);
-      const distance = speed * seconds;
-      if (pull.x || pull.y) panBy({ x: pull.x * distance, y: pull.y * distance });
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+      const pixels = speed * seconds;
+      if (pull.x || pull.y) panBy({ x: pull.x * pixels, y: pull.y * pixels });
+    });
   };
 
   const disconnect = () => {
@@ -244,6 +390,7 @@ export function createViewportController({
     const { signal } = listeners;
     connection = { element, listeners };
     element.addEventListener('wheel', onWheel, { passive: false, signal });
+    element.addEventListener('touchstart', onTouchStart, { passive: false, signal });
     if (!navigator.maxTouchPoints) {
       element.addEventListener('gesturestart', onGesture, { signal });
       element.addEventListener('gesturechange', onGesture, { signal });

@@ -15,6 +15,7 @@ import type {
   GroupUpdate,
   IdOption,
   NonUniformScale,
+  Rearrange,
 } from 'frameable-interactions';
 import { computed, shallowRef, toValue, watch } from 'vue';
 import type { ComputedRef, MaybeRefOrGetter } from 'vue';
@@ -22,12 +23,16 @@ import { useFrame } from './useFrame';
 import type { FrameController, UseFrameOptions } from './useFrame';
 import type { PinchController } from './usePinch';
 
-type GroupOptionsBase<T> = Omit<UseFrameOptions, 'frame' | 'onChange' | 'onTransaction'> & {
+type GroupOptionsBase<T> = Omit<
+  UseFrameOptions,
+  'frame' | 'onChange' | 'onTransaction' | 'onDuplicate'
+> & {
   items: MaybeRefOrGetter<readonly T[]>;
   getFrame: (item: T) => Frame;
   nonUniformScale?: MaybeRefOrGetter<NonUniformScale | undefined>;
   onChange: (updates: GroupUpdate[]) => void;
   onTransaction?: ((transaction: GroupTransaction) => void) | undefined;
+  onDuplicate?: ((transaction: GroupTransaction) => void) | undefined;
 };
 
 export type UseGroupOptions<T> = GroupOptionsBase<T> & IdOption<T>;
@@ -42,6 +47,7 @@ export type GroupPinchOptions = {
 };
 
 export type UseGroupResult = FrameController & {
+  arrange: (rearrange: Rearrange) => void;
   getTransformerProps: () => { controller: FrameController };
   getPinchOptions: () => GroupPinchOptions;
 };
@@ -56,10 +62,15 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
     boundsOfMembers(members.value, groupRotation(members.value, state.value.settled))
   );
   const frame = computed(() => state.value.live ?? bounds.value);
-  const { own, pinch } = createGroupController({
+  const { own, pinch, arrange } = createGroupController({
     members: () => members.value,
     frame: () => frame.value,
-    options: () => options,
+    options: () => ({
+      onChange: options.onChange,
+      onTransaction: options.onTransaction,
+      onDuplicate: options.onDuplicate,
+      disabled: toValue(options.disabled),
+    }),
     setState: next => {
       state.value = next;
     },
@@ -87,6 +98,7 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
       if (transaction.phase === 'start') transformedIds = ids.value;
       own.transact(transaction);
     },
+    onDuplicate: options.onDuplicate && own.duplicate,
   });
   const { cancel, transaction } = result;
   watch(ids, currentIds => {
@@ -107,6 +119,7 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
   const controller: FrameController = { ...result, frame };
   return {
     ...controller,
+    arrange,
     getTransformerProps: () => ({ controller }),
     getPinchOptions: () => pinchOptions,
   };

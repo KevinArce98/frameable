@@ -146,3 +146,26 @@ describe('useViewport', () => {
     expect(onChange).toHaveBeenCalledOnce();
   });
 });
+
+it('reads reactive bounds, shortcuts and touch, and animates', async () => {
+  const bounds = ref<Frame>({ x: 0, y: 0, width: 500, height: 500, rotation: 0 });
+  const shortcuts = ref(true);
+  const { wrapper, viewport, view } = await setup({ bounds, shortcuts });
+  const surface = find(wrapper, 'surface');
+  surface.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400 }) as DOMRect;
+  Object.defineProperty(surface, 'clientWidth', { value: 400 });
+  Object.defineProperty(surface, 'clientHeight', { value: 400 });
+  wheel(surface, { deltaX: 900, deltaY: -10 });
+  expect(viewport.value.pan).toEqual({ x: -100, y: 0 });
+  bounds.value = { ...bounds.value, width: 600 };
+  wheel(surface, { deltaX: 900 });
+  expect(viewport.value.pan).toEqual({ x: -200, y: 0 });
+  key(surface, '+', { ctrlKey: true });
+  shortcuts.value = false;
+  key(surface, '+', { ctrlKey: true });
+  expect(viewport.value.zoom).toBe(1.25);
+  view.zoomTo(2, undefined, { duration: 60 });
+  expect(viewport.value.zoom).toBe(1.25);
+  await vi.waitFor(() => expect(viewport.value.zoom).toBe(2), { interval: 10 });
+});

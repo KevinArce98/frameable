@@ -1,6 +1,6 @@
 import { computed, defineComponent, h, nextTick, reactive, ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { center, useGroup } from '../src';
+import { alignFrames, center, useGroup } from '../src';
 import type { Frame, GroupTransaction, UseGroupOptions, UseGroupResult } from '../src';
 import { attach, find, key, mockPointerCapture, nextFrame, phasesOf, pointer } from './helpers';
 
@@ -11,7 +11,9 @@ const initial: Item[] = [
   { id: 'b', frame: { x: 200, y: 100, width: 60, height: 80, rotation: 0 } },
 ];
 
-type GroupOptions = Partial<Pick<UseGroupOptions<Item>, 'nonUniformScale' | 'disabled'>>;
+type GroupOptions = Partial<
+  Pick<UseGroupOptions<Item>, 'nonUniformScale' | 'disabled' | 'onDuplicate'>
+>;
 
 function setup(start = initial, options: GroupOptions = {}) {
   const items = ref(start);
@@ -184,5 +186,37 @@ describe('useGroup interrupted', () => {
     pointer(drag, 'up', 30, 0);
     expect(xs()).toEqual([0, 230]);
     expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
+  });
+});
+
+describe('useGroup beyond dragging', () => {
+  it('arranges and transforms its items, unless it is disabled', () => {
+    const { group, items, xs, onTransaction } = setup();
+    group.arrange(frames => alignFrames(frames, 'left'));
+    expect(xs()).toEqual([0, 0]);
+    expect(onTransaction.mock.lastCall?.[0]).toMatchObject({
+      phase: 'end',
+      source: 'programmatic',
+      members: [{ id: 'a' }, { id: 'b' }],
+    });
+    group.transform({ x: 20 });
+    expect(xs()).toEqual([20, 20]);
+    expect(items.value).toHaveLength(2);
+    const locked = setup(initial, { disabled: true });
+    locked.group.arrange(frames => alignFrames(frames, 'left'));
+    locked.group.transform({ x: 20 });
+    expect(locked.items.value).toEqual(initial);
+  });
+
+  it('reports a duplicate with the frames of its items', () => {
+    const onDuplicate = vi.fn<(transaction: GroupTransaction) => void>();
+    const { drag } = setup(initial, { onDuplicate });
+    pointer(drag, 'down', 0, 0, { altKey: true });
+    pointer(drag, 'up', 30, 0, { altKey: true });
+    const members = onDuplicate.mock.lastCall?.[0].members;
+    expect(members?.map(({ id, initial: { x }, frame }) => [id, x, frame.x])).toEqual([
+      ['a', 0, 30],
+      ['b', 200, 230],
+    ]);
   });
 });

@@ -427,3 +427,32 @@ describe('useFrame options', () => {
     expect(pending.map(({ x }) => x)).toEqual([11, 12]);
   });
 });
+
+describe('useFrame beyond dragging', () => {
+  it('transforms in one programmatic transaction', () => {
+    const { frame, result, onTransaction } = setup();
+    result.transform({ x: 40, rotation: 15 });
+    expect(frame.value).toEqual({ ...start, x: 40, rotation: 15 });
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end']);
+    expect(onTransaction.mock.lastCall?.[0].source).toBe('programmatic');
+  });
+
+  it('takes reactive keyboard steps and reports a duplicate', () => {
+    const onDuplicate = vi.fn<(transaction: Transaction) => void>();
+    const keyboardSteps = ref({ distance: 5 });
+    const { frame, wrapper } = setup({ keyboardSteps, onDuplicate });
+    const box = find(wrapper, 'box');
+    key(box, 'ArrowRight');
+    keyboardSteps.value = { distance: 2 };
+    key(box, 'ArrowRight');
+    expect(frame.value.x).toBe(17);
+    pointer(box, 'down', 0, 0, { altKey: true });
+    pointer(box, 'up', 30, 0, { altKey: true });
+    expect(onDuplicate).toHaveBeenCalledOnce();
+    expect(onDuplicate.mock.lastCall?.[0]).toMatchObject({
+      duplicate: true,
+      initial: { x: 17 },
+      frame: { x: 47 },
+    });
+  });
+});

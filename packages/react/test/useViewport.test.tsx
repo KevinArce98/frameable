@@ -161,3 +161,23 @@ describe('useViewport', () => {
     expect(state.frame.y).toBe(start.y);
   });
 });
+
+it('passes the bounds, the shortcuts and an animation on to the viewport', async () => {
+  const bounds: Frame = { x: 0, y: 0, width: 500, height: 500, rotation: 0 };
+  const { state, update } = setup({ bounds });
+  const surface = screen.getByTestId('surface');
+  surface.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400 }) as DOMRect;
+  Object.defineProperty(surface, 'clientWidth', { value: 400 });
+  Object.defineProperty(surface, 'clientHeight', { value: 400 });
+  wheel({ deltaX: 900, deltaY: -10 });
+  expect(state.viewport.pan).toEqual({ x: -100, y: 0 });
+  fireEvent.keyDown(surface, { key: '+', ctrlKey: true });
+  expect(state.viewport.zoom).toBe(1.25);
+  update({ bounds, shortcuts: false });
+  fireEvent.keyDown(surface, { key: '+', ctrlKey: true });
+  expect(state.viewport.zoom).toBe(1.25);
+  act(() => state.view.zoomTo(2, undefined, { duration: 60 }));
+  expect(state.viewport.zoom).toBe(1.25);
+  await vi.waitFor(() => expect(state.viewport.zoom).toBe(2), { interval: 10 });
+});

@@ -836,3 +836,52 @@ describe('useFrame', () => {
     });
   });
 });
+
+describe('useFrame beyond dragging', () => {
+  it('transforms with a stable function and one programmatic transaction', () => {
+    const onTransaction = vi.fn<(transaction: Transaction) => void>();
+    const state = {} as { frame: Frame; result: UseFrameResult };
+    render(
+      <StrictMode>
+        <Harness
+          onTransaction={onTransaction}
+          expose={frame => {
+            state.frame = frame;
+          }}
+          exposeResult={result => {
+            state.result = result;
+          }}
+        />
+      </StrictMode>
+    );
+    const { transform } = state.result;
+    act(() => transform({ x: 40, rotation: 15 }));
+    expect(state.frame).toEqual({ ...start, x: 40, rotation: 15 });
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end']);
+    expect(onTransaction.mock.lastCall?.[0].source).toBe('programmatic');
+    expect(state.result.transform).toBe(transform);
+  });
+
+  it('takes keyboard steps and reports a duplicate', () => {
+    const onDuplicate = vi.fn<(transaction: Transaction) => void>();
+    let frame = start;
+    render(
+      <Harness
+        keyboardSteps={{ distance: 5 }}
+        onDuplicate={onDuplicate}
+        expose={next => {
+          frame = next;
+        }}
+      />
+    );
+    const box = screen.getByTestId('box');
+    fireEvent.keyDown(box, { key: 'ArrowRight' });
+    expect(frame.x).toBe(15);
+    const press = { pointerId: 1, button: 0, altKey: true, clientX: 0, clientY: 0 };
+    fireEvent.pointerDown(box, press);
+    fireEvent.pointerUp(box, { ...press, clientX: 30 });
+    expect(frame.x).toBe(45);
+    expect(onDuplicate).toHaveBeenCalledOnce();
+    expect(onDuplicate.mock.lastCall?.[0].initial.x).toBe(15);
+  });
+});

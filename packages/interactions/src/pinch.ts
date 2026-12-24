@@ -12,6 +12,7 @@ import type {
 import { clientPoint, readModifiers, tryCapture } from './events';
 import type { PointerInput } from './events';
 import type { Host } from './surface';
+import { claimTouches, releaseTouches } from './touches';
 
 export type InterruptedController = {
   cancel: () => void;
@@ -102,6 +103,7 @@ export function createPinchController({
     if (s.raf) cancelAnimationFrame(s.raf);
     window.removeEventListener('keydown', onWindowKey);
     s.unsubscribe();
+    releaseTouches(s.contacts);
     session = null;
     for (const contact of s.contacts) contact.ignored = true;
     const frame = phase === 'cancel' ? s.initial : compute(s);
@@ -112,8 +114,10 @@ export function createPinchController({
 
   const cancel = () => finish('cancel');
 
-  const onWindowKey = ({ key }: KeyboardEvent) => {
-    if (key === 'Escape') cancel();
+  const onWindowKey = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    cancel();
   };
 
   const start = (pair: ContactPair, event: PointerInput) => {
@@ -143,6 +147,7 @@ export function createPinchController({
       }),
     };
     session = s;
+    claimTouches(pair);
     setIsActive(true);
     emit(s, 'start', base);
   };

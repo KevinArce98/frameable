@@ -3,12 +3,13 @@ import type { Frame, Viewport } from 'frameable-core';
 import { fromViewport, screenToSurface } from 'frameable-core';
 import {
   createFrameController,
+  createPinchController,
   createSelectionController,
   createSurface,
   createViewportController,
 } from '../src';
 import type { PanState, ViewportOptions } from '../src';
-import { elementWith, pointer, start } from './helpers';
+import { elementWith, key, pointer, start } from './helpers';
 
 const SURFACE = { left: 100, top: 50, width: 800, height: 600 };
 
@@ -416,6 +417,243 @@ describe('panning at the edges', () => {
     frames(5);
     expect(state.viewport.pan).toEqual(pan);
     expect(selected).toEqual(['far']);
+  });
+});
+
+describe('two fingers', () => {
+  const finger = (pointerId: number) => ({
+    pointerId,
+    pointerType: 'touch',
+    isPrimary: pointerId === 1,
+  });
+
+  it('zoom and pan, with the content under each finger in place', () => {
+    const { element, state, contentAt } = setup();
+    pointer(element, 'down', 300, 300, finger(1));
+    pointer(element, 'down', 400, 300, finger(2));
+    const [first, second] = [contentAt(300, 300), contentAt(400, 300)];
+    expect(state.panState).toBe('idle');
+    pointer(element, 'move', 250, 340, finger(1));
+    expect(state.panState).toBe('panning');
+    pointer(element, 'move', 450, 340, finger(2));
+    expect(state.viewport.zoom).toBeCloseTo(2);
+    expect(contentAt(250, 340).x).toBeCloseTo(first.x);
+    expect(contentAt(450, 340).x).toBeCloseTo(second.x);
+    expect(contentAt(450, 340).y).toBeCloseTo(second.y);
+    pointer(element, 'up', 450, 340, finger(2));
+    expect(state.panState).toBe('idle');
+    const { viewport } = state;
+    pointer(element, 'move', 100, 100, finger(1));
+    expect(state.viewport).toBe(viewport);
+  });
+
+  it('stop at the zoom limits', () => {
+    const { element, state } = setup({ maxZoom: 1.5 });
+    pointer(element, 'down', 300, 300, finger(1));
+    pointer(element, 'down', 310, 300, finger(2));
+    pointer(element, 'move', 700, 300, finger(2));
+    expect(state.viewport.zoom).toBe(1.5);
+  });
+
+  it('take over the drag of the first finger and restore its frame', () => {
+    const { element, surface, state } = setup();
+    let frame = start;
+    const controller = createFrameController({
+      options: () => ({
+        frame,
+        onChange: next => {
+          frame = next;
+        },
+      }),
+      surface: () => surface,
+      setState: () => undefined,
+    });
+    const layer = elementWith({
+      pointerdown: event => controller.pointerDown('move', event),
+      pointermove: controller.pointerMove,
+      pointerup: controller.pointerUp,
+      pointercancel: controller.pointerCancel,
+    });
+    element.append(layer);
+    pointer(layer, 'down', 300, 300, finger(1));
+    pointer(layer, 'move', 340, 300, finger(1));
+    vi.advanceTimersToNextFrame();
+    expect(frame.x).toBe(50);
+    pointer(element, 'down', 500, 300, finger(2));
+    pointer(element, 'move', 520, 300, finger(2));
+    expect(frame).toEqual(start);
+    expect(state.viewport.zoom).toBeCloseTo(180 / 160);
+    pointer(layer, 'move', 360, 300, finger(1));
+    vi.advanceTimersToNextFrame();
+    expect(frame).toEqual(start);
+  });
+
+  it('belong to a pinch that has something to transform', () => {
+    const { element, surface, state, onChange } = setup();
+    let frame = start;
+    const settings = { disabled: false };
+    const controller = createPinchController({
+      options: () => ({
+        ...settings,
+        frame,
+        controllers: [],
+        onChange: next => {
+          frame = next;
+        },
+      }),
+      surface: () => surface,
+      setState: () => undefined,
+    });
+    element.addEventListener('pointerdown', controller.pointerDownCapture);
+    element.addEventListener('pointermove', controller.pointerMoveCapture);
+    element.addEventListener('pointerup', controller.pointerUpCapture);
+    element.addEventListener('pointercancel', controller.pointerCancelCapture);
+    const spread = () => {
+      pointer(element, 'down', 300, 300, finger(1));
+      pointer(element, 'down', 400, 300, finger(2));
+      pointer(element, 'move', 500, 300, finger(2));
+      pointer(element, 'up', 500, 300, finger(2));
+      pointer(element, 'up', 300, 300, finger(1));
+    };
+    spread();
+    expect(frame.width).toBe(200);
+    expect(onChange).not.toHaveBeenCalled();
+    settings.disabled = true;
+    spread();
+    expect(frame.width).toBe(200);
+    expect(state.viewport.zoom).toBeCloseTo(2);
+    settings.disabled = false;
+    spread();
+    expect(frame.width).toBe(400);
+  });
+
+  it.each<[string, Partial<ViewportOptions>]>([
+    ['touch is off', { touch: false }],
+    ['the viewport is disabled', { disabled: true }],
+  ])('do nothing when %s', (_, overrides) => {
+    const { element, onChange } = setup(overrides);
+    pointer(element, 'down', 300, 300, finger(1));
+    pointer(element, 'down', 400, 300, finger(2));
+    pointer(element, 'move', 500, 300, finger(2));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keep a third finger from starting anything', () => {
+    const { element } = setup();
+    const onPress = vi.fn();
+    pointer(element, 'down', 300, 300, finger(1));
+    pointer(element, 'down', 400, 300, finger(2));
+    pointer(element, 'move', 500, 300, finger(2));
+    element.addEventListener('pointerdown', onPress);
+    pointer(element, 'down', 350, 350, finger(3));
+    expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe('zoom shortcuts', () => {
+  const shortcut = (target: EventTarget, name: string, init: KeyboardEventInit = {}) =>
+    key(target, name, { ctrlKey: true, ...init });
+
+  it('zoom around the center and back to 100%', () => {
+    const { element, state, contentAt } = setup();
+    const middle = contentAt(500, 350);
+    expect(shortcut(element, '=').defaultPrevented).toBe(true);
+    expect(state.viewport.zoom).toBe(1.25);
+    expect(contentAt(500, 350).x).toBeCloseTo(middle.x);
+    shortcut(element, '-');
+    shortcut(element, '-', { ctrlKey: false, metaKey: true });
+    expect(state.viewport.zoom).toBeCloseTo(0.8);
+    shortcut(element, '0');
+    expect(state.viewport.zoom).toBe(1);
+  });
+
+  it('leave the browser alone outside the canvas, for other keys or when turned off', () => {
+    const { element, options, onChange } = setup();
+    expect(shortcut(document.body, '+').defaultPrevented).toBe(false);
+    expect(shortcut(element, 's').defaultPrevented).toBe(false);
+    expect(key(element, '+').defaultPrevented).toBe(false);
+    options.shortcuts = false;
+    expect(shortcut(element, '+').defaultPrevented).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('bounds', () => {
+  const bounds: Frame = { x: 0, y: 0, width: 1000, height: 1000, rotation: 0 };
+
+  it('limit every way to pan and zoom', () => {
+    const { element, state, controller, wheel } = setup({ bounds });
+    wheel({ deltaX: -50, deltaY: 30 });
+    expect(state.viewport.pan).toEqual({ x: 0, y: -30 });
+    wheel({ deltaX: 900, deltaY: 900 });
+    expect(state.viewport.pan).toEqual({ x: -200, y: -400 });
+    pointer(element, 'down', 300, 300, { button: 1 });
+    pointer(element, 'move', 900, 350);
+    pointer(element, 'up', 900, 350);
+    expect(state.viewport.pan).toEqual({ x: 0, y: -350 });
+    controller.zoomTo(0.5);
+    expect(state.viewport).toEqual({ zoom: 0.5, pan: { x: 150, y: 50 } });
+  });
+});
+
+describe('animations', () => {
+  const frames = (count: number) => {
+    for (let i = 0; i < count; i += 1) vi.advanceTimersToNextFrame();
+  };
+
+  it('reach the target over time, around the same point', () => {
+    const { state, controller, contentAt } = setup();
+    const before = contentAt(400, 200);
+    controller.zoomTo(3, { x: 400, y: 200 }, { duration: 200 });
+    expect(state.viewport).toEqual({});
+    frames(4);
+    expect(state.viewport.zoom).toBeGreaterThan(1);
+    expect(state.viewport.zoom).toBeLessThan(3);
+    expect(contentAt(400, 200).x).toBeCloseTo(before.x);
+    frames(12);
+    expect(state.viewport.zoom).toBe(3);
+    expect(contentAt(400, 200).y).toBeCloseTo(before.y);
+  });
+
+  it('follow the clock of the frames, even when it runs behind performance.now()', () => {
+    const { state, controller } = setup();
+    vi.spyOn(performance, 'now').mockReturnValue(1e6);
+    controller.zoomTo(3, undefined, { duration: 200 });
+    frames(16);
+    expect(state.viewport.zoom).toBe(3);
+    vi.restoreAllMocks();
+  });
+
+  it('end where a fit without animation does', () => {
+    const [animated, instant] = [setup(), setup()];
+    animated.controller.fit(start, { padding: 20, duration: 100 });
+    instant.controller.fit(start, { padding: 20 });
+    frames(10);
+    expect(animated.state.viewport).toEqual(instant.state.viewport);
+  });
+
+  it('stop for the wheel, a cancel and an unmount', () => {
+    for (const interrupt of [
+      ({ wheel }: ReturnType<typeof setup>) => wheel({ deltaY: 1 }),
+      ({ controller }: ReturnType<typeof setup>) => controller.cancel(),
+      ({ controller }: ReturnType<typeof setup>) => controller.disconnect(),
+    ]) {
+      const context = setup();
+      context.controller.zoomTo(3, undefined, { duration: 200 });
+      frames(3);
+      interrupt(context);
+      const { zoom } = context.state.viewport;
+      frames(20);
+      expect(context.state.viewport.zoom).toBe(zoom);
+    }
+  });
+
+  it('are skipped for people who prefer reduced motion', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const { state, controller } = setup();
+    controller.zoomTo(3, undefined, { duration: 200 });
+    expect(state.viewport.zoom).toBe(3);
+    vi.unstubAllGlobals();
   });
 });
 

@@ -1,7 +1,9 @@
 export { VISUALLY_HIDDEN, describeTransaction, distinctFrom } from './announcer';
+export { IDLE_DRAW, createDrawController } from './draw';
+export type { DrawConstraints, DrawInteractions, DrawOptions, DrawState } from './draw';
 export type { FocusInput, KeyInput, PointerInput } from './events';
 export { EMPTY_FRAME, IDLE_FRAME, allowedOperations, createFrameController } from './frame';
-export type { FrameInteractions, FrameOptions, FrameState } from './frame';
+export type { FrameInteractions, FrameOptions, FrameState, KeyboardSteps } from './frame';
 export {
   IDLE_GROUP,
   boundsOfMembers,
@@ -20,6 +22,7 @@ export type {
   GroupTransaction,
   GroupUpdate,
   NonUniformScale,
+  Rearrange,
 } from './group';
 export { labelGuides } from './guides';
 export type { IdOption } from './identity';
@@ -30,4 +33,10 @@ export type { SelectionInteractions, SelectionOptions, SelectionTransaction } fr
 export { createSurface, measureSurface, screenSurface } from './surface';
 export type { SurfaceHandle } from './surface';
 export { createViewportController } from './viewport';
-export type { AutoPan, PanState, ViewportInteractions, ViewportOptions } from './viewport';
+export type {
+  AnimationOptions,
+  AutoPan,
+  PanState,
+  ViewportInteractions,
+  ViewportOptions,
+} from './viewport';

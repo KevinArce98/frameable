@@ -1,11 +1,14 @@
 import {
   applyToGroup,
+  frameDelta,
   framesEqual,
   groupBounds,
   groupScaleIsExact,
   sharedRotation,
 } from 'frameable-core';
-import type { Constraints, Frame, Transaction } from 'frameable-core';
+import type { Constraints, Frame, Transaction, TransactionPhase } from 'frameable-core';
+import { NO_MODIFIERS } from './events';
+import { kindOfChange, nextId } from './frame';
 import { idOf } from './identity';
 
 export type GroupUpdate = { id: string; frame: Frame };
@@ -27,9 +30,16 @@ export type GroupState = {
 export type GroupChannel = {
   change: (frame: Frame) => void;
   transact: (transaction: Transaction) => void;
+  duplicate: (transaction: Transaction) => void;
 };
 
-export type GroupInteractions = { own: GroupChannel; pinch: GroupChannel };
+export type Rearrange = (frames: Frame[]) => readonly Frame[];
+
+export type GroupInteractions = {
+  own: GroupChannel;
+  pinch: GroupChannel;
+  arrange: (rearrange: Rearrange) => void;
+};
 
 type GroupHost = {
   members: () => GroupMember[];
@@ -37,6 +47,8 @@ type GroupHost = {
   options: () => {
     onChange: (updates: GroupUpdate[]) => void;
     onTransaction?: ((transaction: GroupTransaction) => void) | undefined;
+    onDuplicate?: ((transaction: GroupTransaction) => void) | undefined;
+    disabled?: boolean | undefined;
   };
   setState: (state: GroupState) => void;
 };
@@ -92,10 +104,27 @@ export function withLockedRatio(constraints: Constraints | undefined): Constrain
   return { ...constraints, aspectRatio: constraints?.aspectRatio ?? 'preserve' };
 }
 
+function withFrames(
+  members: readonly GroupMember[],
+  frames: readonly (Frame | undefined)[]
+): GroupMember[] {
+  return members.map(({ id, frame }, index) => ({ id, frame: frames[index] ?? frame }));
+}
+
+function changesBetween(
+  before: readonly GroupMember[],
+  after: readonly GroupMember[]
+): GroupMemberChange[] {
+  return before.map(({ id, frame: initial }, index) => ({
+    id,
+    initial,
+    frame: after[index]?.frame ?? initial,
+  }));
+}
+
 function moveMembers(members: readonly GroupMember[], from: Frame, to: Frame): GroupMember[] {
   const frames = framesOf(members);
-  const moved = from === to ? frames : applyToGroup(frames, from, to);
-  return members.map(({ id, frame }, index) => ({ id, frame: moved[index] ?? frame }));
+  return withFrames(members, from === to ? frames : applyToGroup(frames, from, to));
 }
 
 export function createGroupController({
@@ -106,6 +135,7 @@ export function createGroupController({
 }: GroupHost): GroupInteractions {
   let state = IDLE_GROUP;
   let interrupted: Origin | null = null;
+  let isTransforming = false;
 
   const report = (changes: Partial<GroupState>) => {
     state = { ...state, ...changes };
@@ -129,6 +159,7 @@ export function createGroupController({
       else if (takesOver)
         startMembers = moveMembers(startMembers, currentFrame() ?? initial, initial);
       interrupted = null;
+      isTransforming = true;
       origin = { members: startMembers, group: initial, dirty: takesOver };
       if (isPinch) report({ pinchedIds: memberIds(startMembers) });
       if (takesOver) change(group);
@@ -142,6 +173,7 @@ export function createGroupController({
       const moved = moveMembers(current.members, current.group, group);
       if (phase === 'end' || phase === 'cancel') {
         origin = null;
+        isTransforming = false;
         if (phase === 'cancel') interrupted = current;
         report({
           live: null,
@@ -153,16 +185,51 @@ export function createGroupController({
       }
       options().onTransaction?.({
         ...transaction,
-        members: current.members.map(({ id, frame: initial }, index) => ({
-          id,
-          initial,
-          frame: moved[index]?.frame ?? initial,
-        })),
+        members: changesBetween(current.members, moved),
       });
     };
 
-    return { change, transact };
+    const duplicate = (transaction: Transaction) => {
+      if (!origin) return;
+      const moved = moveMembers(origin.members, origin.group, transaction.frame);
+      options().onDuplicate?.({
+        ...transaction,
+        members: changesBetween(origin.members, moved),
+      });
+    };
+
+    return { change, transact, duplicate };
   };
 
-  return { own: createChannel(false), pinch: createChannel(true) };
+  const arrange = (rearrange: Rearrange) => {
+    const before = members();
+    const initial = currentFrame();
+    if (!initial || isTransforming || options().disabled) return;
+    const after = withFrames(before, rearrange(framesOf(before)));
+    const changes = changesBetween(before, after);
+    if (changes.every(change => framesEqual(change.initial, change.frame))) return;
+    const id = nextId();
+    const kind = kindOfChange(
+      Object.assign({}, ...changes.map(change => frameDelta(change.initial, change.frame)))
+    );
+    const arranged = boundsOfMembers(after, groupRotation(after, state.settled)) ?? initial;
+    const emit = (phase: TransactionPhase, frame: Frame, current: readonly GroupMember[]) =>
+      options().onTransaction?.({
+        id,
+        kind,
+        phase,
+        initial,
+        frame,
+        delta: frameDelta(initial, frame),
+        modifiers: NO_MODIFIERS,
+        source: 'programmatic',
+        members: changesBetween(before, current),
+      });
+    emit('start', initial, before);
+    options().onChange(after);
+    emit('update', arranged, after);
+    emit('end', arranged, after);
+  };
+
+  return { own: createChannel(false), pinch: createChannel(true), arrange };
 }

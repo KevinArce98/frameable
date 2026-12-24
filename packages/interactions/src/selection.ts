@@ -23,7 +23,7 @@ import {
   tryCapture,
   tryRelease,
 } from './events';
-import type { PointerInput } from './events';
+import type { KeyInput, PointerInput } from './events';
 import { idOf } from './identity';
 import { createSurface, screenSurface } from './surface';
 import type { Host, SurfaceHandle } from './surface';
@@ -62,7 +62,9 @@ export type SelectionInteractions = {
   pointerUp: PointerListener;
   pointerCancel: PointerListener;
   itemPointerDownCapture: (id: string, event: PointerInput) => void;
+  keyDown: (event: KeyInput) => void;
   remeasure: () => void;
+  selectAll: () => void;
   clear: () => void;
   cancel: () => void;
 };
@@ -85,7 +87,8 @@ type Session = {
   raf: number;
 };
 
-const ITEM = '[data-frameable-item]';
+const ITEM_ATTRIBUTE = 'data-frameable-item';
+const ITEM = `[${ITEM_ATTRIBUTE}]`;
 const CONTROL = '[data-frameable]';
 const OWNED_ELEMENT = `${ITEM}, ${CONTROL}`;
 const DEFAULT_DRAG_THRESHOLD = 3;
@@ -102,7 +105,9 @@ function closestInside(event: PointerInput, selector: string): Element | null {
   return match && match !== currentTarget && currentTarget.contains(match) ? match : null;
 }
 
-function unlessPrevented(listener: PointerListener): PointerListener {
+function unlessPrevented<E extends { readonly defaultPrevented: boolean }>(
+  listener: (event: E) => void
+): (event: E) => void {
   return event => {
     if (!event.defaultPrevented) listener(event);
   };
@@ -114,7 +119,7 @@ export function createSelectionController<T>({
   setState: setMarquee,
 }: Host<SelectionOptions<T>, Frame | null>): SelectionInteractions {
   let session: Session | null = null;
-  let pendingClick: AbortController | null = null;
+  let pendingPress: AbortController | null = null;
 
   const emit = (
     s: Session,
@@ -200,7 +205,10 @@ export function createSelectionController<T>({
   const onWindowKey = (event: KeyboardEvent) => {
     const s = session;
     if (!s) return;
-    if (event.type === 'keydown' && event.key === 'Escape') return finish('cancel');
+    if (event.type === 'keydown' && event.key === 'Escape') {
+      event.preventDefault();
+      return finish('cancel');
+    }
     const next = readModifiers(event);
     const { point, modifiers: previous } = s.latest;
     if (next.shift === previous.shift && next.alt === previous.alt) return;
@@ -214,7 +222,8 @@ export function createSelectionController<T>({
     if (closestInside(event, OWNED_ELEMENT)) return;
     if (startsOnInteractive(event, interactiveSelector)) return;
     event.preventDefault();
-    const target = event.currentTarget as Element;
+    const target = event.currentTarget as HTMLElement;
+    target.focus({ preventScroll: true });
     const currentSurface = surfaceAround(target);
     const matrix = currentSurface.getMatrix();
     const startScreen = clientPoint(event);
@@ -276,7 +285,7 @@ export function createSelectionController<T>({
     const pressed = clientPoint(event);
     const press = new AbortController();
     const { signal } = press;
-    pendingClick = press;
+    pendingPress = press;
     const select = () => {
       if (signal.aborted) return;
       press.abort();
@@ -303,7 +312,7 @@ export function createSelectionController<T>({
   const pointerDownCapture = (event: PointerInput) => {
     const { disabled, selected, items, getFrame, getId, interactiveSelector } = options();
     if (disabled || event.button !== 0) return;
-    pendingClick?.abort();
+    pendingPress?.abort();
     if (event.shiftKey || selected.length < 2 || closestInside(event, ITEM)) return;
     if (!closestInside(event, CONTROL)?.matches('[data-frameable="move"]')) return;
     if (startsOnInteractive(event, interactiveSelector)) return;
@@ -316,10 +325,53 @@ export function createSelectionController<T>({
   const itemPointerDownCapture = (id: string, event: PointerInput) => {
     const { disabled, selected, onChange } = options();
     if (event.defaultPrevented || disabled || event.button !== 0) return;
-    pendingClick?.abort();
+    pendingPress?.abort();
     if (event.shiftKey) onChange(toggleSelection(selected, id));
     else if (!selected.includes(id)) onChange([id]);
     else if (selected.length > 1) selectOnClick(event, id);
+  };
+
+  const selectAll = () => {
+    const { items, getId } = options();
+    commit(items.map(item => idOf(item, getId)));
+  };
+
+  const clear = () => commit([]);
+
+  const clearUnlessCancelling = () => {
+    const onWindowEscape = ({ key, defaultPrevented }: KeyboardEvent) => {
+      if (key === 'Escape' && !defaultPrevented) clear();
+    };
+    window.addEventListener('keydown', onWindowEscape, { once: true });
+  };
+
+  const selectOnKeyUp = (id: string, toggles: boolean) => {
+    pendingPress?.abort();
+    const press = new AbortController();
+    const { signal } = press;
+    pendingPress = press;
+    const onKeyUp = ({ key, defaultPrevented }: KeyboardEvent) => {
+      if (key !== ' ') return;
+      press.abort();
+      if (!defaultPrevented) commit(toggles ? toggleSelection(options().selected, id) : [id]);
+    };
+    window.addEventListener('keyup', onKeyUp, { signal });
+    window.addEventListener('blur', () => press.abort(), { signal });
+  };
+
+  const keyDown = (event: KeyInput) => {
+    const { disabled, interactiveSelector } = options();
+    if (disabled || session || startsOnInteractive(event, interactiveSelector)) return;
+    const { key, shiftKey } = event;
+    if (key === 'Escape') return clearUnlessCancelling();
+    if (key.toLowerCase() === 'a' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      return selectAll();
+    }
+    const id = (event.target as Element).getAttribute(ITEM_ATTRIBUTE);
+    if (key !== ' ' || id === null) return;
+    event.preventDefault();
+    if (!event.repeat) selectOnKeyUp(id, shiftKey);
   };
 
   return {
@@ -329,10 +381,12 @@ export function createSelectionController<T>({
     pointerUp: unlessPrevented(pointerUp),
     pointerCancel: unlessPrevented(pointerCancel),
     itemPointerDownCapture,
+    keyDown: unlessPrevented(keyDown),
     remeasure,
-    clear: () => options().onChange([]),
+    selectAll,
+    clear,
     cancel: () => {
-      pendingClick?.abort();
+      pendingPress?.abort();
       finish('cancel');
     },
   };

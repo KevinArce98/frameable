@@ -5,7 +5,11 @@ export type {
   GroupMemberChange,
   GroupTransaction,
   GroupUpdate,
+  Rearrange,
+  AnimationOptions,
   AutoPan,
+  DrawConstraints,
+  KeyboardSteps,
   PanState,
   SelectionTransaction,
   SurfaceHandle,
@@ -29,6 +33,8 @@ export type {
   UseSelectionOptions,
   UseSelectionResult,
 } from './useSelection';
+export { useDraw } from './useDraw';
+export type { DrawProps, UseDrawOptions, UseDrawResult } from './useDraw';
 export { useGroup } from './useGroup';
 export type { GroupPinchOptions, UseGroupOptions, UseGroupResult } from './useGroup';
 export { Transformer } from './Transformer';

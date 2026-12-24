@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { alignFrames } from 'frameable-core';
 import type { Frame, Transaction } from 'frameable-core';
 import { boundsOfMembers, createGroupController } from '../src';
 import type { GroupMember, GroupState, GroupTransaction } from '../src';
@@ -22,20 +23,21 @@ const transaction = (overrides: Partial<Transaction>): Transaction => ({
   ...overrides,
 });
 
-function setup() {
+function setup({ disabled = false } = {}) {
   let current = members;
   const states: GroupState[] = [];
   const onChange = vi.fn((updates: GroupMember[]) => {
     current = updates;
   });
   const onTransaction = vi.fn<(transaction: GroupTransaction) => void>();
+  const onDuplicate = vi.fn<(transaction: GroupTransaction) => void>();
   const controller = createGroupController({
     members: () => current,
     frame: () => states.at(-1)?.live ?? group,
-    options: () => ({ onChange, onTransaction }),
+    options: () => ({ onChange, onTransaction, onDuplicate, disabled }),
     setState: state => states.push(state),
   });
-  return { ...controller, states, onChange, onTransaction, current: () => current };
+  return { ...controller, states, onChange, onTransaction, onDuplicate, current: () => current };
 }
 
 describe('createGroupController', () => {
@@ -81,4 +83,58 @@ describe('createGroupController', () => {
     pinch.transact(transaction({ kind: 'pinch', phase: 'end' }));
     expect(states.at(-1)?.pinchedIds).toBeNull();
   });
+});
+
+describe('arrange', () => {
+  it('changes each member on its own in one programmatic transaction', () => {
+    const { arrange, onChange, onTransaction, current } = setup();
+    arrange(frames => alignFrames(frames, 'left'));
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(current()[0]).toEqual(members[0]);
+    expect(current()[1]?.frame.x).toBeLessThan(20);
+    expect(onTransaction.mock.calls.map(([{ phase }]) => phase)).toEqual([
+      'start',
+      'update',
+      'end',
+    ]);
+    const end = onTransaction.mock.lastCall?.[0];
+    expect(end).toMatchObject({ kind: 'move', source: 'programmatic', initial: group });
+    expect(end?.frame.width).toBeLessThan(group.width);
+    expect(end?.members[1]).toEqual({
+      id: 'b',
+      initial: members[1]?.frame,
+      frame: current()[1]?.frame,
+    });
+  });
+
+  it('names the transaction after the largest change', () => {
+    const { arrange, onTransaction } = setup();
+    arrange(frames => frames.map(frame => ({ ...frame, rotation: 40 })));
+    expect(onTransaction.mock.lastCall?.[0].kind).toBe('rotate');
+    arrange(frames => frames.map(frame => ({ ...frame, x: 5, width: 40 })));
+    expect(onTransaction.mock.lastCall?.[0].kind).toBe('resize');
+  });
+
+  it('does nothing without a change, during an interaction or when disabled', () => {
+    const { arrange, own, onChange, onTransaction } = setup();
+    arrange(frames => frames);
+    expect(onTransaction).not.toHaveBeenCalled();
+    own.transact(transaction({}));
+    arrange(frames => alignFrames(frames, 'left'));
+    expect(onChange).not.toHaveBeenCalled();
+    const locked = setup({ disabled: true });
+    locked.arrange(frames => alignFrames(frames, 'left'));
+    expect(locked.onChange).not.toHaveBeenCalled();
+  });
+});
+
+it('reports a duplicate with the frames of every member', () => {
+  const { own, onDuplicate } = setup();
+  own.duplicate(transaction({ phase: 'end', frame: moved }));
+  expect(onDuplicate).not.toHaveBeenCalled();
+  own.transact(transaction({}));
+  own.duplicate(transaction({ phase: 'end', frame: moved, duplicate: true }));
+  const { members: copies } = onDuplicate.mock.lastCall?.[0] ?? {};
+  expect(copies?.map(({ initial }) => initial)).toEqual(members.map(({ frame }) => frame));
+  expect(copies?.[0]?.frame.x).toBeCloseTo(33.3, 9);
 });
