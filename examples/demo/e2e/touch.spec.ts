@@ -211,3 +211,27 @@ test('a second finger turns the drag of a sortable card into a zoom', async ({
   await fingers.lift();
   await expect(editor.log).toHaveCount(2);
 });
+
+test('a second finger turns the drag of a sortable card into a pinch of the selected layer', async ({
+  editor,
+  fingers,
+}) => {
+  await editor.turnOn('Sortable board');
+  await editor.click(await editor.centerOf(editor.layer('image')));
+  await editor.expectSelection('image');
+  const { width } = await editor.frame('image');
+  const card = editor.page.getByRole('group', { name: 'Write docs', exact: true });
+  const from = await editor.centerOf(card);
+  await fingers.press(from);
+  await fingers.glideTo(shifted(from, 0, 60));
+  await expect(card).toHaveAttribute('data-frameable-sorting');
+  await fingers.press(shifted(from, 100, 60));
+  await expect(card).not.toHaveAttribute('data-frameable-sorting');
+  await expect(editor.log.nth(0)).toContainText(/pinch\s*start/);
+  await expect(editor.log.nth(1)).toContainText(/sort\s*cancel/);
+  await fingers.glideTo(shifted(from, 0, 60), shifted(from, 200, 60));
+  await expect.poll(async () => (await editor.frame('image')).width / width).toBeCloseTo(2, 1);
+  await fingers.lift();
+  await expect(editor.log.first()).toContainText(/pinch\s*end/);
+  await expect.poll(() => editor.centerOf(card)).toEqual(from);
+});

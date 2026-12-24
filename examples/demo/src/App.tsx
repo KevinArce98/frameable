@@ -31,6 +31,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { version } from '../../../packages/react/package.json';
 import { BOARD, Board } from './Board';
+import type { BoardHandle } from './Board';
 import { ArrangeButtons, NumberField, Toggle } from './controls';
 import type { Axis } from './controls';
 import { Distort, ShapeFields } from './Distort';
@@ -86,6 +87,7 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
   const surface = useRef<SurfaceHandle>(null);
+  const sortableBoard = useRef<BoardHandle>(null);
   const { zoom, pan } = viewport;
   const {
     panState,
@@ -244,9 +246,10 @@ export function App() {
     onTransaction,
     constraints,
   };
+  const sorting = { cancel: () => sortableBoard.current?.cancel() };
   const pinch = usePinch({
     ...(multiple ? group.getPinchOptions() : layerPinchOptions),
-    controller: liveController ? [sel, liveController] : [sel],
+    controller: liveController ? [sel, sorting, liveController] : [sel, sorting],
     surface,
     ...(drawing ? { disabled: true } : {}),
   });
@@ -581,7 +584,9 @@ export function App() {
                 onWarpTransaction={record}
               />
             )}
-            {board && <Board zoom={zoom} announce={announce} onTransaction={record} />}
+            {board && (
+              <Board ref={sortableBoard} zoom={zoom} announce={announce} onTransaction={record} />
+            )}
             {multiple && (
               <Transformer {...group.getTransformerProps()} draggable={false} zoom={zoom} />
             )}
