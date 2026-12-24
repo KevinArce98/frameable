@@ -15,6 +15,7 @@ export {
   framesEqual,
   frameDelta,
   handleCursor,
+  mirroredHandle,
   type HandleCursor,
 } from './geometry';
 export {
@@ -32,20 +33,65 @@ export {
   screenDeltaToSurface,
 } from './matrix';
 export { move, type MoveOptions } from './move';
+export {
+  addSample,
+  glideFrom,
+  glideOffset,
+  velocityAt,
+  type Glide,
+  type InertiaOptions,
+  type PointSample,
+} from './inertia';
 export { resize, type ResizeOptions } from './resize';
 export { rotate, rotationFromPointer, type RotateOptions } from './rotate';
+export { SKEW_HANDLES, skew, type SkewHandle, type SkewOptions } from './skew';
+export {
+  CORNERS,
+  moveCorner,
+  toWarpedStyle,
+  warpedBounds,
+  warpedCorners,
+  type Corner,
+  type Quad,
+  type Warp,
+} from './warp';
 export { applyBounds, satisfiesConstraints } from './constraints';
 export {
   runSnappers,
   snapToGrid,
   snapToFrames,
   snapToBounds,
+  snapToLines,
+  snapToRotation,
   type SnapToFramesOptions,
   type SnapToBoundsOptions,
+  type SnapLine,
+  type SnapToRotationOptions,
 } from './snap';
 export { snapToSpacing } from './spacing';
 export { alignFrames, distributeFrames, type Alignment } from './align';
 export { pinch, type PointPair } from './pinch';
+export {
+  arrangeFrames,
+  moveItem,
+  nextSortPosition,
+  sortPositionAt,
+  sortTargets,
+  type ArrangeOptions,
+  type SortDirection,
+  type SortPosition,
+  type SortTarget,
+  type SortableList,
+} from './sort';
+export {
+  clampViewport,
+  clampZoom,
+  fitViewport,
+  interpolateViewport,
+  zoomAround,
+  type FitOptions,
+  type ZoomLimits,
+} from './viewport';
 export { groupBounds, applyToGroup, groupScaleIsExact, sharedRotation } from './group';
 export {
   marqueeFrame,
@@ -58,6 +104,7 @@ export {
   type SelectionModifiers,
 } from './selection';
 export {
+  toFlipTransform,
   toStyle,
   toSVGTransform,
   guideToStyle,

@@ -10,12 +10,24 @@ Shipped in 0.1 and 0.2: `useFrame`, `Surface`, `toStyle`, `toSVGTransform`, `sna
 
 Added for 0.3: `usePinch`, `useAnnouncer`, `Guides`, `guideToStyle`, `snapToBounds`, `snapToSpacing`, `alignFrames`, `distributeFrames`, `handleCursor`, keyboard transactions with `Enter`, `surface.invalidate()`. Vue bindings live in `packages/vue` and are published as `frameable-vue`. Both bindings share their interaction logic through the private package `packages/interactions`.
 
+Added for 0.4:
+
+- `useViewport`, `clampZoom`, `zoomAround`, `fitViewport`, `clampViewport` and `interpolateViewport`. Wheel, touch, space and zoom keys, pan limits and animated zoom. Moving, resizing and marquee selection pan the viewport when the pointer is held near an edge of the surface, or scroll the container when there is no viewport.
+- `useDraw` to draw a new frame, and `onDuplicate` to drag a copy with `Alt`.
+- `transform` on `useFrame` and `useGroup`, and `arrange` on `useGroup`. They are the interactions with the source `'programmatic'`.
+- `constraints.axis`, `constraints.flip` with `flipX` and `flipY` on `Frame`, `keyboardSteps`, `snapToLines`, `snapToRotation` and spacing guides while resizing.
+- Selecting with the keyboard, and `Cmd` or `Ctrl` to turn snapping off during an interaction.
+
+Also added for 0.4, and listed as non-goals in the first version of this RFC: skew (`skewX` and `skewY` on `Frame`, `getSkewProps`, `skew`), warp (`useWarp`, `moveCorner`, `warpedCorners`, `warpedBounds`, `toWarpedStyle`), sortable lists (`useSortable`, `moveItem`, `arrangeFrames`, `describeSort`) and `inertia` for moves. They keep the model of the RFC: controlled values, one transaction per interaction, coordinates through `Surface`. With them, all of `frameable-core` is 11.0 kB, over the 8 kB of goal 6. It is still tree-shakeable.
+
 Where the shipped API differs from the sections below:
 
 - **`useGroup`** takes `items`, `getFrame` and `getId` instead of `frames`, calls `onChange` with `{ id, frame }[]`, and adds `nonUniformScale`. It calls `useFrame` internally and returns its prop getters. The group transaction carries per-member `members`.
 - **`Transformer`** accepts a `controller` (the result of `useGroup`) besides `frame` and `onChange`, and takes a `zoom` prop. Its CSS ships as `frameable/transformer.css`.
 - **`useSelection`** takes `items`, `getFrame` and `getId`, and adds `surface`, `viewport`, `onTransaction` and `interactiveSelector`.
 - **`SnapContext`** is `{ kind, handle, threshold, source, modifiers, initial, aspectRatio }`, not `{ transaction, surface, threshold }`. `snapThreshold` is in screen pixels. Keyboard nudges are not snapped.
+- **`Frame`** has optional `flipX` and `flipY`. `toStyle` ignores them, and `toFlipTransform` mirrors the content.
+- **`Transaction`** has the kind `'pinch'` and an optional `duplicate`.
 - **`Constraints.bounds`** is a `Frame`. The `'parent'` form is not implemented.
 - **`Guide`** has an optional `kind`. With `'gap'`, `axis` is the direction of the measured gap instead of the direction the line is perpendicular to.
 - **`getKeyboardProps`** also returns `onBlur`, which confirms a live keyboard transaction.
@@ -23,6 +35,9 @@ Where the shipped API differs from the sections below:
 - **`useFrame`** has a `dragThreshold`, 3 screen pixels by default, and takes a `surface` ref for when it is called above `Surface`.
 - **`disabled`** keeps the handlers attached and makes them do nothing. Turning it on mid-interaction cancels the live transaction.
 - **`interactiveSelector`** does not match `contenteditable="false"` by default.
+- **`Frame`** has optional `skewX` and `skewY`. A missing value is `0`. Code that builds or stores frames without them does not change.
+- **`Operation`** includes `'skew'`, so `operations` contains it unless `constraints.operations` leaves it out.
+- **Warp** is a separate value next to the frame, not part of `Frame`. Bounds, snapping, groups and selection do not see it.
 - **`Surface`** measures its element at the start of every interaction, also when `viewport` is passed, and again on scroll, window resize, `viewport` changes and `invalidate()`.
 
 Not shipped yet: remapping modifiers per interaction.
@@ -63,12 +78,12 @@ Secondary motivation: the incumbents have no keyboard story, no React 19 or Stri
 
 ## Non-goals for v1
 
-- Sortable lists and drop zones. Use `@dnd-kit/react` or `pragmatic-drag-and-drop`.
+- Drop zones and lists that are measured from the DOM. Use `@dnd-kit/react` or `pragmatic-drag-and-drop`. Sorting items whose frames the app owns is covered by `useSortable`.
 - Rendering. Frameable does not draw anything. It works with DOM, SVG, Canvas or WebGL through the same props.
 - Undo/redo, persistence, collaboration. The transaction model makes them easy to add on top.
-- Warp, skew, clip paths, bezier editing. Possible later as plugins.
+- Clip paths, bezier editing. Possible later as plugins.
 - Multi-touch pinch and rotate gestures. Planned for v1.1 once the pointer model is stable.
-- Physics, inertia, spring animations. Compose with `motion` or `react-spring` on the resulting `Frame`.
+- Physics and spring animations beyond the `inertia` of a move. Compose with `motion` or `react-spring` on the resulting `Frame`.
 
 ## Core concepts
 
@@ -364,20 +379,7 @@ Because the library never reads element geometry, subpixel rounding, CSS transit
 
 Sizes measured September 2026: `react-moveable` from its bundled ESM entry, `@use-gesture/react` and `interactjs` from Bundlephobia. `react-rnd` and `@dnd-kit/react` split their code across dependencies, so the entry file alone understates them and is omitted.
 
-`dnd-kit` and Frameable are complementary. Use `dnd-kit` when the question is "where in this list does this go". Use Frameable when the question is "what are the coordinates of this thing now".
-
-## Migration from react-moveable
-
-A recipe, not a compatibility layer:
-
-- `<Moveable target={ref} draggable resizable rotatable onDrag onResize onRotate>` becomes `useFrame({ frame, onChange })` plus a `Frame` in state.
-- `onRenderEnd` becomes `onTransaction` with `phase === 'end'`.
-- `snappable` plus its 20 props become one `snap` array.
-- `MoveableGroup` becomes `useGroup`.
-- `bounds` becomes `constraints.bounds`.
-- `keepRatio` becomes `constraints.aspectRatio: 'preserve'`.
-
-The main change for users is that the element no longer gets its position from Moveable's inline styles but from your state. Most Moveable users already mirror that state to persist it, so this usually deletes code.
+`dnd-kit` and Frameable are complementary. Use `dnd-kit` when the question is "where in this list does this go" and the browser lays out the list. Use Frameable when the question is "what are the coordinates of this thing now", or when the items of the list already have frames.
 
 ## Open questions
 
@@ -393,6 +395,7 @@ The main change for users is that the element no longer gets its position from M
 - **0.1**: `useFrame`, `Surface`, `toStyle`, `snapToGrid`, keyboard. Enough to replace `react-rnd`.
 - **0.2**: `useSelection`, `useGroup`, `snapToFrames`, `Transformer`. Enough to replace `react-moveable` plus `react-selecto` for 80 % of users.
 - **0.3**: `usePinch`, guides rendering helpers, Vue bindings from `frameable-core`.
+- **0.4**: `useViewport` with wheel, touch, pan, zoom to fit and panning at the edges. `useDraw`, flipping, duplicating, keyboard selection and changes from code. Sortable lists, skew, warp and inertia.
 - **1.0**: API freeze after two months without breaking changes.
 
 ## Feedback wanted

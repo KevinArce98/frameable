@@ -4,10 +4,12 @@ import type {
   Guide,
   Handle,
   Operation,
+  SkewHandle,
   Snapper,
   Transaction,
 } from 'frameable-core';
 import { IDLE_FRAME, allowedOperations, createFrameController } from 'frameable-interactions';
+import type { Inertia, KeyboardSteps } from 'frameable-interactions';
 import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
 import { cancelWhenInterrupted } from './lifecycle';
@@ -25,6 +27,9 @@ export type UseFrameOptions = {
   disabled?: MaybeRefOrGetter<boolean | undefined>;
   interactiveSelector?: MaybeRefOrGetter<string | false | undefined>;
   modifiers?: MaybeRefOrGetter<boolean | undefined>;
+  keyboardSteps?: MaybeRefOrGetter<KeyboardSteps | undefined>;
+  onDuplicate?: ((transaction: Transaction) => void) | undefined;
+  inertia?: MaybeRefOrGetter<Inertia | undefined>;
   label?: MaybeRefOrGetter<string | undefined>;
   surface?: SurfaceOption;
 };
@@ -54,10 +59,12 @@ export type UseFrameResult = {
   transaction: ComputedRef<Transaction | null>;
   guides: ComputedRef<Guide[]>;
   operations: ComputedRef<readonly Operation[]>;
+  transform: (changes: Partial<Frame>) => void;
   cancel: () => void;
   getDragProps: () => PointerProps;
   getHandleProps: (handle: Handle) => PointerProps;
   getRotateProps: () => PointerProps;
+  getSkewProps: (handle: SkewHandle) => PointerProps;
   getKeyboardProps: () => KeyboardProps;
 };
 
@@ -68,7 +75,7 @@ export type FrameController = Omit<UseFrameResult, 'frame'> & {
 export function useFrame(options: UseFrameOptions): UseFrameResult {
   const frame = computed(() => ({ ...toValue(options.frame) }));
   const state = shallowRef(IDLE_FRAME);
-  const { pointerDown, pointerMove, pointerUp, pointerCancel, keyDown, blur, cancel } =
+  const { pointerDown, pointerMove, pointerUp, pointerCancel, keyDown, blur, transform, cancel } =
     createFrameController({
       options: () => ({
         frame: frame.value,
@@ -81,6 +88,9 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
         disabled: toValue(options.disabled),
         interactiveSelector: toValue(options.interactiveSelector),
         modifiers: toValue(options.modifiers),
+        keyboardSteps: toValue(options.keyboardSteps),
+        onDuplicate: options.onDuplicate,
+        inertia: toValue(options.inertia),
       }),
       surface: useSurfaceGetter(options.surface),
       setState: next => {
@@ -105,10 +115,12 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
     transaction: computed(() => state.value.transaction),
     guides: computed(() => state.value.guides),
     operations: computed(() => allowedOperations(toValue(options.constraints)?.operations)),
+    transform,
     cancel,
     getDragProps: () => pointerProps('move'),
     getHandleProps: handle => pointerProps('resize', handle),
     getRotateProps: () => pointerProps('rotate'),
+    getSkewProps: handle => pointerProps('skew', handle),
     getKeyboardProps: () => ({
       tabindex: 0,
       role: 'group',

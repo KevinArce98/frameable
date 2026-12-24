@@ -1,5 +1,6 @@
+import { enableAutoUnmount } from '@vue/test-utils';
 import { computed, defineComponent, h, mergeProps, nextTick, reactive, ref } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Transformer, translation, useGroup, useSelection } from '../src';
 import type {
   Frame,
@@ -80,6 +81,8 @@ function click(target: Element, x: number, y: number, init: PointerEventInit = {
   pointer(target, 'down', x, y, init);
   pointer(target, 'up', x, y, init);
 }
+
+enableAutoUnmount(afterEach);
 
 beforeEach(() => {
   mockPointerCapture();
@@ -359,4 +362,19 @@ describe('useSelection click through a move overlay', () => {
     expect(selected.value).toEqual(['b']);
     expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
   });
+});
+
+it('selects from the keyboard', () => {
+  const { selected, selection, element } = setup();
+  const surface = element('surface');
+  expect(surface.tabIndex).toBe(-1);
+  key(element('b'), ' ');
+  key(element('b'), ' ', { type: 'keyup' });
+  expect(selected.value).toEqual(['b']);
+  key(surface, 'a', { ctrlKey: true });
+  expect(selected.value).toEqual(['a', 'b', 'c']);
+  key(surface, 'Escape');
+  expect(selected.value).toEqual([]);
+  selection.selectAll();
+  expect(selected.value).toEqual(['a', 'b', 'c']);
 });

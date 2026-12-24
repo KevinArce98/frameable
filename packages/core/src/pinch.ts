@@ -25,7 +25,7 @@ export function pinch(
   current: PointPair,
   constraints: Constraints = {}
 ): Frame {
-  const { operations, bounds } = constraints;
+  const { operations, bounds, axis } = constraints;
   const allows = (operation: Operation) => !operations || operations.includes(operation);
   const startDistance = distance(start);
   const currentDistance = distance(current);
@@ -75,7 +75,10 @@ export function pinch(
       { x: (origin.x - from.x) * scale, y: (origin.y - from.y) * scale },
       rotation - frame.rotation
     );
-    origin = { x: to.x + arm.x, y: to.y + arm.y };
+    origin = {
+      x: axis === 'y' ? origin.x : to.x + arm.x,
+      y: axis === 'x' ? origin.y : to.y + arm.y,
+    };
   }
   const width = frame.width * scale;
   const height = frame.height * scale;

@@ -1,5 +1,9 @@
-import { guideToStyle as guideToNumbers, toStyle as frameToNumbers } from 'frameable-core';
-import type { Frame, Guide, GuideStyleOptions } from 'frameable-core';
+import {
+  guideToStyle as guideToNumbers,
+  toStyle as frameToNumbers,
+  toWarpedStyle as warpToNumbers,
+} from 'frameable-core';
+import type { Frame, Guide, GuideStyleOptions, Warp } from 'frameable-core';
 import type { CSSProperties } from 'vue';
 
 export function withPixels(style: Record<string, string | number>): CSSProperties {
@@ -13,6 +17,10 @@ export function withPixels(style: Record<string, string | number>): CSSPropertie
 
 export function toStyle(frame: Frame): CSSProperties {
   return withPixels(frameToNumbers(frame));
+}
+
+export function toWarpedStyle(frame: Frame, warp?: Warp): CSSProperties {
+  return withPixels(warpToNumbers(frame, warp));
 }
 
 export function guideToStyle(guide: Guide, options?: GuideStyleOptions): CSSProperties {

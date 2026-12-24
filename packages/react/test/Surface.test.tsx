@@ -323,3 +323,12 @@ describe('Surface invalidation', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 });
+
+it('keeps autoScroll off the element and tells the handle about it', () => {
+  const surface = createRef<SurfaceHandle>();
+  const { container, rerender } = render(<Surface ref={surface} />);
+  expect(surface.current?.autoScrolls?.()).toBe(true);
+  rerender(<Surface ref={surface} autoScroll={false} />);
+  expect(surface.current?.autoScrolls?.()).toBe(false);
+  expect(container.firstElementChild?.getAttributeNames()).toEqual(['style']);
+});

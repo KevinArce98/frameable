@@ -1,6 +1,12 @@
 import type { Transaction } from 'frameable-core';
+import type { SortTransaction, WarpTransaction } from 'frameable';
 
-export function TransactionLog({ transactions }: { transactions: readonly Transaction[] }) {
+export type LogEntry = Pick<Transaction, 'id' | 'phase' | 'source'> & {
+  kind: Transaction['kind'] | WarpTransaction['kind'] | SortTransaction<unknown>['kind'];
+  handle?: string;
+};
+
+export function TransactionLog({ transactions }: { transactions: readonly LogEntry[] }) {
   return (
     <section className="section">
       <h2 className="section__title">Transactions</h2>
@@ -35,6 +41,15 @@ export function KeyboardShortcuts() {
         </dt>
         <dd>Nudge the focused layer, or the whole selection, by 1</dd>
         <dt>
+          <kbd>space</kbd>
+        </dt>
+        <dd>Select the focused layer, with shift to add or remove it</dd>
+        <dt>
+          <kbd>⌘</kbd>
+          <kbd>A</kbd>
+        </dt>
+        <dd>Select every layer</dd>
+        <dt>
           <kbd>enter</kbd>
         </dt>
         <dd>Start moving with the keyboard, Enter again to confirm</dd>
@@ -45,7 +60,11 @@ export function KeyboardShortcuts() {
         <dt>
           <kbd>alt</kbd>
         </dt>
-        <dd>Resize from the center</dd>
+        <dd>Drag a copy, or resize from the center</dd>
+        <dt>
+          <kbd>⌘</kbd>
+        </dt>
+        <dd>Hold while dragging to turn snapping off</dd>
         <dt>
           <kbd>⌘</kbd>
           <kbd>[</kbd>
@@ -53,9 +72,16 @@ export function KeyboardShortcuts() {
         </dt>
         <dd>Rotate by 1°</dd>
         <dt>
+          <kbd>⌘</kbd>
+          <kbd>+</kbd>
+          <kbd>-</kbd>
+          <kbd>0</kbd>
+        </dt>
+        <dd>Zoom in, out and back to 100%</dd>
+        <dt>
           <kbd>esc</kbd>
         </dt>
-        <dd>Cancel the current transaction</dd>
+        <dd>Cancel the current transaction, or clear the selection</dd>
       </dl>
     </section>
   );

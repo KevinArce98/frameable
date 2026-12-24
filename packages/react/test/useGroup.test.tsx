@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { center, useGroup } from '../src';
+import { alignFrames, center, useGroup } from '../src';
 import type { Frame, GroupTransaction, GroupUpdate, UseGroupResult } from '../src';
 
 type Item = { id: string; frame: Frame };
@@ -15,9 +15,13 @@ function Harness({
   start = initial,
   onTransaction,
   nonUniformScale,
+  onDuplicate,
+  disabled = false,
   expose,
 }: {
   start?: Item[];
+  onDuplicate?: (t: GroupTransaction) => void;
+  disabled?: boolean;
   nonUniformScale?: 'lock' | 'approximate';
   onTransaction?: (t: GroupTransaction) => void;
   expose: (group: UseGroupResult, items: Item[], setItems: (items: Item[]) => void) => void;
@@ -35,6 +39,8 @@ function Harness({
       ),
     ...(onTransaction ? { onTransaction } : {}),
     ...(nonUniformScale ? { nonUniformScale } : {}),
+    ...(onDuplicate ? { onDuplicate } : {}),
+    disabled,
   });
   expose(group, items, setItems);
   return (
@@ -49,6 +55,8 @@ function setup(
     start?: Item[];
     onTransaction?: (t: GroupTransaction) => void;
     nonUniformScale?: 'lock' | 'approximate';
+    onDuplicate?: (t: GroupTransaction) => void;
+    disabled?: boolean;
   } = {}
 ) {
   const state = {} as {
@@ -377,5 +385,68 @@ describe('useGroup', () => {
       expect(after.width).toBeGreaterThan(before.width);
       expect(after.width / after.height).not.toBeCloseTo(before.width / before.height, 3);
     });
+  });
+});
+
+describe('useGroup beyond dragging', () => {
+  it('arranges its items in one programmatic transaction', () => {
+    const onTransaction = vi.fn<(t: GroupTransaction) => void>();
+    const { state } = setup({ onTransaction });
+    const { arrange } = state.group;
+    act(() => arrange(frames => alignFrames(frames, 'left')));
+    expect(state.items.map(({ frame }) => frame.x)).toEqual([0, 0]);
+    expect(state.group.frame).toEqual({ x: 0, y: 0, width: 100, height: 180, rotation: 0 });
+    expect(onTransaction.mock.calls.map(([t]) => [t.phase, t.source])).toEqual([
+      ['start', 'programmatic'],
+      ['update', 'programmatic'],
+      ['end', 'programmatic'],
+    ]);
+    expect(state.group.arrange).toBe(arrange);
+  });
+
+  it('transforms as a whole', () => {
+    const { state } = setup();
+    act(() => state.group.transform({ x: 20 }));
+    expect(state.items.map(({ frame }) => frame.x)).toEqual([20, 220]);
+  });
+
+  it('neither transforms nor arranges while it is disabled', () => {
+    const { state } = setup({ disabled: true });
+    act(() => {
+      state.group.transform({ x: 20 });
+      state.group.arrange(frames => alignFrames(frames, 'left'));
+    });
+    expect(state.items).toEqual(initial);
+  });
+
+  it('reports a duplicate with the frames of its items', () => {
+    const onDuplicate = vi.fn<(t: GroupTransaction) => void>();
+    setup({ onDuplicate });
+    const drag = screen.getByTestId('drag');
+    fireEvent.pointerDown(drag, { ...pointer(0, 0), altKey: true });
+    fireEvent.pointerUp(drag, { ...pointer(30, 0), altKey: true });
+    expect(onDuplicate).toHaveBeenCalledOnce();
+    const members = onDuplicate.mock.lastCall?.[0].members;
+    expect(members?.map(({ id, initial: { x }, frame }) => [id, x, frame.x])).toEqual([
+      ['a', 0, 30],
+      ['b', 200, 230],
+    ]);
+  });
+
+  it('follows a flip of an item made by the app', () => {
+    const { state } = setup();
+    act(() =>
+      state.setItems(
+        state.items.map(({ id, frame }) => ({
+          id,
+          frame: { ...frame, flipX: true, x: frame.x + 5 },
+        }))
+      )
+    );
+    act(() => state.group.transform({ x: 0 }));
+    expect(state.items.map(({ frame }) => [frame.x, frame.flipX])).toEqual([
+      [0, true],
+      [200, true],
+    ]);
   });
 });

@@ -1,12 +1,12 @@
-import type { Frame, Point } from './types';
+import type { Axis, Frame, Point } from './types';
 
-export type MoveOptions = { axisLock?: boolean };
+export type MoveOptions = { axisLock?: boolean; axis?: Axis | undefined };
 
 export function move(frame: Frame, delta: Point, options: MoveOptions = {}): Frame {
   let { x: dx, y: dy } = delta;
-  if (options.axisLock) {
-    if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
-    else dx = 0;
-  }
+  const dominant = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+  const axis = options.axis ?? (options.axisLock ? dominant : undefined);
+  if (axis === 'x') dy = 0;
+  if (axis === 'y') dx = 0;
   return { ...frame, x: frame.x + dx, y: frame.y + dy };
 }

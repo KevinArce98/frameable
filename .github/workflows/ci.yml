@@ -43,3 +43,40 @@ jobs:
 
       - name: Test
         run: pnpm run test:run
+
+  e2e:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install ${{ matrix.browser }}
+        run: pnpm --filter demo exec playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Test the demo in ${{ matrix.browser }}
+        run: pnpm test:e2e --project=${{ matrix.browser }}
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          path: examples/demo/playwright-report/
+          retention-days: 7

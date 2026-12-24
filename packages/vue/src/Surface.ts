@@ -7,15 +7,25 @@ import type { PublicComponent } from './component';
 import { afterViewportChange } from './lifecycle';
 import { SURFACE } from './useSurface';
 
-export type SurfaceProps = { viewport?: Viewport | undefined };
+export type SurfaceProps = {
+  viewport?: Viewport | undefined;
+  autoScroll?: boolean | undefined;
+};
 
 const component = defineComponent({
   name: 'FrameableSurface',
-  props: { viewport: Object as PropType<Viewport> },
+  props: {
+    viewport: Object as PropType<Viewport>,
+    autoScroll: { type: Boolean, default: true },
+  },
   setup(props, { expose, slots }) {
     const element = shallowRef<HTMLElement | null>(null);
     const viewport = () => props.viewport;
-    const surface = createSurface({ element: () => element.value, viewport });
+    const surface = createSurface({
+      element: () => element.value,
+      viewport,
+      autoScroll: () => props.autoScroll,
+    });
     afterViewportChange(viewport, surface.invalidate);
     provide(SURFACE, surface);
     expose(surface);

@@ -1,22 +1,27 @@
 import { applyBounds } from './constraints';
-import { DEG, center, fitsInside, normalizeAngle, pointerAngle } from './geometry';
+import { DEG, center, corners, fitsInside, normalizeAngle, pointerAngle } from './geometry';
 import type { Frame, Point } from './types';
 
 export type RotateOptions = { to: number; step?: number; bounds?: Frame };
 
 const SAME_ANGLE = 1e-9;
 
-function anglesTouchingBounds({ width, height }: Frame, bounds: Frame): number[] {
-  const diagonal = Math.hypot(width, height);
-  const widestAngle = Math.atan2(height, width) / DEG;
-  const widthSwing = Math.acos(bounds.width / diagonal) / DEG;
-  const heightSwing = Math.acos(bounds.height / diagonal) / DEG;
-  return [
-    widestAngle - widthSwing,
-    widestAngle + widthSwing,
-    90 - widestAngle - heightSwing,
-    90 - widestAngle + heightSwing,
-  ].flatMap(angle => [angle, -angle, 180 - angle, angle - 180]);
+function anglesTouchingBounds(frame: Frame, bounds: Frame): number[] {
+  const [nw, ne, se, sw] = corners({ ...frame, rotation: 0 });
+  const diagonals = [
+    { x: se.x - nw.x, y: se.y - nw.y },
+    { x: ne.x - sw.x, y: ne.y - sw.y },
+  ];
+  return diagonals.flatMap(({ x, y }) => {
+    const length = Math.hypot(x, y);
+    const slant = Math.atan2(y, x) / DEG;
+    const widthSwing = Math.acos(bounds.width / length) / DEG;
+    const heightSwing = Math.acos(bounds.height / length) / DEG;
+    return [widthSwing, -widthSwing, 90 + heightSwing, 90 - heightSwing].flatMap(angle => [
+      angle - slant,
+      angle - slant + 180,
+    ]);
+  });
 }
 
 function closestFittingRotation(frame: Frame, to: number, step: number, bounds: Frame): number {

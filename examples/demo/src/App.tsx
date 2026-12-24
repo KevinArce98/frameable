@@ -1,5 +1,13 @@
-import { alignFrames, distributeFrames, screenToSurface } from 'frameable-core';
-import type { Alignment, Constraints, Frame, Snapper, Transaction } from 'frameable-core';
+import { alignFrames, clampZoom, distributeFrames, screenToSurface } from 'frameable-core';
+import type {
+  Alignment,
+  Constraints,
+  Frame,
+  Snapper,
+  Transaction,
+  Viewport,
+  Warp,
+} from 'frameable-core';
 import {
   Guides,
   Surface,
@@ -7,74 +15,119 @@ import {
   snapToBounds,
   snapToFrames,
   snapToGrid,
+  snapToLines,
+  snapToRotation,
   snapToSpacing,
   toStyle,
   useAnnouncer,
+  useDraw,
   useGroup,
   usePinch,
   useSelection,
+  useViewport,
 } from 'frameable';
-import type { GroupUpdate, SurfaceHandle } from 'frameable';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { GroupUpdate, PinchController, Rearrange, SurfaceHandle } from 'frameable';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { version } from '../../../packages/react/package.json';
+import { BOARD, Board } from './Board';
+import type { BoardHandle } from './Board';
 import { ArrangeButtons, NumberField, Toggle } from './controls';
 import type { Axis } from './controls';
+import { Distort, ShapeFields } from './Distort';
 import { formatMeasurement, formatPoint, round } from './format';
 import {
   CheckIcon,
   CopyIcon,
-  FrameIcon,
+  DrawIcon,
+  FitIcon,
   GithubIcon,
   MinusIcon,
   PlusIcon,
   ResetIcon,
 } from './icons';
-import { ARTBOARD, EMPTY_FRAME, MIN_SIZE, initialItems } from './items';
+import {
+  ARTBOARD,
+  EMPTY_FRAME,
+  GUIDE_LINES,
+  MIN_SIZE,
+  addCopies,
+  addShape,
+  initialItems,
+} from './items';
 import { Layer } from './Layer';
 import type { LayerActivity } from './Layer';
 import { KeyboardShortcuts, TransactionLog } from './panels';
+import type { LogEntry } from './panels';
 
-const ZOOM_MIN = 0.25;
-const ZOOM_MAX = 4;
-
-function clampZoom(zoom: number): number {
-  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
-}
+const ZOOM_LIMITS = { minZoom: 0.25, maxZoom: 4 };
+const HOME: Required<Viewport> = { zoom: 1, pan: { x: 0, y: 0 } };
+const GRID = 24;
+const FIT = { padding: 64, duration: 240 };
 
 export function App() {
   const [items, setItems] = useState(initialItems);
   const [selected, setSelected] = useState<string[]>(['card']);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [viewport, setViewport] = useState(HOME);
   const [cssZoom, setCssZoom] = useState(false);
   const [grid, setGrid] = useState(false);
   const [snapLayers, setSnapLayers] = useState(false);
+  const [guideLines, setGuideLines] = useState(false);
   const [keepInside, setKeepInside] = useState(false);
   const [lockAspect, setLockAspect] = useState(false);
+  const [flip, setFlip] = useState(false);
+  const [drawing, setDrawing] = useState(false);
+  const [inertia, setInertia] = useState(false);
+  const [distort, setDistort] = useState(false);
+  const [board, setBoard] = useState(false);
   const [activities, setActivities] = useState<Record<string, LayerActivity>>({});
   const [livePinch, setLivePinch] = useState<Transaction | null>(null);
-  const [log, setLog] = useState<Transaction[]>([]);
+  const [log, setLog] = useState<LogEntry[]>([]);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [distorting, setDistorting] = useState<readonly PinchController[]>([]);
   const surface = useRef<SurfaceHandle>(null);
-  const stage = useRef<HTMLElement>(null);
+  const sortableBoard = useRef<BoardHandle>(null);
+  const { zoom, pan } = viewport;
+  const {
+    panState,
+    zoomTo,
+    fit,
+    cancel: stopZoom,
+  } = useViewport({
+    ...ZOOM_LIMITS,
+    viewport,
+    onChange: setViewport,
+    surface,
+  });
   const { announce, onTransaction: announceTransaction, getLiveRegionProps } = useAnnouncer();
+
+  const record = useCallback((entry: LogEntry) => {
+    if (entry.phase === 'update') return;
+    setDragging(entry.phase === 'start' && entry.source === 'pointer');
+    setLog(lines => [entry, ...lines].slice(0, 6));
+  }, []);
 
   const onTransaction = useCallback(
     (t: Transaction) => {
       announceTransaction(t);
       if (t.kind === 'pinch') setLivePinch(t.phase === 'start' || t.phase === 'update' ? t : null);
-      if (t.phase === 'update') return;
-      setDragging(t.phase === 'start' && t.source === 'pointer');
-      setLog(lines => [t, ...lines].slice(0, 6));
+      record(t);
     },
-    [announceTransaction]
+    [announceTransaction, record]
   );
 
   const onChange = useCallback((id: string, frame: Frame) => {
     setItems(list => list.map(item => (item.id === id ? { ...item, frame } : item)));
+  }, []);
+
+  const duplicate = useCallback((copies: { id: string; initial: Frame }[]) => {
+    setItems(list => addCopies(list, copies));
+  }, []);
+
+  const onWarp = useCallback((id: string, warp: Warp) => {
+    setItems(list => list.map(item => (item.id === id ? { ...item, warp } : item)));
   }, []);
 
   const applyUpdates = useCallback((updates: GroupUpdate[]) => {
@@ -95,9 +148,10 @@ export function App() {
     () => ({
       minWidth: MIN_SIZE,
       minHeight: MIN_SIZE,
+      ...(flip ? { flip } : {}),
       ...(keepInside ? { bounds: ARTBOARD } : {}),
     }),
-    [keepInside]
+    [keepInside, flip]
   );
   const layerConstraints = useMemo<Constraints>(
     () => (lockAspect ? { ...constraints, aspectRatio: 'preserve' } : constraints),
@@ -108,19 +162,28 @@ export function App() {
     (excluded: readonly string[]): Snapper[] => {
       const others = items.filter(item => !excluded.includes(item.id)).map(item => item.frame);
       return [
-        ...(grid ? [snapToGrid(24)] : []),
+        ...(grid ? [snapToGrid(GRID)] : []),
+        ...(guideLines ? [snapToLines(GUIDE_LINES)] : []),
         ...(snapLayers
-          ? [snapToFrames(others), snapToSpacing(others), snapToBounds(ARTBOARD)]
+          ? [
+              snapToFrames(others),
+              snapToSpacing(others),
+              snapToBounds(ARTBOARD),
+              snapToRotation(others),
+            ]
           : []),
       ];
     },
-    [grid, snapLayers, items]
+    [grid, guideLines, snapLayers, items]
   );
 
   const sel = useSelection({
     items,
     selected,
-    onChange: setSelected,
+    onChange: ids => {
+      setSelected(ids);
+      announce(ids.length === 0 ? 'Selection cleared' : `${ids.length} selected`);
+    },
     getFrame: item => item.frame,
     surface,
   });
@@ -133,8 +196,11 @@ export function App() {
   const current = selectedItems.length === 1 ? selectedItems[0] : undefined;
   const groupSnap = useMemo(() => snapFor(selected), [snapFor, selected]);
 
-  const updateCurrent = (patch: Partial<Frame>) => {
-    if (current) onChange(current.id, { ...current.frame, ...patch });
+  const updateCurrent = (frame: Frame) => {
+    if (current) onChange(current.id, frame);
+  };
+  const editCurrent = (changes: Partial<Frame>) => {
+    if (current) activities[current.id]?.transform(changes);
   };
 
   const group = useGroup({
@@ -142,13 +208,36 @@ export function App() {
     getFrame: item => item.frame,
     onChange: applyUpdates,
     onTransaction,
+    onDuplicate: ({ members }) => duplicate(members),
     constraints,
     snap: groupSnap,
+    inertia,
     surface,
     label: 'Selection',
   });
 
-  const guides = [...items.flatMap(item => activities[item.id]?.guides ?? []), ...group.guides];
+  const draw = useDraw({
+    constraints,
+    disabled: !drawing,
+    snap: snapFor([]),
+    surface,
+    onDraw: frame => {
+      const next = addShape(items, frame);
+      setItems(next);
+      setSelected(next.slice(-1).map(({ id }) => id));
+      setDrawing(false);
+      announce('Shape added');
+    },
+  });
+
+  const guides = [
+    ...items.flatMap(item => activities[item.id]?.guides ?? []),
+    ...group.guides,
+    ...draw.guides,
+  ];
+  const copying = [group.transaction, ...items.map(({ id }) => activities[id]?.transaction)].find(
+    transaction => transaction?.duplicate
+  );
 
   const liveController = current ? activities[current.id] : group;
   const layerPinchOptions = {
@@ -158,28 +247,15 @@ export function App() {
     onTransaction,
     constraints,
   };
+  const sorting = { cancel: () => sortableBoard.current?.cancel() };
   const pinch = usePinch({
     ...(multiple ? group.getPinchOptions() : layerPinchOptions),
-    controller: liveController ? [sel, liveController] : [sel],
+    controller: [sel, sorting, ...distorting, ...(liveController ? [liveController] : [])],
     surface,
+    ...(drawing ? { disabled: true } : {}),
   });
 
-  const surfaceProps = sel.getSurfaceProps(pinch.getPinchProps());
-
-  useEffect(() => {
-    const element = stage.current;
-    if (!element) return;
-    const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey) {
-        event.preventDefault();
-        setZoom(z => clampZoom(z * (event.deltaY < 0 ? 1.1 : 0.9)));
-      } else {
-        setPan(p => ({ x: p.x - event.deltaX, y: p.y - event.deltaY }));
-      }
-    };
-    element.addEventListener('wheel', onWheel, { passive: false });
-    return () => element.removeEventListener('wheel', onWheel);
-  }, []);
+  const surfaceProps = sel.getSurfaceProps(draw.getDrawProps(pinch.getPinchProps()));
 
   const trackPointer = (event: PointerEvent<HTMLDivElement>) => {
     const matrix = surface.current?.getMatrix();
@@ -187,17 +263,29 @@ export function App() {
     setPointer(screenToSurface({ x: event.clientX, y: event.clientY }, matrix));
   };
 
-  const zoomTo = (next: number) => {
-    setZoom(next);
+  const stepZoom = (direction: 1 | -1) => {
+    const next = clampZoom(round(zoom + direction * 0.25, 2), ZOOM_LIMITS);
+    zoomTo(next);
     announce(`Zoom ${Math.round(next * 100)}%`);
   };
-  const stepZoom = (direction: 1 | -1) => zoomTo(clampZoom(round(zoom + direction * 0.25, 2)));
-
-  const arrange = (rearrange: (frames: Frame[]) => Frame[], message: string) => {
-    const frames = rearrange(selectedItems.map(item => item.frame));
-    applyUpdates(
-      selectedItems.map((item, index) => ({ id: item.id, frame: frames[index] ?? item.frame }))
+  const zoomToFit = () => {
+    const targets = selectedItems.length > 0 ? selectedItems : items;
+    fit(
+      targets.map(item => item.frame),
+      FIT
     );
+    announce(selectedItems.length > 0 ? 'Zoomed to the selection' : 'Zoomed to every layer');
+  };
+
+  const toggleBoard = (next: boolean) => {
+    setBoard(next);
+    if (next) return fit([ARTBOARD, BOARD], { padding: 48 });
+    stopZoom();
+    setViewport(HOME);
+  };
+
+  const arrange = (rearrange: Rearrange, message: string) => {
+    group.arrange(rearrange);
     announce(message);
   };
   const align = (alignment: Alignment) =>
@@ -219,14 +307,22 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand__mark">
-            <FrameIcon size={16} />
-          </span>
+          <img className="brand__mark" src={`${import.meta.env.BASE_URL}logo.svg`} alt="" />
           <span className="brand__name">frameable</span>
           <span className="pill">v{version}</span>
           <span className="brand__tagline">You own the geometry. Frameable owns the math.</span>
         </div>
         <div className="topbar__actions">
+          <button
+            type="button"
+            className="btn btn--icon"
+            aria-label="Draw a shape"
+            aria-pressed={drawing}
+            title="Draw a shape by dragging on the canvas"
+            onClick={() => setDrawing(value => !value)}
+          >
+            <DrawIcon />
+          </button>
           <div className="zoom" role="group" aria-label="Viewport zoom">
             <button
               type="button"
@@ -248,9 +344,19 @@ export function App() {
             <button
               type="button"
               className="btn btn--icon"
+              onClick={zoomToFit}
+              aria-label="Zoom to fit"
+              title="Zoom to the selection, or to every layer"
+            >
+              <FitIcon />
+            </button>
+            <button
+              type="button"
+              className="btn btn--icon"
               onClick={() => {
-                zoomTo(1);
-                setPan({ x: 0, y: 0 });
+                stopZoom();
+                setViewport(HOME);
+                announce('Zoom 100%');
               }}
               aria-label="Reset zoom and pan"
             >
@@ -288,9 +394,15 @@ export function App() {
           />
           <Toggle
             label="Snap to layers"
-            hint="Edges, centers, gaps and artboard"
+            hint="Edges, centers, gaps, angles, artboard"
             checked={snapLayers}
             onChange={setSnapLayers}
+          />
+          <Toggle
+            label="Snap to guide lines"
+            hint="Two lines placed by the user"
+            checked={guideLines}
+            onChange={setGuideLines}
           />
           <Toggle
             label="Keep inside the artboard"
@@ -303,6 +415,30 @@ export function App() {
             hint="Same as holding shift while resizing"
             checked={lockAspect}
             onChange={setLockAspect}
+          />
+          <Toggle
+            label="Flip past the opposite edge"
+            hint="Mirrors the content of the layer"
+            checked={flip}
+            onChange={setFlip}
+          />
+          <Toggle
+            label="Inertia"
+            hint="A thrown layer slows down and stops"
+            checked={inertia}
+            onChange={setInertia}
+          />
+          <Toggle
+            label="Skew and warp"
+            hint="Slant from the sides, pull the corners"
+            checked={distort}
+            onChange={setDistort}
+          />
+          <Toggle
+            label="Sortable board"
+            hint="Lists next to the artboard"
+            checked={board}
+            onChange={toggleBoard}
           />
         </section>
 
@@ -325,35 +461,36 @@ export function App() {
                 label="X"
                 name="x"
                 value={current.frame.x}
-                onChange={x => updateCurrent({ x })}
+                onChange={x => editCurrent({ x })}
               />
               <NumberField
                 label="Y"
                 name="y"
                 value={current.frame.y}
-                onChange={y => updateCurrent({ y })}
+                onChange={y => editCurrent({ y })}
               />
               <NumberField
                 label="W"
                 name="width"
                 value={current.frame.width}
                 min={MIN_SIZE}
-                onChange={width => updateCurrent({ width })}
+                onChange={width => editCurrent({ width })}
               />
               <NumberField
                 label="H"
                 name="height"
                 value={current.frame.height}
                 min={MIN_SIZE}
-                onChange={height => updateCurrent({ height })}
+                onChange={height => editCurrent({ height })}
               />
               <NumberField
                 label="R°"
                 name="rotation"
                 value={current.frame.rotation}
-                onChange={rotation => updateCurrent({ rotation })}
+                onChange={rotation => editCurrent({ rotation })}
                 wide
               />
+              {distort && <ShapeFields item={current} onEdit={editCurrent} onWarp={onWarp} />}
             </div>
           ) : (
             <p className="empty">
@@ -374,16 +511,26 @@ export function App() {
       </aside>
 
       <main
-        ref={stage}
         className="stage"
         style={cssZoom ? { zoom: 0.6 } : undefined}
         data-dragging={dragging}
+        data-drawing={drawing}
+        data-pan={panState}
       >
         <Surface
           ref={surface}
-          viewport={{ zoom, pan }}
+          className="canvas"
+          viewport={viewport}
           {...surfaceProps}
-          style={{ ...surfaceProps.style, position: 'absolute', inset: 0, overflow: 'hidden' }}
+          style={
+            {
+              ...surfaceProps.style,
+              position: 'absolute',
+              backgroundSize: `${GRID * zoom}px ${GRID * zoom}px`,
+              backgroundPosition: `${pan.x + (GRID * zoom) / 2}px ${pan.y + (GRID * zoom) / 2}px`,
+              '--zoom': zoom,
+            } as CSSProperties
+          }
           onPointerMove={event => {
             surfaceProps.onPointerMove(event);
             trackPointer(event);
@@ -392,38 +539,61 @@ export function App() {
         >
           <div
             className="viewport"
-            style={
-              {
-                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-                '--zoom': zoom,
-              } as CSSProperties
-            }
+            style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
           >
             <div className="artboard" style={toStyle(ARTBOARD)}>
               <span className="artboard__label">
                 Artboard {ARTBOARD.width} × {ARTBOARD.height}
               </span>
             </div>
+            {guideLines &&
+              GUIDE_LINES.map(({ axis, position }) => (
+                <div
+                  key={axis}
+                  className={`ruler ruler--${axis}`}
+                  style={axis === 'x' ? { left: position } : { top: position }}
+                />
+              ))}
+            {copying && <div className="ghost" style={toStyle(copying.initial)} />}
             {items.map(item => (
               <Layer
                 key={item.id}
                 item={item}
                 selected={selected.includes(item.id)}
-                showHandles={selected.length === 1 && selected[0] === item.id}
+                showHandles={!distort && selected.length === 1 && selected[0] === item.id}
                 itemProps={sel.getItemProps(item.id)}
                 group={multiple && selected.includes(item.id) ? group : null}
                 pinch={current?.id === item.id ? livePinch : null}
                 constraints={layerConstraints}
                 snap={snapFor([item.id])}
+                inertia={inertia}
                 onChange={onChange}
                 onTransaction={onTransaction}
+                onDuplicate={duplicate}
                 onActivity={onActivity}
               />
             ))}
+            {distort && current && (
+              <Distort
+                key={current.id}
+                item={current}
+                zoom={zoom}
+                constraints={constraints}
+                onChange={onChange}
+                onWarp={onWarp}
+                onTransaction={onTransaction}
+                onWarpTransaction={record}
+                onActivity={setDistorting}
+              />
+            )}
+            {board && (
+              <Board ref={sortableBoard} zoom={zoom} announce={announce} onTransaction={record} />
+            )}
             {multiple && (
               <Transformer {...group.getTransformerProps()} draggable={false} zoom={zoom} />
             )}
             {sel.marquee && <div className="marquee" style={toStyle(sel.marquee)} />}
+            {draw.frame && <div className="marquee" style={toStyle(draw.frame)} />}
             <Guides guides={guides} zoom={zoom} />
           </div>
         </Surface>
@@ -449,7 +619,7 @@ export function App() {
             </span>
           )}
           <span className="statusbar__hint">
-            Scroll to pan · <kbd>ctrl</kbd> + scroll to zoom
+            Scroll or <kbd>space</kbd> + drag to pan · <kbd>ctrl</kbd> + scroll to zoom
           </span>
         </footer>
       </main>

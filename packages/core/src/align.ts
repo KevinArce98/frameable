@@ -1,10 +1,8 @@
 import { aabb } from './geometry';
 import { groupBounds } from './group';
-import type { Frame } from './types';
+import type { Axis, Frame } from './types';
 
 export type Alignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
-
-type Axis = 'x' | 'y';
 
 const ALIGNMENTS: Record<Alignment, readonly [axis: Axis, fraction: number]> = {
   left: ['x', 0],

@@ -5,15 +5,18 @@ import type {
   Guide,
   Handle,
   Operation,
+  SkewHandle,
   Snapper,
   Transaction,
 } from 'frameable-core';
 import { IDLE_FRAME, allowedOperations, createFrameController } from 'frameable-interactions';
-import type { SurfaceHandle } from 'frameable-interactions';
+import type { Inertia, KeyboardSteps, SurfaceHandle } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent, RefObject } from 'react';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
+
+export type { KeyboardSteps } from 'frameable-interactions';
 
 export type UseFrameOptions = {
   frame: Frame;
@@ -26,6 +29,9 @@ export type UseFrameOptions = {
   disabled?: boolean;
   interactiveSelector?: string | false;
   modifiers?: boolean;
+  keyboardSteps?: KeyboardSteps;
+  onDuplicate?: (transaction: Transaction) => void;
+  inertia?: Inertia;
   label?: string;
   surface?: RefObject<SurfaceHandle | null>;
 };
@@ -55,10 +61,12 @@ export type UseFrameResult = {
   transaction: Transaction | null;
   guides: Guide[];
   operations: readonly Operation[];
+  transform: (changes: Partial<Frame>) => void;
   cancel: () => void;
   getDragProps: () => PointerProps;
   getHandleProps: (handle: Handle) => PointerProps;
   getRotateProps: () => PointerProps;
+  getSkewProps: (handle: SkewHandle) => PointerProps;
   getKeyboardProps: () => KeyboardProps;
 };
 
@@ -75,7 +83,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       setState,
     })
   );
-  const { cancel } = controller;
+  const { transform, cancel } = controller;
 
   const disabled = Boolean(options.disabled);
   useEffect(() => cancel, [disabled, cancel]);
@@ -95,6 +103,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       getDragProps: () => pointerProps('move'),
       getHandleProps: (handle: Handle) => pointerProps('resize', handle),
       getRotateProps: () => pointerProps('rotate'),
+      getSkewProps: (handle: SkewHandle) => pointerProps('skew', handle),
     };
   }, [controller]);
 
@@ -121,10 +130,11 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       transaction,
       guides,
       operations,
+      transform,
       cancel,
       ...pointerGetters,
       getKeyboardProps,
     }),
-    [frame, transaction, guides, operations, cancel, pointerGetters, getKeyboardProps]
+    [frame, transaction, guides, operations, transform, cancel, pointerGetters, getKeyboardProps]
   );
 }

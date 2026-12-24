@@ -800,3 +800,41 @@ describe('useSelection cancel', () => {
     expect(onTransaction).not.toHaveBeenCalled();
   });
 });
+
+describe('useSelection keyboard', () => {
+  it('selects from the surface next to the handlers of the app', () => {
+    const onKeyDown = vi.fn();
+    const state = {} as { sel: UseSelectionResult; selected: string[] };
+    function Canvas() {
+      const [selected, setSelected] = useState<string[]>([]);
+      const sel = useSelection({
+        items,
+        selected,
+        onChange: setSelected,
+        getFrame: item => item.frame,
+      });
+      Object.assign(state, { sel, selected });
+      return (
+        <div data-testid="surface" {...sel.getSurfaceProps({ onKeyDown })}>
+          {items.map(item => (
+            <div key={item.id} data-testid={item.id} {...sel.getItemProps(item.id)} />
+          ))}
+        </div>
+      );
+    }
+    render(<Canvas />);
+    const surface = screen.getByTestId('surface');
+    expect(surface.tabIndex).toBe(-1);
+    expect(state.sel.getSurfaceProps({ tabIndex: 0 }).tabIndex).toBe(0);
+    fireEvent.keyDown(screen.getByTestId('b'), { key: ' ' });
+    fireEvent.keyUp(screen.getByTestId('b'), { key: ' ' });
+    expect(state.selected).toEqual(['b']);
+    fireEvent.keyDown(surface, { key: 'a', metaKey: true });
+    expect(state.selected).toEqual(['a', 'b', 'c']);
+    fireEvent.keyDown(surface, { key: 'Escape' });
+    expect(state.selected).toEqual([]);
+    act(() => state.sel.selectAll());
+    expect(state.selected).toEqual(['a', 'b', 'c']);
+    expect(onKeyDown).toHaveBeenCalledTimes(3);
+  });
+});

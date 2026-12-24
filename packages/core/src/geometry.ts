@@ -1,4 +1,5 @@
-import type { Frame, Handle, Point } from './types';
+import { isSkewed, shearVector, unshearVector } from './shear';
+import type { Axis, Frame, Handle, Point } from './types';
 
 export const DEG = Math.PI / 180;
 
@@ -41,13 +42,14 @@ export function normalizeAngle(degrees: number): number {
 
 export function localToSurface(frame: Frame, local: Point): Point {
   const c = center(frame);
-  return rotatePoint({ x: c.x + local.x, y: c.y + local.y }, c, frame.rotation);
+  const { x, y } = shearVector(frame, local);
+  return rotatePoint({ x: c.x + x, y: c.y + y }, c, frame.rotation);
 }
 
 export function surfaceToLocal(frame: Frame, point: Point): Point {
   const c = center(frame);
   const unrotated = rotatePoint(point, c, -frame.rotation);
-  return { x: unrotated.x - c.x, y: unrotated.y - c.y };
+  return unshearVector(frame, { x: unrotated.x - c.x, y: unrotated.y - c.y });
 }
 
 export function handlePosition(frame: Frame, handle: Handle): Point {
@@ -63,8 +65,49 @@ export function resizeAround(
 ): Frame {
   const dx = (frame.width - width) / 2;
   const dy = (frame.height - height) / 2;
-  const shift = rotateVector({ x: ax * dx, y: ay * dy }, frame.rotation);
+  const shift = rotateVector(shearVector(frame, { x: ax * dx, y: ay * dy }), frame.rotation);
   return { ...frame, x: frame.x + (dx + shift.x), y: frame.y + (dy + shift.y), width, height };
+}
+
+export function flipped(frame: Frame, acrossX: boolean, acrossY: boolean): Frame {
+  return {
+    ...frame,
+    ...(acrossX ? { flipX: !frame.flipX } : {}),
+    ...(acrossY ? { flipY: !frame.flipY } : {}),
+  };
+}
+
+export function isMirrored(a: Frame, b: Frame, axis: Axis): boolean {
+  return axis === 'x'
+    ? Boolean(a.flipX) !== Boolean(b.flipX)
+    : Boolean(a.flipY) !== Boolean(b.flipY);
+}
+
+const OPPOSITE_X: Record<Handle, Handle> = {
+  n: 'n',
+  ne: 'nw',
+  e: 'w',
+  se: 'sw',
+  s: 's',
+  sw: 'se',
+  w: 'e',
+  nw: 'ne',
+};
+
+const OPPOSITE_Y: Record<Handle, Handle> = {
+  n: 's',
+  ne: 'se',
+  e: 'e',
+  se: 'ne',
+  s: 'n',
+  sw: 'nw',
+  w: 'w',
+  nw: 'sw',
+};
+
+export function mirroredHandle(handle: Handle, from: Frame, to: Frame): Handle {
+  const acrossX = isMirrored(from, to, 'x') ? OPPOSITE_X[handle] : handle;
+  return isMirrored(from, to, 'y') ? OPPOSITE_Y[acrossX] : acrossX;
 }
 
 export function corners(frame: Frame): [Point, Point, Point, Point] {
@@ -77,7 +120,7 @@ export function corners(frame: Frame): [Point, Point, Point, Point] {
 }
 
 export function aabb(frame: Frame): Frame {
-  if (frame.rotation === 0) return { ...frame };
+  if (frame.rotation === 0 && !isSkewed(frame)) return { ...frame };
   const points = corners(frame);
   const xs = points.map(p => p.x);
   const ys = points.map(p => p.y);
@@ -107,7 +150,11 @@ export function framesEqual(a: Frame, b: Frame, epsilon = 1e-9): boolean {
     Math.abs(a.y - b.y) < epsilon &&
     Math.abs(a.width - b.width) < epsilon &&
     Math.abs(a.height - b.height) < epsilon &&
-    Math.abs(normalizeAngle(a.rotation - b.rotation)) < epsilon
+    Math.abs(normalizeAngle(a.rotation - b.rotation)) < epsilon &&
+    Math.abs((a.skewX ?? 0) - (b.skewX ?? 0)) < epsilon &&
+    Math.abs((a.skewY ?? 0) - (b.skewY ?? 0)) < epsilon &&
+    !isMirrored(a, b, 'x') &&
+    !isMirrored(a, b, 'y')
   );
 }
 
@@ -118,6 +165,12 @@ export function frameDelta(from: Frame, to: Frame): Partial<Frame> {
   if (from.width !== to.width) delta.width = to.width - from.width;
   if (from.height !== to.height) delta.height = to.height - from.height;
   if (from.rotation !== to.rotation) delta.rotation = normalizeAngle(to.rotation - from.rotation);
+  if (isMirrored(from, to, 'x')) delta.flipX = Boolean(to.flipX);
+  if (isMirrored(from, to, 'y')) delta.flipY = Boolean(to.flipY);
+  const skewX = (to.skewX ?? 0) - (from.skewX ?? 0);
+  const skewY = (to.skewY ?? 0) - (from.skewY ?? 0);
+  if (skewX !== 0) delta.skewX = skewX;
+  if (skewY !== 0) delta.skewY = skewY;
   return delta;
 }
 

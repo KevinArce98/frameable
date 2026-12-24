@@ -29,6 +29,8 @@ export type SelectionSurfaceProps = {
   onPointermove: (event: PointerEvent) => void;
   onPointerup: (event: PointerEvent) => void;
   onPointercancel: (event: PointerEvent) => void;
+  onKeydown: (event: KeyboardEvent) => void;
+  tabindex: number;
   style: CSSProperties;
   'data-frameable-surface': '';
 };
@@ -43,6 +45,7 @@ export type UseSelectionResult = {
   selected: ComputedRef<readonly string[]>;
   marquee: ComputedRef<Frame | null>;
   isSelected: (id: string) => boolean;
+  selectAll: () => void;
   clear: () => void;
   cancel: () => void;
   getSurfaceProps: () => SelectionSurfaceProps;
@@ -74,7 +77,7 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
       marquee.value = next;
     },
   });
-  const { cancel, clear } = controller;
+  const { cancel, clear, selectAll } = controller;
   afterViewportChange(viewport, controller.remeasure);
   cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
 
@@ -84,6 +87,7 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
     selected,
     marquee: computed(() => marquee.value),
     isSelected,
+    selectAll,
     clear,
     cancel,
     getSurfaceProps: () => ({
@@ -92,6 +96,8 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
       onPointermove: controller.pointerMove,
       onPointerup: controller.pointerUp,
       onPointercancel: controller.pointerCancel,
+      onKeydown: controller.keyDown,
+      tabindex: -1,
       style: { touchAction: 'none' },
       'data-frameable-surface': '',
     }),

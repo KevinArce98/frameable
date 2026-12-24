@@ -1,0 +1,288 @@
+import { center, moveItem, nextSortPosition, sortPositionAt, sortTargets } from 'frameable-core';
+import type {
+  Frame,
+  Modifiers,
+  Point,
+  SortPosition,
+  SortTarget,
+  SortableList,
+  TransactionPhase,
+} from 'frameable-core';
+import { createDrag } from './drag';
+import type { DragState } from './drag';
+import { readModifiers, startsOnInteractive } from './events';
+import type { FocusInput, KeyInput, PointerInput } from './events';
+import { idOf } from './identity';
+import type { Host } from './surface';
+
+export type SortTransaction<T> = {
+  id: string;
+  kind: 'sort';
+  phase: TransactionPhase;
+  itemId: string;
+  label: string;
+  from: SortPosition;
+  to: SortPosition;
+  initial: readonly SortableList<T>[];
+  lists: readonly SortableList<T>[];
+  frame: Frame | null;
+  modifiers: Modifiers;
+  source: 'pointer' | 'keyboard';
+};
+
+export type SortableOptions<T> = {
+  lists: readonly SortableList<T>[];
+  getFrame: (item: T) => Frame;
+  getId?: ((item: T) => string) | undefined;
+  getLabel?: ((item: T) => string) | undefined;
+  onChange: (lists: SortableList<T>[]) => void;
+  onTransaction?: ((transaction: SortTransaction<T>) => void) | undefined;
+  dragThreshold?: number | undefined;
+  disabled?: boolean | undefined;
+  interactiveSelector?: string | false | undefined;
+};
+
+export type SortableInteractions<T> = {
+  pointerDown: (item: T, event: PointerInput) => void;
+  keyDown: (item: T, event: KeyInput) => void;
+  blur: (event: FocusInput) => void;
+  cancel: () => void;
+};
+
+type Session<T> = Pick<
+  SortTransaction<T>,
+  'id' | 'itemId' | 'label' | 'from' | 'to' | 'initial' | 'source'
+> & {
+  start: Frame;
+  targets: SortTarget[];
+  root: Document | ShadowRoot;
+  namesakes: readonly Element[];
+  modifiers: Modifiers;
+};
+
+const ITEM = 'data-frameable-sortable';
+
+const ARROWS: Record<string, Point> = {
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+};
+
+let sortCounter = 0;
+
+function elementsOf(root: Document | ShadowRoot, itemId: string): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(`[${ITEM}]`)].filter(
+    element => element.getAttribute(ITEM) === itemId
+  );
+}
+
+export function labelOf<T>(
+  item: T,
+  { getId, getLabel }: Pick<SortableOptions<T>, 'getId' | 'getLabel'>
+): string {
+  return getLabel?.(item) ?? idOf(item, getId);
+}
+
+export function describeSort<T>(transaction: SortTransaction<T>): string | null {
+  const { phase, source, label, from, to, lists } = transaction;
+  if (phase === 'cancel') return `${label} is back where it was`;
+  const list = lists.find(({ id }) => id === to.list);
+  const name = lists.length > 1 && list ? ` in ${list.label ?? list.id}` : '';
+  const place = `position ${to.index + 1} of ${list?.items.length ?? 0}${name}`;
+  const isInPlace = from.list === to.list && from.index === to.index;
+  if (phase === 'end')
+    return isInPlace && source === 'pointer' ? null : `${label} dropped, ${place}`;
+  if (source === 'pointer') return null;
+  return phase === 'start'
+    ? `${label} picked up, ${place}. Use the arrow keys, Enter to drop, Escape to cancel.`
+    : place;
+}
+
+export function createSortableController<T>({
+  options,
+  surface,
+  setState: setTransaction,
+}: Host<SortableOptions<T>, SortTransaction<T> | null>): SortableInteractions<T> {
+  let session: Session<T> | null = null;
+  let isReordering = false;
+
+  const positionOf = (itemId: string): SortPosition | null => {
+    const { lists, getId } = options();
+    for (const { id: list, items } of lists) {
+      const index = items.findIndex(item => idOf(item, getId) === itemId);
+      if (index !== -1) return { list, index };
+    }
+    return null;
+  };
+
+  const open = (
+    item: T,
+    source: Session<T>['source'],
+    event: PointerInput | KeyInput
+  ): Session<T> | null => {
+    const { lists, getFrame, getId } = options();
+    const itemId = idOf(item, getId);
+    const from = positionOf(itemId);
+    if (!from) return null;
+    const element = event.currentTarget as Element;
+    const root = element.getRootNode() as Document | ShadowRoot;
+    return {
+      id: `o${(sortCounter += 1)}`,
+      itemId,
+      label: labelOf(item, options()),
+      from,
+      to: from,
+      initial: lists,
+      source,
+      start: { ...getFrame(item) },
+      targets: sortTargets(lists, getFrame),
+      root,
+      namesakes: elementsOf(root, itemId).filter(namesake => namesake !== element),
+      modifiers: readModifiers(event),
+    };
+  };
+
+  const emit = (
+    { id, itemId, label, from, to, initial, source, modifiers }: Session<T>,
+    phase: TransactionPhase,
+    lists: readonly SortableList<T>[],
+    frame: Frame | null
+  ) => {
+    const transaction: SortTransaction<T> = {
+      id,
+      kind: 'sort',
+      phase,
+      itemId,
+      label,
+      from,
+      to,
+      initial,
+      lists,
+      frame,
+      modifiers,
+      source,
+    };
+    setTransaction(phase === 'end' || phase === 'cancel' ? null : transaction);
+    options().onTransaction?.(transaction);
+  };
+
+  const place = (s: Session<T>, to: SortPosition): readonly SortableList<T>[] => {
+    const { lists, onChange } = options();
+    const current = positionOf(s.itemId);
+    const isSettled = [current, s.to].every(
+      position => position?.list === to.list && position.index === to.index
+    );
+    s.to = to;
+    if (!current || isSettled) return lists;
+    const next = moveItem(lists, current, to);
+    onChange(next);
+    return next;
+  };
+
+  const keepFocus = ({ root, itemId, namesakes }: Session<T>) => {
+    isReordering = true;
+    requestAnimationFrame(() => {
+      isReordering = false;
+      const { activeElement } = root;
+      if (activeElement && activeElement !== document.body) return;
+      const element = elementsOf(root, itemId).find(candidate => !namesakes.includes(candidate));
+      element?.focus({ preventScroll: true });
+    });
+  };
+
+  const draggedFrame = ({ start }: Session<T>, delta: Point | null): Frame | null =>
+    delta && { ...start, x: start.x + delta.x, y: start.y + delta.y };
+
+  const drag = createDrag({
+    surface,
+    dragThreshold: () => options().dragThreshold,
+    update: ({ delta, modifiers }: DragState) => {
+      const s = session;
+      const frame = s && draggedFrame(s, delta);
+      if (!s || !frame) return;
+      s.modifiers = modifiers;
+      const lists = place(s, sortPositionAt(center(frame), s.targets, s.from));
+      if (session === s) emit(s, 'update', lists, frame);
+    },
+    finish: (phase, { delta, modifiers }) => {
+      const s = session;
+      if (!s) return;
+      session = null;
+      s.modifiers = modifiers;
+      const frame = draggedFrame(s, delta);
+      const isDropped = phase === 'end' && frame !== null;
+      const to = isDropped ? sortPositionAt(center(frame), s.targets, s.from) : s.from;
+      const lists = place(s, to);
+      keepFocus(s);
+      emit(s, phase, lists, frame);
+    },
+  });
+
+  const closeKeyboard = (phase: 'end' | 'cancel') => {
+    const s = session;
+    if (s?.source !== 'keyboard') return;
+    session = null;
+    window.removeEventListener('keydown', onSessionKey, true);
+    const lists = place(s, phase === 'end' ? s.to : s.from);
+    emit(s, phase, lists, null);
+  };
+
+  const onSessionKey = (event: KeyboardEvent) => {
+    const s = session;
+    const arrow = ARROWS[event.key];
+    if (!s || !(arrow || event.key === 'Enter' || event.key === 'Escape')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    s.modifiers = readModifiers(event);
+    if (arrow) {
+      keepFocus(s);
+      const lists = place(s, nextSortPosition(arrow, s.targets, s.to, s.from));
+      if (session === s) emit(s, 'update', lists, null);
+    } else if (event.key === 'Escape' || !event.repeat) {
+      keepFocus(s);
+      closeKeyboard(event.key === 'Escape' ? 'cancel' : 'end');
+    }
+  };
+
+  const pointerDown = (item: T, event: PointerInput) => {
+    const { disabled, interactiveSelector } = options();
+    if (disabled || drag.isLive() || event.button !== 0) return;
+    if (startsOnInteractive(event, interactiveSelector)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeKeyboard('end');
+    const s = open(item, 'pointer', event);
+    if (!s) return;
+    const target = event.currentTarget;
+    if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+    session = s;
+    drag.start(event);
+    emit(s, 'start', s.initial, null);
+  };
+
+  const keyDown = (item: T, event: KeyInput) => {
+    if (event.key !== 'Enter' || event.repeat || event.target !== event.currentTarget) return;
+    if (options().disabled || session) return;
+    const s = open(item, 'keyboard', event);
+    if (!s) return;
+    event.preventDefault();
+    session = s;
+    window.addEventListener('keydown', onSessionKey, true);
+    emit(s, 'start', s.initial, null);
+  };
+
+  const blur = (event: FocusInput) => {
+    if (event.target === event.currentTarget && !isReordering) closeKeyboard('end');
+  };
+
+  return {
+    pointerDown,
+    keyDown,
+    blur,
+    cancel: () => {
+      drag.cancel();
+      closeKeyboard('cancel');
+    },
+  };
+}

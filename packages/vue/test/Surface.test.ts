@@ -190,3 +190,13 @@ describe('useSurface', () => {
     expect(frame.value.x).toBe(20);
   });
 });
+
+it('scrolls at the edges unless autoScroll is false', async () => {
+  const surface = ref<SurfaceHandle | null>(null);
+  const autoScroll = ref<boolean>();
+  attach(defineComponent(() => () => h(Surface, { ref: surface, autoScroll: autoScroll.value })));
+  expect(surface.value?.autoScrolls?.()).toBe(true);
+  autoScroll.value = false;
+  await nextTick();
+  expect(surface.value?.autoScrolls?.()).toBe(false);
+});

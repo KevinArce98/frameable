@@ -11,21 +11,36 @@ import {
   needsLockedRatio,
   withLockedRatio,
 } from 'frameable-interactions';
-import type { GroupMember, GroupTransaction, GroupUpdate, IdOption } from 'frameable-interactions';
+import type {
+  GroupMember,
+  GroupTransaction,
+  GroupUpdate,
+  IdOption,
+  Rearrange,
+} from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFrame } from './useFrame';
 import type { FrameController, UseFrameOptions, UseFrameResult } from './useFrame';
 import { useLatest } from './useLatest';
 import type { PinchController } from './usePinch';
 
-export type { GroupMemberChange, GroupTransaction, GroupUpdate } from 'frameable-interactions';
+export type {
+  GroupMemberChange,
+  GroupTransaction,
+  GroupUpdate,
+  Rearrange,
+} from 'frameable-interactions';
 
-type GroupOptionsBase<T> = Omit<UseFrameOptions, 'frame' | 'onChange' | 'onTransaction'> & {
+type GroupOptionsBase<T> = Omit<
+  UseFrameOptions,
+  'frame' | 'onChange' | 'onTransaction' | 'onDuplicate'
+> & {
   items: readonly T[];
   getFrame: (item: T) => Frame;
   nonUniformScale?: 'lock' | 'approximate';
   onChange: (updates: GroupUpdate[]) => void;
   onTransaction?: (transaction: GroupTransaction) => void;
+  onDuplicate?: (transaction: GroupTransaction) => void;
 };
 
 export type UseGroupOptions<T> = GroupOptionsBase<T> & IdOption<T>;
@@ -41,6 +56,7 @@ export type GroupPinchOptions = {
 
 export type UseGroupResult = Omit<UseFrameResult, 'frame'> & {
   frame: Frame | null;
+  arrange: (rearrange: Rearrange) => void;
   getTransformerProps: () => { controller: FrameController };
   getPinchOptions: () => GroupPinchOptions;
 };
@@ -56,7 +72,11 @@ function sameMembers(a: readonly GroupMember[], b: readonly GroupMember[]): bool
         Object.is(frame.y, other.frame.y) &&
         Object.is(frame.width, other.frame.width) &&
         Object.is(frame.height, other.frame.height) &&
-        Object.is(frame.rotation, other.frame.rotation)
+        Object.is(frame.rotation, other.frame.rotation) &&
+        Boolean(frame.flipX) === Boolean(other.frame.flipX) &&
+        Boolean(frame.flipY) === Boolean(other.frame.flipY) &&
+        Object.is(frame.skewX, other.frame.skewX) &&
+        Object.is(frame.skewY, other.frame.skewY)
       );
     })
   );
@@ -81,6 +101,7 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
     nonUniformScale,
     onChange,
     onTransaction,
+    onDuplicate,
     constraints: ownConstraints,
     ...frameOptions
   } = options as GroupOptionsBase<T> & { getId?: (item: T) => string };
@@ -92,8 +113,16 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
   const bounds = useMemo(() => boundsOfMembers(members, rotation), [members, rotation]);
   const frame = live ?? bounds;
 
-  const latest = useLatest({ members, frame, onChange, onTransaction });
-  const [{ own, pinch }] = useState(() =>
+  const { disabled: isDisabled } = frameOptions;
+  const latest = useLatest({
+    members,
+    frame,
+    onChange,
+    onTransaction,
+    onDuplicate,
+    disabled: isDisabled,
+  });
+  const [{ own, pinch, arrange }] = useState(() =>
     createGroupController({
       members: () => latest.current.members,
       frame: () => latest.current.frame,
@@ -110,7 +139,7 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
     () => (lockRatio ? withLockedRatio(ownConstraints) : ownConstraints),
     [lockRatio, ownConstraints]
   );
-  const disabled = frameOptions.disabled || frame === null;
+  const disabled = isDisabled || frame === null;
 
   const result = useFrame({
     ...frameOptions,
@@ -119,6 +148,7 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
     disabled,
     onChange: own.change,
     onTransaction: own.transact,
+    ...(onDuplicate ? { onDuplicate: own.duplicate } : {}),
   });
 
   const { cancel, transaction } = result;
@@ -142,7 +172,7 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
   );
 
   return useMemo(
-    () => ({ ...controller, getTransformerProps, getPinchOptions }),
-    [controller, getTransformerProps, getPinchOptions]
+    () => ({ ...controller, arrange, getTransformerProps, getPinchOptions }),
+    [controller, arrange, getTransformerProps, getPinchOptions]
   );
 }

@@ -3,8 +3,9 @@ import type { Frame, SelectionMode, Viewport } from 'frameable-core';
 import { createSelectionController } from 'frameable-interactions';
 import type { IdOption, SelectionTransaction, SurfaceHandle } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { CSSProperties, PointerEvent, RefObject } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'react';
 import { useSurface } from './Surface';
+import { compose } from './compose';
 import { useLatest } from './useLatest';
 
 export type { SelectionTransaction } from 'frameable-interactions';
@@ -31,6 +32,8 @@ export type SelectionSurfaceProps = {
   onPointerMove: (event: PointerEvent<Element>) => void;
   onPointerUp: (event: PointerEvent<Element>) => void;
   onPointerCancel: (event: PointerEvent<Element>) => void;
+  onKeyDown: (event: KeyboardEvent<Element>) => void;
+  tabIndex: number;
   style: CSSProperties;
   'data-frameable-surface': '';
 };
@@ -49,6 +52,8 @@ type SurfaceUserProps = Partial<
     | 'onPointerMove'
     | 'onPointerUp'
     | 'onPointerCancel'
+    | 'onKeyDown'
+    | 'tabIndex'
     | 'style'
   >
 >;
@@ -59,6 +64,7 @@ export type UseSelectionResult = {
   selected: readonly string[];
   marquee: Frame | null;
   isSelected: (id: string) => boolean;
+  selectAll: () => void;
   clear: () => void;
   cancel: () => void;
   getSurfaceProps: <P extends SurfaceUserProps>(
@@ -69,15 +75,6 @@ export type UseSelectionResult = {
     userProps?: P
   ) => Omit<P, keyof SelectionItemProps> & SelectionItemProps;
 };
-
-type Listener = (event: PointerEvent<Element>) => void;
-
-function compose(user: Listener | undefined, ours: Listener): Listener {
-  return event => {
-    user?.(event);
-    ours(event);
-  };
-}
 
 export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionResult {
   const contextSurface = useSurface();
@@ -90,7 +87,7 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
       setState: setMarquee,
     })
   );
-  const { cancel, clear, remeasure } = controller;
+  const { cancel, clear, remeasure, selectAll } = controller;
 
   const { zoom, pan } = options.viewport ?? {};
   useEffect(() => remeasure(), [remeasure, zoom, pan?.x, pan?.y]);
@@ -106,6 +103,8 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
         onPointerMove,
         onPointerUp,
         onPointerCancel,
+        onKeyDown,
+        tabIndex = -1,
         style,
         ...rest
       } = (userProps ?? {}) as SurfaceUserProps;
@@ -116,6 +115,8 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
         onPointerMove: compose(onPointerMove, controller.pointerMove),
         onPointerUp: compose(onPointerUp, controller.pointerUp),
         onPointerCancel: compose(onPointerCancel, controller.pointerCancel),
+        onKeyDown: compose(onKeyDown, controller.keyDown),
+        tabIndex,
         style: { ...style, touchAction: 'none' },
         'data-frameable-surface': '',
       } as Omit<P, keyof SelectionSurfaceProps> & SelectionSurfaceProps;
@@ -131,7 +132,7 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
       const { onPointerDownCapture, ...rest } = (userProps ?? {}) as ItemUserProps;
       return {
         ...rest,
-        onPointerDownCapture: compose(onPointerDownCapture, event =>
+        onPointerDownCapture: compose(onPointerDownCapture, (event: PointerEvent<Element>) =>
           controller.itemPointerDownCapture(id, event)
         ),
         'data-frameable-item': id,
@@ -144,7 +145,16 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
   const isSelected = useCallback((id: string) => selectedSet.has(id), [selectedSet]);
 
   return useMemo(
-    () => ({ selected, marquee, isSelected, clear, cancel, getSurfaceProps, getItemProps }),
-    [selected, marquee, isSelected, clear, cancel, getSurfaceProps, getItemProps]
+    () => ({
+      selected,
+      marquee,
+      isSelected,
+      selectAll,
+      clear,
+      cancel,
+      getSurfaceProps,
+      getItemProps,
+    }),
+    [selected, marquee, isSelected, selectAll, clear, cancel, getSurfaceProps, getItemProps]
   );
 }

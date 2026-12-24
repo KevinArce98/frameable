@@ -1,12 +1,21 @@
 export * from 'frameable-core';
-export { guideToStyle, toStyle } from './style';
-export { measureSurface } from 'frameable-interactions';
+export { guideToStyle, toStyle, toWarpedStyle } from './style';
+export { describeSort, measureSurface } from 'frameable-interactions';
 export type {
   GroupMemberChange,
   GroupTransaction,
   GroupUpdate,
+  Rearrange,
+  AnimationOptions,
+  AutoPan,
+  DrawConstraints,
+  Inertia,
+  KeyboardSteps,
+  PanState,
   SelectionTransaction,
+  SortTransaction,
   SurfaceHandle,
+  WarpTransaction,
 } from 'frameable-interactions';
 export { Surface } from './Surface';
 export type { SurfaceProps } from './Surface';
@@ -27,6 +36,8 @@ export type {
   UseSelectionOptions,
   UseSelectionResult,
 } from './useSelection';
+export { useDraw } from './useDraw';
+export type { DrawProps, UseDrawOptions, UseDrawResult } from './useDraw';
 export { useGroup } from './useGroup';
 export type { GroupPinchOptions, UseGroupOptions, UseGroupResult } from './useGroup';
 export { Transformer } from './Transformer';
@@ -35,5 +46,11 @@ export { Guides } from './Guides';
 export type { GuidesProps } from './Guides';
 export { useAnnouncer } from './useAnnouncer';
 export type { LiveRegionProps, UseAnnouncerOptions, UseAnnouncerResult } from './useAnnouncer';
+export { useViewport } from './useViewport';
+export type { UseViewportOptions, UseViewportResult } from './useViewport';
+export { useSortable } from './useSortable';
+export type { SortItemProps, UseSortableOptions, UseSortableResult } from './useSortable';
+export { useWarp } from './useWarp';
+export type { CornerProps, UseWarpOptions, UseWarpResult } from './useWarp';
 export { usePinch } from './usePinch';
 export type { PinchController, PinchProps, UsePinchOptions, UsePinchResult } from './usePinch';
