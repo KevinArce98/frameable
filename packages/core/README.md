@@ -13,7 +13,7 @@ Pure functions to move, resize, rotate, snap, group and align frames.
 
 </div>
 
-Framework-agnostic math for dragging, resizing and rotating frames on a 2D surface. No React, no DOM, no dependencies. 7.9 kB min+gzip, tree-shakeable.
+Framework-agnostic math for dragging, resizing and rotating frames on a 2D surface. No React, no DOM, no dependencies. 11.0 kB min+gzip, tree-shakeable.
 
 This is the engine behind [`frameable`](https://www.npmjs.com/package/frameable). Use it directly to build bindings for other frameworks or vanilla JS, or to precompute layouts on the server.
 
@@ -34,10 +34,12 @@ type Frame = {
   rotation: number;
   flipX?: boolean;
   flipY?: boolean;
+  skewX?: number;
+  skewY?: number;
 };
 ```
 
-`x` and `y` are the top-left corner before rotation. `rotation` is in degrees, clockwise, around the center. `flipX` and `flipY` say that the content is mirrored: they do not change the box, `toStyle` ignores them and `toFlipTransform(frame)` returns the transform for the content.
+`x` and `y` are the top-left corner before rotation. `rotation` is in degrees, clockwise, around the center. `skewX` and `skewY` are optional, in degrees, and apply before the rotation. `flipX` and `flipY` say that the content is mirrored: they do not change the box, `toStyle` ignores them and `toFlipTransform(frame)` returns the transform for the content.
 
 ## Operations
 
@@ -58,6 +60,47 @@ pinch(frame, [fingerA, fingerB], [movedA, movedB], { minWidth: 40, bounds });
 `resize` keeps the handle opposite to the one being dragged fixed in surface space, for any rotation. `fromCenter: true` keeps the center fixed instead. `bounds` takes a `Frame` and stops the dragged edge there instead of shifting the frame. `flip: true` mirrors the frame when the handle goes past the opposite edge, and `mirroredHandle(handle, before, after)` tells which handle the pointer holds then.
 
 `rotate` also takes `bounds`: the frame turns around its center, is pushed back inside, and stops at the closest angle that fits. `pinch` applies the move, uniform scale and rotation of two fingers, within the same `Constraints` as the hooks.
+
+## Skew and warp
+
+```ts
+import { moveCorner, skew, toWarpedStyle, warpedBounds, warpedCorners } from 'frameable-core';
+
+skew(frame, { handle: 'n', delta: { x: 20, y: 0 }, step: 15, bounds });
+
+const warp = moveCorner(frame, {}, 'ne', { x: -20, y: 10 });
+warpedCorners(frame, warp);
+warpedBounds(frame, warp);
+toWarpedStyle(frame, warp);
+```
+
+`skew` slants the frame from one edge and keeps the opposite edge in place. A `Warp` holds how far each corner is from the frame, as a fraction of its size, so it stays valid when the frame changes. `moveCorner` stops before the shape folds. `toWarpedStyle` adds a `matrix3d` to the transform of `toStyle`.
+
+## Sorting
+
+```ts
+import { arrangeFrames, moveItem, sortPositionAt, sortTargets } from 'frameable-core';
+
+const targets = sortTargets(lists, item => item.frame);
+const to = sortPositionAt(center(draggedFrame), targets, from);
+const next = moveItem(lists, from, to);
+
+arrangeFrames(sizes, { x: 0, y: 0, columns: 3, gap: 8 });
+```
+
+A position is `{ list, index }`. `sortTargets` takes a snapshot of the lists and `sortPositionAt` finds the position for a point in it. `nextSortPosition` does the same for an arrow key. `arrangeFrames` lays out sizes in a column, a grid, or a row with `columns: Infinity`.
+
+## Inertia
+
+```ts
+import { addSample, glideFrom, glideOffset, velocityAt } from 'frameable-core';
+
+samples = addSample(samples, { x: 300, y: 140, time: performance.now() });
+const glide = glideFrom(velocityAt(samples, performance.now()), { timeConstant: 200 });
+const offset = glide && glideOffset(glide, elapsedMilliseconds);
+```
+
+`glideFrom` returns `null` when the pointer was too slow. Otherwise `glide.offset` is the distance to the resting point and `glide.duration` the time to get there.
 
 ## Coordinate systems
 

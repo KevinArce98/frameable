@@ -8,7 +8,7 @@ import {
 } from 'frameable-core';
 import type { Constraints, Frame, Transaction, TransactionPhase } from 'frameable-core';
 import { NO_MODIFIERS } from './events';
-import { kindOfChange, nextId } from './frame';
+import { kindOfChange, nextId, withOptionalFieldsOf } from './frame';
 import { idOf } from './identity';
 
 export type GroupUpdate = { id: string; frame: Frame };
@@ -158,6 +158,10 @@ export function createGroupController({
       if (interrupted?.group === initial) startMembers = interrupted.members;
       else if (takesOver)
         startMembers = moveMembers(startMembers, currentFrame() ?? initial, initial);
+      startMembers = startMembers.map(({ id, frame }) => ({
+        id,
+        frame: withOptionalFieldsOf(initial, frame),
+      }));
       interrupted = null;
       isTransforming = true;
       origin = { members: startMembers, group: initial, dirty: takesOver };
@@ -202,10 +206,14 @@ export function createGroupController({
   };
 
   const arrange = (rearrange: Rearrange) => {
-    const before = members();
+    const current = members();
     const initial = currentFrame();
     if (!initial || isTransforming || options().disabled) return;
-    const after = withFrames(before, rearrange(framesOf(before)));
+    const after = withFrames(current, rearrange(framesOf(current)));
+    const before = current.map(({ id, frame }, index) => ({
+      id,
+      frame: withOptionalFieldsOf(after[index]?.frame ?? frame, frame),
+    }));
     const changes = changesBetween(before, after);
     if (changes.every(change => framesEqual(change.initial, change.frame))) return;
     const id = nextId();

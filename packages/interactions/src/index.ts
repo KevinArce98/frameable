@@ -24,14 +24,20 @@ export type {
   NonUniformScale,
   Rearrange,
 } from './group';
+export type { Inertia } from './inertia';
 export { labelGuides } from './guides';
+export { idOf } from './identity';
 export type { IdOption } from './identity';
 export { createPinchController } from './pinch';
 export type { InterruptedController, PinchInteractions, PinchOptions } from './pinch';
 export { createSelectionController } from './selection';
 export type { SelectionInteractions, SelectionOptions, SelectionTransaction } from './selection';
+export { createSortableController, describeSort, labelOf } from './sortable';
+export type { SortTransaction, SortableInteractions, SortableOptions } from './sortable';
 export { createSurface, measureSurface, screenSurface } from './surface';
 export type { SurfaceHandle } from './surface';
+export { CORNER_LABELS, createWarpController } from './warp';
+export type { WarpInteractions, WarpOptions, WarpTransaction } from './warp';
 export { createViewportController } from './viewport';
 export type {
   AnimationOptions,

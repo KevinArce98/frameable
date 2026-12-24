@@ -59,6 +59,20 @@ describe('createGroupController', () => {
     expect(states.at(-1)?.settled?.frames).toEqual(current().map(({ frame }) => frame));
   });
 
+  it('writes the skew of every member when a group skew is cancelled', () => {
+    const { own, current } = setup();
+    const initial: Frame = { ...group, skewX: 0, skewY: 0 };
+    const kind = 'skew';
+    own.transact(transaction({ kind, initial, frame: initial }));
+    own.change({ ...initial, skewX: 20 });
+    expect(current().every(({ frame }) => frame.skewX !== 0)).toBe(true);
+    own.change(initial);
+    own.transact(transaction({ kind, phase: 'cancel', initial, frame: initial }));
+    expect(current()).toEqual(
+      members.map(({ id, frame }) => ({ id, frame: { ...frame, skewX: 0, skewY: 0 } }))
+    );
+  });
+
   it('hands an interrupted drag over to a pinch without losing its origin', () => {
     const { own, pinch, onTransaction, current } = setup();
     own.transact(transaction({}));
@@ -137,4 +151,37 @@ it('reports a duplicate with the frames of every member', () => {
   const { members: copies } = onDuplicate.mock.lastCall?.[0] ?? {};
   expect(copies?.map(({ initial }) => initial)).toEqual(members.map(({ frame }) => frame));
   expect(copies?.[0]?.frame.x).toBeCloseTo(33.3, 9);
+});
+
+describe('optional fields of the members', () => {
+  it.each([
+    { kind: 'skew', fields: { skewX: 0, skewY: 0 } },
+    { kind: 'resize', fields: { flipX: false, flipY: false } },
+  ] as const)('are explicit in a $kind that can change them', ({ kind, fields }) => {
+    const { own, onTransaction } = setup();
+    const initial = { ...group, ...fields };
+    own.transact(transaction({ kind, initial, frame: initial }));
+    for (const { initial: member } of onTransaction.mock.lastCall?.[0].members ?? [])
+      expect(member).toMatchObject(fields);
+  });
+
+  it('stay out of a move', () => {
+    const { own, onTransaction } = setup();
+    own.transact(transaction({}));
+    expect(onTransaction.mock.lastCall?.[0].members.map(({ initial }) => initial)).toEqual(
+      members.map(({ frame }) => frame)
+    );
+  });
+
+  it('are explicit when the members are skewed from code', () => {
+    const { arrange, onTransaction } = setup();
+    arrange(frames => frames.map(frame => ({ ...frame, skewX: 12 })));
+    expect(onTransaction.mock.lastCall?.[0]).toMatchObject({
+      kind: 'skew',
+      members: members.map(() => ({
+        initial: { skewX: 0, skewY: 0 },
+        frame: { skewX: 12 },
+      })),
+    });
+  });
 });

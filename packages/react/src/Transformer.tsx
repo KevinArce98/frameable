@@ -1,5 +1,5 @@
 'use client';
-import { HANDLES, handleCursor, toStyle } from 'frameable-core';
+import { HANDLES, SKEW_HANDLES, handleCursor, toStyle } from 'frameable-core';
 import type { Frame, Guide, Handle } from 'frameable-core';
 import { EMPTY_FRAME } from 'frameable-interactions';
 import { useEffect } from 'react';
@@ -10,6 +10,7 @@ import type { FrameController, UseFrameOptions } from './useFrame';
 type TransformerChrome = {
   handles?: readonly Handle[] | undefined;
   rotate?: boolean | undefined;
+  skew?: boolean | undefined;
   draggable?: boolean | undefined;
   zoom?: number | undefined;
   className?: string | undefined;
@@ -31,6 +32,7 @@ function TransformerView({
   controller,
   handles = HANDLES,
   rotate = true,
+  skew = false,
   draggable = true,
   zoom = 1,
   className,
@@ -57,6 +59,20 @@ function TransformerView({
         ...style,
       }}
     >
+      {skew &&
+        operations.includes('skew') &&
+        SKEW_HANDLES.map(handle => {
+          const props = controller.getSkewProps(handle);
+          return (
+            <span
+              key={handle}
+              {...props}
+              aria-hidden="true"
+              className={`frameable-skew frameable-skew--${handle}`}
+              style={{ ...props.style, pointerEvents: 'auto' }}
+            />
+          );
+        })}
       {operations.includes('resize') &&
         handles.map(handle => {
           const props = controller.getHandleProps(handle);
@@ -117,10 +133,11 @@ function StandaloneTransformer({
 }
 
 export function Transformer(props: TransformerProps) {
-  const { handles, rotate, draggable, zoom, className, style, children, ...rest } = props;
+  const { handles, rotate, skew, draggable, zoom, className, style, children, ...rest } = props;
   const chrome: TransformerChrome = {
     handles,
     rotate,
+    skew,
     draggable,
     zoom,
     className,

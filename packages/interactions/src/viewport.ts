@@ -12,6 +12,7 @@ import type { FitOptions, Frame, Point, Viewport, ZoomLimits } from 'frameable-c
 import { EDGE_MARGIN, EDGE_SPEED, createEdgePull, everyFrame, registerEdgePanner } from './edgePan';
 import type { EdgeDrag } from './edgePan';
 import { INTERACTIVE, clientPoint, distance, tryCapture, tryRelease } from './events';
+import { prefersReducedMotion } from './motion';
 import { measureSurface } from './surface';
 import type { Host } from './surface';
 import { isClaimed } from './touches';
@@ -57,10 +58,6 @@ const ZOOM_KEYS: Record<string, number> = { '+': 1.25, '=': 1.25, '-': 0.8, _: 0
 
 function midpoint(a: Point, b: Point): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-}
-
-function prefersReducedMotion(): boolean {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
 
 function isIgnored(target: EventTarget | null): boolean {

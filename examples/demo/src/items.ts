@@ -1,10 +1,11 @@
-import type { Frame, SnapLine } from 'frameable-core';
+import type { Frame, SnapLine, Warp } from 'frameable-core';
 
 export type Item = {
   id: string;
   kind: 'card' | 'image' | 'note' | 'shape';
   name: string;
   frame: Frame;
+  warp?: Warp;
 };
 
 export const MIN_SIZE = 48;

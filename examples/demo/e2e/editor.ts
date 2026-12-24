@@ -6,7 +6,7 @@ export { expect };
 
 export type LayerId = 'card' | 'image' | 'note' | `layer-${number}`;
 
-export type FieldName = 'x' | 'y' | 'width' | 'height' | 'rotation';
+export type FieldName = 'x' | 'y' | 'width' | 'height' | 'rotation' | 'skewX' | 'skewY';
 
 export const LAYERS = ['card', 'image', 'note'] as const satisfies readonly LayerId[];
 
@@ -69,7 +69,7 @@ export class Editor {
         y: parseFloat(top),
         width: parseFloat(width),
         height: parseFloat(height),
-        rotation: Number(/rotate\((.+)deg\)/.exec(transform)?.[1] ?? 0),
+        rotation: Number(/rotate\(([^)]+)deg\)/.exec(transform)?.[1] ?? 0),
       };
     });
   }

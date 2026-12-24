@@ -1,5 +1,6 @@
 export { Surface, useSurface, measureSurface } from './Surface';
 export type { SurfaceHandle, SurfaceProps } from './Surface';
+export type { Inertia } from 'frameable-interactions';
 export { useFrame } from './useFrame';
 export type {
   UseFrameOptions,
@@ -44,5 +45,15 @@ export type {
   UseViewportOptions,
   UseViewportResult,
 } from './useViewport';
+export { useSortable } from './useSortable';
+export type {
+  SortItemProps,
+  SortTransaction,
+  UseSortableOptions,
+  UseSortableResult,
+} from './useSortable';
+export { describeSort } from 'frameable-interactions';
+export { useWarp } from './useWarp';
+export type { CornerProps, UseWarpOptions, UseWarpResult, WarpTransaction } from './useWarp';
 export { usePinch } from './usePinch';
 export type { UsePinchOptions, UsePinchResult, PinchController, PinchProps } from './usePinch';

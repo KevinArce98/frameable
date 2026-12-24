@@ -14,7 +14,7 @@ Headless hooks for React and Vue that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![21.1 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-21.1%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
+[![27.3 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-27.3%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
 [![types included](https://img.shields.io/npm/types/frameable?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![MIT license](https://img.shields.io/npm/l/frameable?color=2454ff&labelColor=0b1020)](LICENSE)
 
@@ -112,6 +112,10 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 | Transform many elements as one                         | [`useGroup`](docs/api.md#usegroupoptions-and-transformer)                                   |
 | Draw a new element by dragging                         | [`useDraw`](docs/api.md#usedrawoptions)                                                     |
 | Drag a copy with `Alt`                                 | [`onDuplicate`](docs/api.md#duplicating)                                                    |
+| Skew an element                                        | [`getSkewProps`](docs/api.md#skew)                                                          |
+| Move the four corners of an element                    | [`useWarp`](docs/api.md#usewarpoptions)                                                     |
+| Let a thrown element slow down and stop                | [`inertia`](docs/api.md#inertia)                                                            |
+| Reorder lists and move items between them              | [`useSortable`](docs/api.md#usesortableoptions)                                             |
 | Snap to a grid, other frames, a container, equal gaps  | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](docs/api.md#snapping)       |
 | Snap to guide lines or to the angle of other frames    | [`snapToLines`, `snapToRotation`](docs/api.md#snapping)                                     |
 | Draw the alignment guides                              | [`Guides`](docs/api.md#guides)                                                              |
@@ -172,20 +176,20 @@ useFrame({
 | Keyboard                    | Move, resize, rotate and select | No                       | No                             | Arrow keys drag       |
 | Drag under a scaled parent  | Follows the pointer             | Follows the pointer      | Follows it if you pass `scale` | You convert the delta |
 | Drag under a rotated parent | Follows the pointer             | Follows the pointer      | Drifts                         | You convert the delta |
-| Size, min+gzip              | 21.1 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
+| Size, min+gzip              | 27.3 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
 | Last release                | Dec 2026                        | Dec 2023                 | Dec 2026                       | Mar 2024              |
 
-Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 7.9 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
+Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 9.4 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
 
 Pick something else when it fits better:
 
-- **Sortable lists and drop zones:** `@dnd-kit/react` or `pragmatic-drag-and-drop`. They answer "where in this list does this go". Frameable answers "what are the coordinates of this thing now".
-- **Warping, clipping and rounded corner handles:** `react-moveable` has them. Frameable does not.
+- **Drop zones, dropped files and lists that the page lays out:** `@dnd-kit/react` or `pragmatic-drag-and-drop`. `useSortable` reorders items whose frames you know. It has no generic drop targets and does not measure your elements.
+- **Clipping and rounded corner handles:** `react-moveable` has them. Frameable does not.
 - **One resizable window that never rotates:** `react-rnd` is smaller and does the job.
 
 ## Where it is going
 
-`0.4` adds `useViewport`, `useDraw`, flipping, duplicating and changes from code, and `1.0` freezes the API. The [changelog](CHANGELOG.md) lists what each release changed.
+`0.4` adds `useViewport`, `useDraw`, `useSortable`, `useWarp`, skew, inertia, flipping, duplicating and changes from code, and `1.0` freezes the API. The [changelog](CHANGELOG.md) lists what each release changed.
 
 The design started from the open issues of the libraries above. [RFC 001](RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
 

@@ -8,6 +8,8 @@ export type Frame = {
   rotation: number;
   flipX?: boolean;
   flipY?: boolean;
+  skewX?: number;
+  skewY?: number;
 };
 
 export type Handle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
@@ -16,7 +18,7 @@ export type Matrix = { a: number; b: number; c: number; d: number; e: number; f:
 
 export type Viewport = { zoom?: number; pan?: Point };
 
-export type Operation = 'move' | 'resize' | 'rotate';
+export type Operation = 'move' | 'resize' | 'rotate' | 'skew';
 
 export type TransactionKind = Operation | 'select' | 'pinch';
 

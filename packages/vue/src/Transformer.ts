@@ -1,7 +1,7 @@
-import { HANDLES, handleCursor } from 'frameable-core';
+import { HANDLES, SKEW_HANDLES, handleCursor } from 'frameable-core';
 import type { Constraints, Frame, Guide, Handle, Snapper, Transaction } from 'frameable-core';
 import { EMPTY_FRAME } from 'frameable-interactions';
-import type { KeyboardSteps, SurfaceHandle } from 'frameable-interactions';
+import type { Inertia, KeyboardSteps, SurfaceHandle } from 'frameable-interactions';
 import { computed, defineComponent, h, mergeProps, onBeforeUnmount, toRefs, watch } from 'vue';
 import type { PropType } from 'vue';
 import type { PublicComponent } from './component';
@@ -14,6 +14,7 @@ export type TransformerProps = {
   controller?: FrameController | undefined;
   handles?: readonly Handle[] | undefined;
   rotate?: boolean | undefined;
+  skew?: boolean | undefined;
   draggable?: boolean | undefined;
   zoom?: number | undefined;
   constraints?: Constraints | undefined;
@@ -24,6 +25,7 @@ export type TransformerProps = {
   interactiveSelector?: string | false | undefined;
   modifiers?: boolean | undefined;
   keyboardSteps?: KeyboardSteps | undefined;
+  inertia?: Inertia | undefined;
   label?: string | undefined;
   surface?: SurfaceHandle | null | undefined;
   'onUpdate:frame'?: ((frame: Frame) => void) | undefined;
@@ -39,6 +41,7 @@ const component = defineComponent({
     controller: Object as PropType<FrameController>,
     handles: { type: Array as PropType<readonly Handle[]>, default: () => HANDLES },
     rotate: { type: Boolean, default: true },
+    skew: Boolean,
     draggable: { type: Boolean, default: true },
     zoom: { type: Number, default: 1 },
     constraints: Object as PropType<Constraints>,
@@ -53,6 +56,7 @@ const component = defineComponent({
     modifiers: { type: Boolean, default: true },
     keyboardSteps: Object as PropType<KeyboardSteps>,
     onDuplicate: Function as PropType<(transaction: Transaction) => void>,
+    inertia: { type: [Boolean, Object] as PropType<Inertia>, default: undefined },
     label: String,
     surface: Object as PropType<SurfaceHandle | null>,
   },
@@ -82,7 +86,7 @@ const component = defineComponent({
     onBeforeUnmount(own.cancel);
 
     return () => {
-      const { controller = ownController, handles, rotate, draggable, zoom } = props;
+      const { controller = ownController, handles, rotate, skew, draggable, zoom } = props;
       const frame = controller.frame.value;
       if (!frame) return null;
       const operations = controller.operations.value;
@@ -98,6 +102,17 @@ const component = defineComponent({
       );
       const grip = { 'aria-hidden': 'true', style: { pointerEvents: 'auto' } };
       return h('div', body, [
+        skew &&
+          operations.includes('skew') &&
+          SKEW_HANDLES.map(handle =>
+            h(
+              'span',
+              mergeProps(controller.getSkewProps(handle), grip, {
+                key: `skew-${handle}`,
+                class: ['frameable-skew', `frameable-skew--${handle}`],
+              })
+            )
+          ),
         operations.includes('resize') &&
           handles.map(handle =>
             h(

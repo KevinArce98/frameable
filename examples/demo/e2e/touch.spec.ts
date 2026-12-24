@@ -190,3 +190,24 @@ test('a second finger turns a marquee into a zoom and keeps the selection empty'
   await fingers.lift();
   await editor.expectSelection();
 });
+
+test('a second finger turns the drag of a sortable card into a zoom', async ({
+  editor,
+  fingers,
+}) => {
+  await editor.turnOn('Sortable board');
+  await editor.click({ x: 1150, y: 700 });
+  await editor.expectSelection();
+  const { zoom } = await editor.viewport();
+  const card = editor.page.getByRole('group', { name: 'Write docs', exact: true });
+  const from = await editor.centerOf(card);
+  await fingers.press(from);
+  await fingers.glideTo(shifted(from, 0, 60));
+  await expect(card).toHaveCSS('transition-duration', '0s');
+  await fingers.press(shifted(from, 100, 60));
+  await fingers.glideTo(shifted(from, 0, 60), shifted(from, 200, 60));
+  await expect.poll(async () => (await editor.viewport()).zoom / zoom).toBeCloseTo(2, 1);
+  await expect(editor.log.first()).toContainText('cancel');
+  await fingers.lift();
+  await expect(editor.log).toHaveCount(2);
+});

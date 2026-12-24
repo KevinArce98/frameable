@@ -331,7 +331,7 @@ describe('useFrame options', () => {
   it('lists the allowed operations reactively', () => {
     const constraints = ref<Constraints>({});
     const { result } = setup({ constraints });
-    expect(result.operations.value).toEqual(['move', 'resize', 'rotate']);
+    expect(result.operations.value).toEqual(['move', 'resize', 'rotate', 'skew']);
     constraints.value = { operations: ['resize'] };
     expect(result.operations.value).toEqual(['resize']);
   });

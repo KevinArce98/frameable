@@ -1,4 +1,5 @@
 import { aabb } from './geometry';
+import { isSkewed } from './shear';
 import { snapResize } from './snap';
 import type { Axis, Frame, Guide, SnapContext, Snapper, SnapResult } from './types';
 
@@ -121,7 +122,8 @@ function edgesAtEqualGaps(candidate: Box, boxes: Box[], axis: Axis, isOppositeEd
 
 function snapResizeToSpacing(candidate: Frame, ctx: SnapContext, boxes: Box[]): SnapResult | null {
   if (!ctx.handle) return null;
-  const isOppositeEdgeFixed = !ctx.modifiers?.alt && candidate.rotation % 90 === 0;
+  const isOppositeEdgeFixed =
+    !ctx.modifiers?.alt && candidate.rotation % 90 === 0 && !isSkewed(candidate);
   const box = toBox(candidate);
   const spacing = {
     x: edgesAtEqualGaps(box, boxes, 'x', isOppositeEdgeFixed),

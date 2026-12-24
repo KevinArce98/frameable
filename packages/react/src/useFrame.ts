@@ -5,11 +5,12 @@ import type {
   Guide,
   Handle,
   Operation,
+  SkewHandle,
   Snapper,
   Transaction,
 } from 'frameable-core';
 import { IDLE_FRAME, allowedOperations, createFrameController } from 'frameable-interactions';
-import type { KeyboardSteps, SurfaceHandle } from 'frameable-interactions';
+import type { Inertia, KeyboardSteps, SurfaceHandle } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent, RefObject } from 'react';
 import { useSurface } from './Surface';
@@ -30,6 +31,7 @@ export type UseFrameOptions = {
   modifiers?: boolean;
   keyboardSteps?: KeyboardSteps;
   onDuplicate?: (transaction: Transaction) => void;
+  inertia?: Inertia;
   label?: string;
   surface?: RefObject<SurfaceHandle | null>;
 };
@@ -64,6 +66,7 @@ export type UseFrameResult = {
   getDragProps: () => PointerProps;
   getHandleProps: (handle: Handle) => PointerProps;
   getRotateProps: () => PointerProps;
+  getSkewProps: (handle: SkewHandle) => PointerProps;
   getKeyboardProps: () => KeyboardProps;
 };
 
@@ -100,6 +103,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       getDragProps: () => pointerProps('move'),
       getHandleProps: (handle: Handle) => pointerProps('resize', handle),
       getRotateProps: () => pointerProps('rotate'),
+      getSkewProps: (handle: SkewHandle) => pointerProps('skew', handle),
     };
   }, [controller]);
 

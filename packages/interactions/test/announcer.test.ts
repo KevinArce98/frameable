@@ -26,6 +26,16 @@ describe('describeTransaction', () => {
       'Moved to 15, 10',
     ],
     ['stays silent at the end of a click', { phase: 'end' }, null],
+    [
+      'reports the end of a skew',
+      {
+        kind: 'skew',
+        phase: 'end',
+        delta: { skewX: 12.4 },
+        frame: { ...start, skewX: 12.4, skewY: 0 },
+      },
+      'Skewed to x 12, y 0 degrees',
+    ],
   ])('%s', (_, overrides, message) => {
     expect(describeTransaction(transaction(overrides))).toBe(message);
   });

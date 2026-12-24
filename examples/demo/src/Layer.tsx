@@ -1,6 +1,6 @@
 import { HANDLES, handleCursor } from 'frameable-core';
 import type { Constraints, Frame, Guide, Snapper, Transaction } from 'frameable-core';
-import { toFlipTransform, toStyle, useFrame } from 'frameable';
+import { toFlipTransform, toWarpedStyle, useFrame } from 'frameable';
 import type {
   PinchController,
   SelectionItemProps,
@@ -59,6 +59,7 @@ export function Layer({
   pinch,
   constraints,
   snap,
+  inertia,
   onChange,
   onTransaction,
   onDuplicate,
@@ -72,6 +73,7 @@ export function Layer({
   pinch: Transaction | null;
   constraints: Constraints;
   snap: Snapper[];
+  inertia: boolean;
   onChange: (id: string, frame: Frame) => void;
   onTransaction: (transaction: Transaction) => void;
   onDuplicate: (copies: { id: string; initial: Frame }[]) => void;
@@ -85,6 +87,7 @@ export function Layer({
     onDuplicate: ({ initial }) => onDuplicate([{ id: item.id, initial }]),
     constraints,
     snap,
+    inertia,
     label: item.name,
   });
 
@@ -117,7 +120,7 @@ export function Layer({
       {...drag}
       {...(keyboard ?? ownKeyboard)}
       {...itemProps}
-      style={{ ...toStyle(item.frame), ...drag.style }}
+      style={{ ...toWarpedStyle(item.frame, item.warp), ...drag.style }}
     >
       <LayerContent item={item} />
       {showHandles &&

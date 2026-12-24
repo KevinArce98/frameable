@@ -1,4 +1,5 @@
 import {
+  addSample,
   applyBounds,
   center,
   frameDelta,
@@ -12,6 +13,7 @@ import {
   runSnappers,
   satisfiesConstraints,
   screenToSurface,
+  skew,
 } from 'frameable-core';
 import type {
   Axis,
@@ -23,6 +25,8 @@ import type {
   Modifiers,
   Operation,
   Point,
+  PointSample,
+  SkewHandle,
   Snapper,
   SnapResult,
   Transaction,
@@ -40,6 +44,8 @@ import {
   tryRelease,
 } from './events';
 import type { FocusInput, KeyInput, PointerInput } from './events';
+import { planGlide, startGlide } from './inertia';
+import type { Inertia } from './inertia';
 import type { Host, SurfaceHandle } from './surface';
 
 export type KeyboardSteps = {
@@ -62,6 +68,7 @@ export type FrameOptions = {
   modifiers?: boolean | undefined;
   keyboardSteps?: KeyboardSteps | undefined;
   onDuplicate?: ((transaction: Transaction) => void) | undefined;
+  inertia?: Inertia | undefined;
 };
 
 export type FrameState = { transaction: Transaction | null; guides: Guide[] };
@@ -97,6 +104,8 @@ type PointerSession = SessionBase & {
   startAngle: number;
   point: Point | null;
   raf: number;
+  samples: PointSample[];
+  stopGlide: (() => void) | null;
   stopEdgePan: () => void;
   unsubscribe: () => void;
 };
@@ -115,13 +124,30 @@ export const IDLE_FRAME: FrameState = { transaction: null, guides: [] };
 
 const ROTATION_KEYS: Record<string, 1 | -1> = { '[': -1, '{': -1, ']': 1, '}': 1 };
 
-const ALL_OPERATIONS: readonly Operation[] = ['move', 'resize', 'rotate'];
+const ALL_OPERATIONS: readonly Operation[] = ['move', 'resize', 'rotate', 'skew'];
 
 let transactionCounter = 0;
 
 export function nextId(): string {
   transactionCounter += 1;
   return `t${transactionCounter}`;
+}
+
+const UNSKEWED = { skewX: 0, skewY: 0 };
+const UNFLIPPED = { flipX: false, flipY: false };
+
+export function withOptionalFieldsOf(source: Frame, frame: Frame): Frame {
+  const { skewX, skewY, flipX, flipY } = source;
+  return {
+    ...(skewX === undefined && skewY === undefined ? {} : UNSKEWED),
+    ...(flipX === undefined && flipY === undefined ? {} : UNFLIPPED),
+    ...frame,
+  };
+}
+
+function startingFrame(kind: Operation, frame: Frame, constraints: Constraints | undefined): Frame {
+  if (kind === 'skew') return { ...UNSKEWED, ...frame };
+  return kind === 'resize' && constraints?.flip ? { ...UNFLIPPED, ...frame } : frame;
 }
 
 function keyboardSession(kind: Operation, frame: Frame, modifiers: Modifiers): KeyboardSession {
@@ -144,7 +170,8 @@ const RESIZED_FIELDS = ['width', 'height', 'flipX', 'flipY'];
 
 export function kindOfChange(delta: Partial<Frame>): Operation {
   if (RESIZED_FIELDS.some(field => field in delta)) return 'resize';
-  return 'rotation' in delta ? 'rotate' : 'move';
+  if ('rotation' in delta) return 'rotate';
+  return 'skewX' in delta || 'skewY' in delta ? 'skew' : 'move';
 }
 
 function transactionOf(
@@ -265,6 +292,14 @@ function resultAt(s: PointerSession, point: Point, options: FrameOptions): SnapR
   } else if (s.kind === 'resize' && s.handle) {
     lockedRatio = lockedRatioFor(s.initial, constraints, modifiers);
     frame = resizeWithin(s.initial, s.handle, delta, constraints, modifiers);
+  } else if (s.kind === 'skew') {
+    frame = skew(s.initial, {
+      handle: s.handle as SkewHandle,
+      delta,
+      fromCenter: modifiers.alt,
+      ...(modifiers.shift ? { step: 15 } : {}),
+      ...(constraints?.bounds ? { bounds: constraints.bounds } : {}),
+    });
   } else {
     const to = s.initial.rotation + pointerAngle(center(s.initial), point) - s.startAngle;
     const step = modifiers.shift ? 15 : constraints?.rotationStep;
@@ -353,6 +388,7 @@ export function createFrameController({
     if (s.source === 'pointer') {
       if (s.raf) cancelAnimationFrame(s.raf);
       s.stopEdgePan();
+      s.stopGlide?.();
       s.unsubscribe();
       tryRelease(s.target, s.pointerId);
     }
@@ -370,15 +406,39 @@ export function createFrameController({
     emit(transaction);
   };
 
-  const cancel = () => finish('cancel');
+  const isGliding = () => session?.source === 'pointer' && session.stopGlide !== null;
+
+  const cancel = () => finish(isGliding() ? 'end' : 'cancel');
+
+  const glide = (s: PointerSession): boolean => {
+    const { point } = s;
+    const path = s.kind === 'move' ? planGlide(s.samples, s.matrix, options().inertia) : null;
+    if (!point || !path) return false;
+    const frameAt = ({ x, y }: Point) =>
+      resultAt(s, { x: point.x + x, y: point.y + y }, options()).frame;
+    const resting = frameAt(path.offset);
+    if (framesEqual(frameAt({ x: 0, y: 0 }), resting)) return false;
+    if (s.raf) cancelAnimationFrame(s.raf);
+    s.stopEdgePan();
+    s.stopGlide = startGlide(path, {
+      onStep: (offset, isLast) => {
+        s.point = { x: point.x + offset.x, y: point.y + offset.y };
+        if (isLast || framesEqual(frameAt(offset), resting)) finish('end');
+        else flush();
+      },
+      onPress: () => finish('end'),
+    });
+    return true;
+  };
 
   const onWindowKey = (event: KeyboardEvent) => {
     const s = session;
     if (!s) return;
     if (event.type === 'keydown' && event.key === 'Escape') {
       event.preventDefault();
-      return cancel();
+      return finish('cancel');
     }
+    if (isGliding()) return;
     const modifiers = readModifiers(event);
     if (
       s.source !== 'pointer' ||
@@ -394,6 +454,7 @@ export function createFrameController({
     const s = session;
     if (s?.source !== 'pointer') return;
     s.matrix = s.surface.getMatrix();
+    if (s.stopGlide) return;
     if (s.point) s.point = screenToSurface(s.lastScreen, s.matrix);
     schedule(s);
   };
@@ -413,7 +474,7 @@ export function createFrameController({
     event.stopPropagation();
     const target = event.currentTarget as Element;
     const { pointerId } = event;
-    const initial = currentFrame(live, renderedFrame);
+    const initial = startingFrame(kind, currentFrame(live, renderedFrame), constraints);
     if (live) finish('end');
     const currentSurface = surface();
     const matrix = currentSurface.getMatrix();
@@ -440,6 +501,8 @@ export function createFrameController({
       point: null,
       modifiers: readModifiers(event),
       raf: 0,
+      samples: [{ ...startScreen, time: performance.now() }],
+      stopGlide: null,
       stopEdgePan: () => undefined,
       unsubscribe: currentSurface.subscribe(followSurface),
     });
@@ -447,10 +510,11 @@ export function createFrameController({
 
   const track = (event: PointerInput): PointerSession | null => {
     const s = session;
-    if (s?.source !== 'pointer' || event.pointerId !== s.pointerId) return null;
+    if (s?.source !== 'pointer' || s.stopGlide || event.pointerId !== s.pointerId) return null;
     const { dragThreshold = 3 } = options();
     s.modifiers = readModifiers(event);
     s.lastScreen = clientPoint(event);
+    s.samples = addSample(s.samples, { ...s.lastScreen, time: performance.now() });
     const traveled = distance(s.startScreen, s.lastScreen);
     const wasIdle = s.point === null;
     if (!wasIdle || (traveled > 0 && traveled >= dragThreshold))
@@ -466,11 +530,13 @@ export function createFrameController({
   };
 
   const pointerUp = (event: PointerInput) => {
-    if (track(event)) finish('end');
+    const s = track(event);
+    if (s && !glide(s)) finish('end');
   };
 
   const pointerCancel = (event: PointerInput) => {
-    if (session?.source === 'pointer' && event.pointerId === session.pointerId) cancel();
+    if (session?.source !== 'pointer' || session.stopGlide) return;
+    if (event.pointerId === session.pointerId) cancel();
   };
 
   const changeAtOnce = (s: SessionBase & { source: TransactionSource }, frame: Frame) => {
@@ -484,7 +550,8 @@ export function createFrameController({
     const { disabled, frame: renderedFrame } = options();
     const live = session;
     if (disabled || live?.source === 'pointer') return;
-    const initial = currentFrame(live, renderedFrame);
+    const current = currentFrame(live, renderedFrame);
+    const initial = withOptionalFieldsOf({ ...current, ...changes }, current);
     const frame = { ...initial, ...changes };
     if (framesEqual(initial, frame)) return;
     if (live) finish('end');

@@ -58,14 +58,14 @@ const { getDragProps, getHandleProps, getKeyboardProps, getRotateProps } = useFr
 - **Results** are computed refs. Destructure them so templates unwrap them, or read `.value`.
 - **Prop getters** return an object for `v-bind`. Call them in the template. An element takes a single `v-bind` object, so combine getters with a spread. When two getters listen to the same event, use `mergeProps` from Vue, which keeps both listeners.
 - **Your own listeners** go next to `v-bind` and both run. To skip an interaction, write your listener before `v-bind` and call `event.preventDefault()` in it.
-- **Styles** need units in Vue, so `toStyle` and `guideToStyle` from this package return pixel strings. `frameable-core` returns numbers. Everything else in `frameable-core` is re-exported unchanged.
-- **Clean up** is automatic. Unmounting, stopping the effect scope or deactivating a `KeepAlive` child cancels a live interaction and restores the initial frame.
+- **Styles** need units in Vue, so `toStyle`, `toWarpedStyle` and `guideToStyle` from this package return pixel strings. `frameable-core` returns numbers. Everything else in `frameable-core` is re-exported unchanged.
+- **Clean up** is automatic. Unmounting, stopping the effect scope or deactivating a `KeepAlive` child cancels a live interaction and restores the initial frame. A frame that is already gliding by [inertia](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia) stays where it is.
 
 ## `useFrame`
 
-Same options as in React. Returns `{ frame, isActive, transaction, guides, operations, transform, cancel, getDragProps, getHandleProps, getRotateProps, getKeyboardProps }`.
+Same options as in React. Returns `{ frame, isActive, transaction, guides, operations, transform, cancel, getDragProps, getHandleProps, getRotateProps, getSkewProps, getKeyboardProps }`.
 
-`keyboardSteps` takes a ref or a getter. `onDuplicate` is a plain callback, and passing it is what turns `Alt` + drag into a copy.
+`keyboardSteps` and `inertia` take a ref or a getter. `onDuplicate` is a plain callback, and passing it is what turns `Alt` + drag into a copy.
 
 Frames may be replaced or mutated in place. `onChange: next => Object.assign(item.frame, next)` works with a reactive store.
 
@@ -173,6 +173,59 @@ import 'frameable-vue/transformer.css';
 ```
 
 The callbacks of React are events here: `update:frame`, `transaction` and `guidesChange`. `@duplicate` turns on `Alt` + drag to copy. With the props of a group, use the callbacks of `useGroup` instead. The default slot replaces `children`.
+
+## `useWarp`
+
+```vue
+<script setup lang="ts">
+const warp = ref<Warp>({});
+const { corners, getCornerProps } = useWarp({
+  frame,
+  warp,
+  surface,
+  onChange: next => (warp.value = next),
+});
+</script>
+
+<template>
+  <div :style="toWarpedStyle(frame, warp)" />
+  <span
+    v-for="(corner, index) in CORNERS"
+    :key="corner"
+    v-bind="getCornerProps(corner)"
+    class="corner"
+    :style="{ left: `${corners[index].x}px`, top: `${corners[index].y}px` }"
+  />
+</template>
+```
+
+## `useSortable`
+
+```vue
+<script setup lang="ts">
+const { activeId, draggedFrame, getItemProps } = useSortable({
+  lists,
+  getFrame: item => frames.value.get(item.id)!,
+  onChange: next => (lists.value = next),
+  surface,
+});
+const frameOf = item =>
+  (activeId.value === item.id && draggedFrame.value) || frames.value.get(item.id);
+</script>
+
+<template>
+  <template v-for="list in lists" :key="list.id">
+    <div
+      v-for="item in list.items"
+      :key="item.id"
+      v-bind="getItemProps(item)"
+      :style="toStyle(frameOf(item))"
+    />
+  </template>
+</template>
+```
+
+Same options as in React. `lists`, `dragThreshold`, `disabled` and `interactiveSelector` take refs or getters. `getFrame`, `getId` and `getLabel` are plain functions.
 
 ## `usePinch`
 

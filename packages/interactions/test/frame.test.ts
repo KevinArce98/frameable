@@ -162,8 +162,35 @@ describe('flipping', () => {
     });
     pointer(handle, 'down', 110, 60);
     pointer(handle, 'up', -40, 60);
-    expect(frame()).toEqual({ ...start, x: -40, width: 50, flipX: true });
+    expect(frame()).toEqual({ ...start, x: -40, width: 50, flipX: true, flipY: false });
     expect(handles).toEqual(['sw']);
+  });
+
+  it('undoes itself in a frame that the app mutates in place', async () => {
+    const { controller, frame, onTransaction } = setup({ constraints: { flip: true } });
+    const stored: Frame = { ...start };
+    const handle = elementWith({
+      pointerdown: event => controller.pointerDown('resize', event, 'e'),
+      pointermove: controller.pointerMove,
+    });
+    pointer(handle, 'down', 110, 35);
+    pointer(handle, 'move', -40, 35);
+    await nextFrame();
+    expect(Object.assign(stored, frame())).toMatchObject({ flipX: true });
+    pointer(handle, 'move', 90, 35);
+    await nextFrame();
+    expect(Object.assign(stored, frame())).toEqual({
+      ...start,
+      width: 80,
+      flipX: false,
+      flipY: false,
+    });
+    controller.cancel();
+    expect(onTransaction.mock.lastCall?.[0].initial).toEqual({
+      ...start,
+      flipX: false,
+      flipY: false,
+    });
   });
 
   it('does not happen from the keyboard', () => {
@@ -191,6 +218,17 @@ describe('transform', () => {
     expect(onTransaction.mock.lastCall?.[0].kind).toBe('resize');
     controller.transform({ flipX: true });
     expect(onTransaction.mock.lastCall?.[0].kind).toBe('resize');
+  });
+
+  it('is a skew with both fields when only the skew changes', () => {
+    const { controller, frame, onTransaction } = setup();
+    controller.transform({ skewX: 10 });
+    expect(frame()).toEqual({ ...start, skewX: 10, skewY: 0 });
+    expect(onTransaction.mock.lastCall?.[0]).toMatchObject({
+      kind: 'skew',
+      initial: { ...start, skewX: 0, skewY: 0 },
+      delta: { skewX: 10 },
+    });
   });
 
   it('skips a change to the same frame, a live drag and a disabled frame', () => {
@@ -263,7 +301,7 @@ describe('duplicating', () => {
 
 describe('allowedOperations', () => {
   it('reads a missing list as everything and an empty one as nothing', () => {
-    expect(allowedOperations(undefined)).toEqual(['move', 'resize', 'rotate']);
+    expect(allowedOperations(undefined)).toEqual(['move', 'resize', 'rotate', 'skew']);
     expect(allowedOperations([])).toEqual([]);
     expect(allowedOperations(['rotate'])).toEqual(['rotate']);
   });
