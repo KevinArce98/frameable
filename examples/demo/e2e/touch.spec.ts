@@ -82,7 +82,8 @@ test('Escape cancels a pinch', async ({ editor, fingers, page }) => {
 });
 
 test('a second finger turns a drag into a pinch without a jump', async ({ editor, fingers }) => {
-  const from = shifted(await editor.centerOf(editor.layer('card')), -60, 25);
+  const title = editor.layer('card').locator('.layer__title');
+  const from = shifted(await editor.centerOf(title), -60, 0);
   await fingers.press(from);
   await fingers.glideTo(shifted(from, 30, 20));
   await expect.poll(() => editor.frame('card')).toMatchObject({ x: 126, y: 116 });
