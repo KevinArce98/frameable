@@ -7,23 +7,43 @@ import {
   snapToBounds,
   snapToFrames,
   snapToGrid,
+  snapToLines,
+  snapToRotation,
   snapToSpacing,
   toStyle,
   useAnnouncer,
+  useDraw,
   useGroup,
   usePinch,
   useSelection,
   useViewport,
 } from 'frameable';
-import type { GroupUpdate, SurfaceHandle } from 'frameable';
+import type { GroupUpdate, Rearrange, SurfaceHandle } from 'frameable';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { version } from '../../../packages/react/package.json';
 import { ArrangeButtons, NumberField, Toggle } from './controls';
 import type { Axis } from './controls';
 import { formatMeasurement, formatPoint, round } from './format';
-import { CheckIcon, CopyIcon, FitIcon, GithubIcon, MinusIcon, PlusIcon, ResetIcon } from './icons';
-import { ARTBOARD, EMPTY_FRAME, MIN_SIZE, initialItems } from './items';
+import {
+  CheckIcon,
+  CopyIcon,
+  DrawIcon,
+  FitIcon,
+  GithubIcon,
+  MinusIcon,
+  PlusIcon,
+  ResetIcon,
+} from './icons';
+import {
+  ARTBOARD,
+  EMPTY_FRAME,
+  GUIDE_LINES,
+  MIN_SIZE,
+  addCopies,
+  addShape,
+  initialItems,
+} from './items';
 import { Layer } from './Layer';
 import type { LayerActivity } from './Layer';
 import { KeyboardShortcuts, TransactionLog } from './panels';
@@ -31,6 +51,7 @@ import { KeyboardShortcuts, TransactionLog } from './panels';
 const ZOOM_LIMITS = { minZoom: 0.25, maxZoom: 4 };
 const HOME: Required<Viewport> = { zoom: 1, pan: { x: 0, y: 0 } };
 const GRID = 24;
+const FIT = { padding: 64, duration: 240 };
 
 export function App() {
   const [items, setItems] = useState(initialItems);
@@ -39,8 +60,11 @@ export function App() {
   const [cssZoom, setCssZoom] = useState(false);
   const [grid, setGrid] = useState(false);
   const [snapLayers, setSnapLayers] = useState(false);
+  const [guideLines, setGuideLines] = useState(false);
   const [keepInside, setKeepInside] = useState(false);
   const [lockAspect, setLockAspect] = useState(false);
+  const [flip, setFlip] = useState(false);
+  const [drawing, setDrawing] = useState(false);
   const [activities, setActivities] = useState<Record<string, LayerActivity>>({});
   const [livePinch, setLivePinch] = useState<Transaction | null>(null);
   const [log, setLog] = useState<Transaction[]>([]);
@@ -49,7 +73,12 @@ export function App() {
   const [dragging, setDragging] = useState(false);
   const surface = useRef<SurfaceHandle>(null);
   const { zoom, pan } = viewport;
-  const { panState, zoomTo, fit } = useViewport({
+  const {
+    panState,
+    zoomTo,
+    fit,
+    cancel: stopZoom,
+  } = useViewport({
     ...ZOOM_LIMITS,
     viewport,
     onChange: setViewport,
@@ -72,6 +101,10 @@ export function App() {
     setItems(list => list.map(item => (item.id === id ? { ...item, frame } : item)));
   }, []);
 
+  const duplicate = useCallback((copies: { id: string; initial: Frame }[]) => {
+    setItems(list => addCopies(list, copies));
+  }, []);
+
   const applyUpdates = useCallback((updates: GroupUpdate[]) => {
     const frames = new Map(updates.map(update => [update.id, update.frame]));
     setItems(list =>
@@ -90,9 +123,10 @@ export function App() {
     () => ({
       minWidth: MIN_SIZE,
       minHeight: MIN_SIZE,
+      ...(flip ? { flip } : {}),
       ...(keepInside ? { bounds: ARTBOARD } : {}),
     }),
-    [keepInside]
+    [keepInside, flip]
   );
   const layerConstraints = useMemo<Constraints>(
     () => (lockAspect ? { ...constraints, aspectRatio: 'preserve' } : constraints),
@@ -104,18 +138,27 @@ export function App() {
       const others = items.filter(item => !excluded.includes(item.id)).map(item => item.frame);
       return [
         ...(grid ? [snapToGrid(GRID)] : []),
+        ...(guideLines ? [snapToLines(GUIDE_LINES)] : []),
         ...(snapLayers
-          ? [snapToFrames(others), snapToSpacing(others), snapToBounds(ARTBOARD)]
+          ? [
+              snapToFrames(others),
+              snapToSpacing(others),
+              snapToBounds(ARTBOARD),
+              snapToRotation(others),
+            ]
           : []),
       ];
     },
-    [grid, snapLayers, items]
+    [grid, guideLines, snapLayers, items]
   );
 
   const sel = useSelection({
     items,
     selected,
-    onChange: setSelected,
+    onChange: ids => {
+      setSelected(ids);
+      announce(ids.length === 0 ? 'Selection cleared' : `${ids.length} selected`);
+    },
     getFrame: item => item.frame,
     surface,
   });
@@ -128,8 +171,11 @@ export function App() {
   const current = selectedItems.length === 1 ? selectedItems[0] : undefined;
   const groupSnap = useMemo(() => snapFor(selected), [snapFor, selected]);
 
-  const updateCurrent = (patch: Partial<Frame>) => {
-    if (current) onChange(current.id, { ...current.frame, ...patch });
+  const updateCurrent = (frame: Frame) => {
+    if (current) onChange(current.id, frame);
+  };
+  const editCurrent = (changes: Partial<Frame>) => {
+    if (current) activities[current.id]?.transform(changes);
   };
 
   const group = useGroup({
@@ -137,13 +183,35 @@ export function App() {
     getFrame: item => item.frame,
     onChange: applyUpdates,
     onTransaction,
+    onDuplicate: ({ members }) => duplicate(members),
     constraints,
     snap: groupSnap,
     surface,
     label: 'Selection',
   });
 
-  const guides = [...items.flatMap(item => activities[item.id]?.guides ?? []), ...group.guides];
+  const draw = useDraw({
+    constraints,
+    disabled: !drawing,
+    snap: snapFor([]),
+    surface,
+    onDraw: frame => {
+      const next = addShape(items, frame);
+      setItems(next);
+      setSelected(next.slice(-1).map(({ id }) => id));
+      setDrawing(false);
+      announce('Shape added');
+    },
+  });
+
+  const guides = [
+    ...items.flatMap(item => activities[item.id]?.guides ?? []),
+    ...group.guides,
+    ...draw.guides,
+  ];
+  const copying = [group.transaction, ...items.map(({ id }) => activities[id]?.transaction)].find(
+    transaction => transaction?.duplicate
+  );
 
   const liveController = current ? activities[current.id] : group;
   const layerPinchOptions = {
@@ -157,9 +225,10 @@ export function App() {
     ...(multiple ? group.getPinchOptions() : layerPinchOptions),
     controller: liveController ? [sel, liveController] : [sel],
     surface,
+    ...(drawing ? { disabled: true } : {}),
   });
 
-  const surfaceProps = sel.getSurfaceProps(pinch.getPinchProps());
+  const surfaceProps = sel.getSurfaceProps(draw.getDrawProps(pinch.getPinchProps()));
 
   const trackPointer = (event: PointerEvent<HTMLDivElement>) => {
     const matrix = surface.current?.getMatrix();
@@ -176,16 +245,13 @@ export function App() {
     const targets = selectedItems.length > 0 ? selectedItems : items;
     fit(
       targets.map(item => item.frame),
-      { padding: 64 }
+      FIT
     );
     announce(selectedItems.length > 0 ? 'Zoomed to the selection' : 'Zoomed to every layer');
   };
 
-  const arrange = (rearrange: (frames: Frame[]) => Frame[], message: string) => {
-    const frames = rearrange(selectedItems.map(item => item.frame));
-    applyUpdates(
-      selectedItems.map((item, index) => ({ id: item.id, frame: frames[index] ?? item.frame }))
-    );
+  const arrange = (rearrange: Rearrange, message: string) => {
+    group.arrange(rearrange);
     announce(message);
   };
   const align = (alignment: Alignment) =>
@@ -213,6 +279,16 @@ export function App() {
           <span className="brand__tagline">You own the geometry. Frameable owns the math.</span>
         </div>
         <div className="topbar__actions">
+          <button
+            type="button"
+            className="btn btn--icon"
+            aria-label="Draw a shape"
+            aria-pressed={drawing}
+            title="Draw a shape by dragging on the canvas"
+            onClick={() => setDrawing(value => !value)}
+          >
+            <DrawIcon />
+          </button>
           <div className="zoom" role="group" aria-label="Viewport zoom">
             <button
               type="button"
@@ -244,6 +320,7 @@ export function App() {
               type="button"
               className="btn btn--icon"
               onClick={() => {
+                stopZoom();
                 setViewport(HOME);
                 announce('Zoom 100%');
               }}
@@ -283,9 +360,15 @@ export function App() {
           />
           <Toggle
             label="Snap to layers"
-            hint="Edges, centers, gaps and artboard"
+            hint="Edges, centers, gaps, angles and artboard"
             checked={snapLayers}
             onChange={setSnapLayers}
+          />
+          <Toggle
+            label="Snap to guide lines"
+            hint="Two lines placed by the user"
+            checked={guideLines}
+            onChange={setGuideLines}
           />
           <Toggle
             label="Keep inside the artboard"
@@ -298,6 +381,12 @@ export function App() {
             hint="Same as holding shift while resizing"
             checked={lockAspect}
             onChange={setLockAspect}
+          />
+          <Toggle
+            label="Flip past the opposite edge"
+            hint="Mirrors the content of the layer"
+            checked={flip}
+            onChange={setFlip}
           />
         </section>
 
@@ -320,33 +409,33 @@ export function App() {
                 label="X"
                 name="x"
                 value={current.frame.x}
-                onChange={x => updateCurrent({ x })}
+                onChange={x => editCurrent({ x })}
               />
               <NumberField
                 label="Y"
                 name="y"
                 value={current.frame.y}
-                onChange={y => updateCurrent({ y })}
+                onChange={y => editCurrent({ y })}
               />
               <NumberField
                 label="W"
                 name="width"
                 value={current.frame.width}
                 min={MIN_SIZE}
-                onChange={width => updateCurrent({ width })}
+                onChange={width => editCurrent({ width })}
               />
               <NumberField
                 label="H"
                 name="height"
                 value={current.frame.height}
                 min={MIN_SIZE}
-                onChange={height => updateCurrent({ height })}
+                onChange={height => editCurrent({ height })}
               />
               <NumberField
                 label="R°"
                 name="rotation"
                 value={current.frame.rotation}
-                onChange={rotation => updateCurrent({ rotation })}
+                onChange={rotation => editCurrent({ rotation })}
                 wide
               />
             </div>
@@ -372,6 +461,7 @@ export function App() {
         className="stage"
         style={cssZoom ? { zoom: 0.6 } : undefined}
         data-dragging={dragging}
+        data-drawing={drawing}
         data-pan={panState}
       >
         <Surface
@@ -403,6 +493,15 @@ export function App() {
                 Artboard {ARTBOARD.width} × {ARTBOARD.height}
               </span>
             </div>
+            {guideLines &&
+              GUIDE_LINES.map(({ axis, position }) => (
+                <div
+                  key={axis}
+                  className={`ruler ruler--${axis}`}
+                  style={axis === 'x' ? { left: position } : { top: position }}
+                />
+              ))}
+            {copying && <div className="ghost" style={toStyle(copying.initial)} />}
             {items.map(item => (
               <Layer
                 key={item.id}
@@ -416,6 +515,7 @@ export function App() {
                 snap={snapFor([item.id])}
                 onChange={onChange}
                 onTransaction={onTransaction}
+                onDuplicate={duplicate}
                 onActivity={onActivity}
               />
             ))}
@@ -423,6 +523,7 @@ export function App() {
               <Transformer {...group.getTransformerProps()} draggable={false} zoom={zoom} />
             )}
             {sel.marquee && <div className="marquee" style={toStyle(sel.marquee)} />}
+            {draw.frame && <div className="marquee" style={toStyle(draw.frame)} />}
             <Guides guides={guides} zoom={zoom} />
           </div>
         </Surface>

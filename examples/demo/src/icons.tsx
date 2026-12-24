@@ -33,6 +33,13 @@ export const MinusIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const DrawIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="4" y="4" width="12" height="12" rx="1" />
+    <path d="M20 16v6M17 19h6" />
+  </Icon>
+);
+
 export const FitIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />

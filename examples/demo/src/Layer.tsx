@@ -1,33 +1,41 @@
 import { HANDLES, handleCursor } from 'frameable-core';
 import type { Constraints, Frame, Guide, Snapper, Transaction } from 'frameable-core';
-import { toStyle, useFrame } from 'frameable';
-import type { FrameController, PinchController, SelectionItemProps } from 'frameable';
+import { toFlipTransform, toStyle, useFrame } from 'frameable';
+import type {
+  PinchController,
+  SelectionItemProps,
+  UseFrameResult,
+  UseGroupResult,
+} from 'frameable';
 import { useCallback, useEffect } from 'react';
 import type { FocusEvent } from 'react';
 import { formatMeasurement } from './format';
 import { ImageIcon } from './icons';
 import type { Item } from './items';
 
-export type LayerActivity = PinchController & { guides: Guide[] };
+export type LayerActivity = PinchController &
+  Pick<UseFrameResult, 'transform'> & { guides: Guide[] };
 
 function LayerContent({ item }: { item: Item }) {
+  const style = { transform: toFlipTransform(item.frame) };
+  if (item.kind === 'shape') return <div className="layer__body" style={style} />;
   if (item.kind === 'image') {
     return (
-      <div className="layer__body">
+      <div className="layer__body" style={style}>
         <ImageIcon size={32} />
       </div>
     );
   }
   if (item.kind === 'note') {
     return (
-      <div className="layer__body">
+      <div className="layer__body" style={style}>
         <div className="layer__title">Sticky note</div>
         <p className="layer__text">Drag anywhere on the note. Rotate from the handle on top.</p>
       </div>
     );
   }
   return (
-    <div className="layer__body">
+    <div className="layer__body" style={style}>
       <div className="layer__title">Pricing card</div>
       <p className="layer__text">Inputs inside a frame keep working.</p>
       <input
@@ -53,18 +61,20 @@ export function Layer({
   snap,
   onChange,
   onTransaction,
+  onDuplicate,
   onActivity,
 }: {
   item: Item;
   selected: boolean;
   showHandles: boolean;
   itemProps: SelectionItemProps;
-  group: FrameController | null;
+  group: UseGroupResult | null;
   pinch: Transaction | null;
   constraints: Constraints;
   snap: Snapper[];
   onChange: (id: string, frame: Frame) => void;
   onTransaction: (transaction: Transaction) => void;
+  onDuplicate: (copies: { id: string; initial: Frame }[]) => void;
   onActivity: (id: string, activity: LayerActivity) => void;
 }) {
   const change = useCallback((frame: Frame) => onChange(item.id, frame), [item.id, onChange]);
@@ -72,15 +82,16 @@ export function Layer({
     frame: item.frame,
     onChange: change,
     onTransaction,
+    onDuplicate: ({ initial }) => onDuplicate([{ id: item.id, initial }]),
     constraints,
     snap,
     label: item.name,
   });
 
-  const { cancel, transaction, guides } = own;
+  const { cancel, transaction, guides, transform } = own;
   useEffect(
-    () => onActivity(item.id, { cancel, transaction, guides }),
-    [item.id, cancel, transaction, guides, onActivity]
+    () => onActivity(item.id, { cancel, transaction, guides, transform }),
+    [item.id, cancel, transaction, guides, transform, onActivity]
   );
 
   const drag = (group ?? own).getDragProps();
