@@ -98,3 +98,44 @@ test('resize cursors follow the rotation', async ({ editor }) => {
   await editor.setField('rotation', 90);
   await expect(top).toHaveCSS('cursor', 'ew-resize');
 });
+
+test('Alt and a drag leave a copy behind', async ({ editor, page }) => {
+  const before = await editor.frame('image');
+  const from = await editor.centerOf(editor.layer('image'));
+  await page.keyboard.down('Alt');
+  await editor.press(from);
+  await editor.moveTo(shifted(from, 60, 80));
+  await expect(page.locator('.ghost')).toBeVisible();
+  await page.keyboard.up('Alt');
+  await expect(page.locator('.ghost')).toHaveCount(0);
+  await page.keyboard.down('Alt');
+  await editor.release();
+  await page.keyboard.up('Alt');
+  await expect(page.locator('.layer')).toHaveCount(4);
+  expect(await editor.frame('layer-4')).toEqual(before);
+  expect(await editor.frame('image')).toMatchObject({ x: before.x + 60, y: before.y + 80 });
+  await editor.expectSelection('image');
+});
+
+test('Alt and a drag copy a whole group', async ({ editor, page }) => {
+  await editor.clickLayer('image', 'Shift');
+  const before = await editor.frames();
+  const from = await editor.centerOf(editor.layer('image'));
+  await editor.drag(from, shifted(from, 40, 0), 'Alt');
+  await expect(page.locator('.layer')).toHaveCount(5);
+  expect(await editor.frame('layer-4')).toEqual(before.card);
+  expect(await editor.frame('layer-5')).toEqual(before.image);
+  await editor.expectSelection('card', 'image');
+});
+
+test('a resize past the opposite edge mirrors the content', async ({ editor, page }) => {
+  await editor.turnOn('Flip past the opposite edge');
+  const handle = await editor.centerOf(page.locator('.handle[data-frameable-handle="w"]'));
+  await editor.drag(handle, shifted(handle, 340, 0));
+  expect(await editor.frame('card')).toMatchObject({ x: 356, width: 80 });
+  const body = editor.layer('card').locator('.layer__body');
+  await expect(body).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)');
+  const back = await editor.centerOf(page.locator('.handle[data-frameable-handle="e"]'));
+  await editor.drag(back, shifted(back, -180, 0));
+  await expect(body).toHaveCSS('transform', /none|matrix\(1, 0, 0, 1, 0, 0\)/);
+});

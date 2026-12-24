@@ -4,11 +4,11 @@ import type { Frame, Point, Viewport } from 'frameable-core';
 
 export { expect };
 
-export type LayerId = 'card' | 'image' | 'note';
+export type LayerId = 'card' | 'image' | 'note' | `layer-${number}`;
 
 export type FieldName = 'x' | 'y' | 'width' | 'height' | 'rotation';
 
-export const LAYERS: readonly LayerId[] = ['card', 'image', 'note'];
+export const LAYERS = ['card', 'image', 'note'] as const satisfies readonly LayerId[];
 
 const FONTS = /fonts\.(googleapis|gstatic)\.com/;
 
@@ -74,7 +74,7 @@ export class Editor {
     });
   }
 
-  async frames(): Promise<Record<LayerId, Frame>> {
+  async frames(): Promise<Record<(typeof LAYERS)[number], Frame>> {
     const [card, image, note] = await Promise.all([
       this.frame('card'),
       this.frame('image'),
@@ -135,10 +135,12 @@ export class Editor {
     await this.page.mouse.up({ button });
   }
 
-  async drag(from: Point, to: Point) {
+  async drag(from: Point, to: Point, modifier?: 'Alt' | 'Shift') {
+    if (modifier) await this.page.keyboard.down(modifier);
     await this.press(from);
     await this.moveTo(to);
     await this.release();
+    if (modifier) await this.page.keyboard.up(modifier);
     await expect(this.active).toHaveCount(0);
   }
 

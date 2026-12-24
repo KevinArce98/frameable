@@ -58,3 +58,38 @@ test('adding a layer ends a live keyboard move', async ({ editor, page }) => {
   await page.keyboard.press('Escape');
   expect((await editor.frame('image')).x).toBe(x + 10);
 });
+
+test('Space selects the focused layer and Shift adds to the selection', async ({
+  editor,
+  page,
+}) => {
+  await editor.layer('note').focus();
+  await page.keyboard.press('Space');
+  await editor.expectSelection('note');
+  await expect(editor.status).toHaveText('1 selected');
+  await editor.layer('image').focus();
+  await page.keyboard.press('Shift+Space');
+  await editor.expectSelection('image', 'note');
+  await page.keyboard.press('Shift+Space');
+  await editor.expectSelection('note');
+});
+
+test('selects everything from the canvas and clears it with Escape', async ({ editor, page }) => {
+  await editor.click({ x: 900, y: 700 });
+  await editor.expectSelection();
+  await page.keyboard.press('ControlOrMeta+a');
+  await editor.expectSelection('card', 'image', 'note');
+  await page.keyboard.press('Escape');
+  await editor.expectSelection();
+  await expect(editor.status).toHaveText('Selection cleared');
+});
+
+test('Escape cancels a move before it clears the selection', async ({ editor, page }) => {
+  await editor.clickLayer('image');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Escape');
+  await editor.expectSelection('image');
+  await page.keyboard.press('Escape');
+  await editor.expectSelection();
+});

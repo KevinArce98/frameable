@@ -44,3 +44,13 @@ test('a pending value never reaches another layer', async ({ editor }) => {
   await expect(editor.field('width')).toHaveValue('220');
   expect(await editor.frames()).toEqual(before);
 });
+
+test('fields and alignment report programmatic transactions', async ({ editor }) => {
+  await editor.setField('x', 120);
+  await expect(editor.log.first()).toHaveText('moveendprogrammatic');
+  await editor.setField('width', 200);
+  await expect(editor.log.first()).toHaveText('resizeendprogrammatic');
+  await editor.clickLayer('image', 'Shift');
+  await editor.button('Align left').click();
+  await expect(editor.log.first()).toHaveText('moveendprogrammatic');
+});

@@ -117,7 +117,11 @@ test('a marquee reaches layers outside the view', async ({ editor, page }) => {
   await editor.expectSelection(...LAYERS);
 });
 
-test('zoom to fit shows every layer or fills the view with the selection', async ({ editor }) => {
+test('zoom to fit shows every layer or fills the view with the selection', async ({
+  editor,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await editor.click({ x: 900, y: 700 });
   await editor.expectSelection();
   await editor.button('Zoom to fit').click();
@@ -139,4 +143,35 @@ test('zoom to fit shows every layer or fills the view with the selection', async
   await expect.poll(() => editor.centerOf(editor.layer('card'))).toEqual(middle);
   await editor.button('Reset zoom and pan').click();
   await expect.poll(() => editor.viewport()).toEqual({ zoom: 1, pan: { x: 0, y: 0 } });
+});
+
+test('zoom to fit is animated', async ({ editor, page }) => {
+  const zooms = await page.evaluateHandle(() => {
+    const seen: string[] = [];
+    const content = document.querySelector('.viewport') as HTMLElement;
+    new MutationObserver(() => seen.push(content.style.transform)).observe(content, {
+      attributeFilter: ['style'],
+    });
+    return seen;
+  });
+  await editor.button('Zoom to fit').click();
+  const middle = await editor.centerOf(editor.surface);
+  await expect.poll(() => editor.centerOf(editor.layer('card'))).toEqual(middle);
+  expect(await zooms.evaluate(seen => seen.length)).toBeGreaterThan(3);
+});
+
+test('the keyboard zooms the canvas only while the focus is inside', async ({ editor, page }) => {
+  await editor.click({ x: 900, y: 700 });
+  const middle = await editor.centerOf(editor.surface);
+  const before = await contentAt(editor, middle);
+  await page.keyboard.press('ControlOrMeta+=');
+  await expect.poll(async () => (await editor.viewport()).zoom).toBe(1.25);
+  const after = await contentAt(editor, middle);
+  expect(after.x).toBeCloseTo(before.x, 0);
+  expect(after.y).toBeCloseTo(before.y, 0);
+  await page.keyboard.press('ControlOrMeta+-');
+  await page.keyboard.press('ControlOrMeta+-');
+  await expect.poll(async () => (await editor.viewport()).zoom).toBeCloseTo(0.8);
+  await page.keyboard.press('ControlOrMeta+0');
+  await expect.poll(async () => (await editor.viewport()).zoom).toBe(1);
 });

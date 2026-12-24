@@ -1,6 +1,5 @@
 import type { CDPSession } from '@playwright/test';
 import type { Point } from 'frameable-core';
-import type { LayerId } from './editor';
 import { LAYERS, test as base, expect, shifted } from './editor';
 
 const STEPS = 6;
@@ -109,7 +108,7 @@ test('a pinch on another layer selects it first', async ({ editor, fingers }) =>
 test('a pinch scales and rotates a whole group', async ({ editor, fingers }) => {
   await editor.selectAll();
   const before = await editor.frames();
-  const change = async (compare: (id: LayerId) => Promise<number>) => {
+  const change = async (compare: (id: (typeof LAYERS)[number]) => Promise<number>) => {
     const values = await Promise.all(LAYERS.map(compare));
     return values.map(value => Math.round(value * 10) / 10);
   };
@@ -147,6 +146,47 @@ test('one finger draws a marquee and a tap clears it', async ({ editor, fingers 
   await editor.expectSelection(...LAYERS);
   await fingers.lift();
   await fingers.press({ x: 1150, y: 700 });
+  await fingers.lift();
+  await editor.expectSelection();
+});
+
+test('two fingers pan and zoom the canvas when nothing is selected', async ({
+  editor,
+  fingers,
+}) => {
+  await editor.click({ x: 1150, y: 700 });
+  await editor.expectSelection();
+  const before = await editor.frames();
+  const middle = { x: 1100, y: 600 };
+  await fingers.press(...around(middle, 50));
+  await fingers.glideTo(...around(middle, 100));
+  await expect.poll(async () => (await editor.viewport()).zoom).toBeCloseTo(2, 1);
+  const { pan } = await editor.viewport();
+  await fingers.glideTo(...around(shifted(middle, -80, -40), 100));
+  await expect
+    .poll(async () => {
+      const { pan: moved } = await editor.viewport();
+      return [Math.round(moved.x - pan.x), Math.round(moved.y - pan.y)];
+    })
+    .toEqual([-80, -40]);
+  await fingers.lift();
+  expect(await editor.frames()).toEqual(before);
+  await editor.expectSelection();
+});
+
+test('a second finger turns a marquee into a zoom and keeps the selection empty', async ({
+  editor,
+  fingers,
+}) => {
+  await editor.click({ x: 1150, y: 700 });
+  await fingers.press({ x: 340, y: 80 });
+  await fingers.glideTo({ x: 700, y: 400 });
+  await expect(editor.page.locator('.marquee')).toBeVisible();
+  await fingers.press({ x: 800, y: 400 });
+  await expect(editor.page.locator('.marquee')).toHaveCount(0);
+  await editor.expectSelection();
+  await fingers.glideTo({ x: 700, y: 400 }, { x: 900, y: 400 });
+  await expect.poll(async () => (await editor.viewport()).zoom).toBeCloseTo(2, 1);
   await fingers.lift();
   await editor.expectSelection();
 });

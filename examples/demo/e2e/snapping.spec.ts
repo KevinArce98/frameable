@@ -45,3 +45,39 @@ test('keeps a layer and a group inside the artboard', async ({ editor }) => {
   expect(corner.right).toBeCloseTo(720);
   expect(corner.bottom).toBeCloseTo(552);
 });
+
+test('holding Control turns snapping off until it is released', async ({ editor, page }) => {
+  await editor.turnOn('Snap to grid');
+  const from = shifted(await editor.centerOf(editor.layer('card')), 100, 40);
+  const x = expect.poll(async () => (await editor.frame('card')).x);
+  await editor.press(from);
+  await editor.moveTo(shifted(from, 27, 0));
+  await x.toBe(120);
+  await page.keyboard.down('Control');
+  await expect.poll(async () => (await editor.frame('card')).x).toBe(123);
+  await page.keyboard.up('Control');
+  await expect.poll(async () => (await editor.frame('card')).x).toBe(120);
+  await editor.release();
+});
+
+test('snaps to the lines placed by the user', async ({ editor }) => {
+  await editor.turnOn('Snap to guide lines');
+  const from = shifted(await editor.centerOf(editor.layer('card')), 100, 40);
+  await editor.press(from);
+  await editor.moveTo(shifted(from, 26, 36));
+  await expect(editor.guides).toHaveCount(2);
+  await editor.release();
+  expect(await editor.frame('card')).toMatchObject({ x: 124, y: 130 });
+});
+
+test('snaps a rotation to the angle of another layer', async ({ editor }) => {
+  await editor.turnOn('Snap to layers');
+  const middle = await editor.centerOf(editor.layer('card'));
+  const radius = 125;
+  const at = (degrees: number) => {
+    const angle = (degrees * Math.PI) / 180;
+    return shifted(middle, radius * Math.sin(angle), -radius * Math.cos(angle));
+  };
+  await editor.drag(at(0), at(10.5));
+  expect((await editor.frame('card')).rotation).toBeCloseTo(12);
+});
