@@ -6,6 +6,7 @@ import {
   sharedRotation,
 } from 'frameable-core';
 import type { Constraints, Frame, Transaction } from 'frameable-core';
+import { withSkewFields } from './frame';
 import { idOf } from './identity';
 
 export type GroupUpdate = { id: string; frame: Frame };
@@ -122,12 +123,14 @@ export function createGroupController({
       options().onChange(moveMembers(origin.members, origin.group, group));
     };
 
-    const begin = ({ initial, frame: group }: Transaction) => {
+    const begin = ({ kind, initial, frame: group }: Transaction) => {
       const takesOver = group !== initial && !framesEqual(group, initial);
       let startMembers = members();
       if (interrupted?.group === initial) startMembers = interrupted.members;
       else if (takesOver)
         startMembers = moveMembers(startMembers, currentFrame() ?? initial, initial);
+      if (kind === 'skew')
+        startMembers = startMembers.map(({ id, frame }) => ({ id, frame: withSkewFields(frame) }));
       interrupted = null;
       origin = { members: startMembers, group: initial, dirty: takesOver };
       if (isPinch) report({ pinchedIds: memberIds(startMembers) });

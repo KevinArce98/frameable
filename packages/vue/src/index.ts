@@ -1,14 +1,17 @@
 export * from 'frameable-core';
-export { guideToStyle, toStyle } from './style';
-export { measureSurface } from 'frameable-interactions';
+export { guideToStyle, toStyle, toWarpedStyle } from './style';
+export { describeSort, measureSurface } from 'frameable-interactions';
 export type {
   GroupMemberChange,
   GroupTransaction,
   GroupUpdate,
+  Inertia,
   AutoPan,
   PanState,
   SelectionTransaction,
+  SortTransaction,
   SurfaceHandle,
+  WarpTransaction,
 } from 'frameable-interactions';
 export { Surface } from './Surface';
 export type { SurfaceProps } from './Surface';
@@ -39,5 +42,9 @@ export { useAnnouncer } from './useAnnouncer';
 export type { LiveRegionProps, UseAnnouncerOptions, UseAnnouncerResult } from './useAnnouncer';
 export { useViewport } from './useViewport';
 export type { UseViewportOptions, UseViewportResult } from './useViewport';
+export { useSortable } from './useSortable';
+export type { SortItemProps, UseSortableOptions, UseSortableResult } from './useSortable';
+export { useWarp } from './useWarp';
+export type { CornerProps, UseWarpOptions, UseWarpResult } from './useWarp';
 export { usePinch } from './usePinch';
 export type { PinchController, PinchProps, UsePinchOptions, UsePinchResult } from './usePinch';

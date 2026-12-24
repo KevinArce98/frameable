@@ -821,7 +821,7 @@ describe('useFrame', () => {
     };
 
     it('lists every operation by default', () => {
-      expect(renderResults()[0]?.operations).toEqual(['move', 'resize', 'rotate']);
+      expect(renderResults()[0]?.operations).toEqual(['move', 'resize', 'rotate', 'skew']);
     });
 
     it('is empty when nothing is allowed', () => {

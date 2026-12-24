@@ -20,7 +20,9 @@ it('imports and renders on a server without a window', async () => {
     useGroup,
     usePinch,
     useSelection,
+    useSortable,
     useViewport,
+    useWarp,
   } = await import('../src');
   const frame = ref({ x: 1, y: 2, width: 3, height: 4, rotation: 0 });
   const onChange = () => undefined;
@@ -33,6 +35,8 @@ it('imports and renders on a server without a window', async () => {
     const selection = useSelection({ items, getFrame, selected: ['a'], onChange });
     const { getLiveRegionProps } = useAnnouncer();
     const { panState } = useViewport({ viewport: {}, onChange });
+    const { getItemProps } = useSortable({ lists: [{ id: 'list', items }], getFrame, onChange });
+    const { getCornerProps } = useWarp({ frame, onChange });
     return () =>
       h('main', pinch.getPinchProps(), [
         h(Surface, { ...selection.getSurfaceProps(), viewport: { zoom: 2 } }, () => [
@@ -43,6 +47,8 @@ it('imports and renders on a server without a window', async () => {
         ]),
         h('div', getLiveRegionProps()),
         h('output', panState.value),
+        items.map(item => h('i', getItemProps(item))),
+        h('b', getCornerProps('nw')),
       ]);
   });
   const html = await renderToString(createSSRApp(App));
@@ -50,4 +56,6 @@ it('imports and renders on a server without a window', async () => {
   expect(html).toContain('data-frameable-selected');
   expect(html).toContain('frameable-guide');
   expect(html).toContain('<output>idle</output>');
+  expect(html).toContain('data-frameable-sortable="a"');
+  expect(html).toContain('data-frameable-corner="nw"');
 });

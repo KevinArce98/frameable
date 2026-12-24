@@ -84,7 +84,7 @@ describe('createFrameController', () => {
 
 describe('allowedOperations', () => {
   it('reads a missing list as everything and an empty one as nothing', () => {
-    expect(allowedOperations(undefined)).toEqual(['move', 'resize', 'rotate']);
+    expect(allowedOperations(undefined)).toEqual(['move', 'resize', 'rotate', 'skew']);
     expect(allowedOperations([])).toEqual([]);
     expect(allowedOperations(['rotate'])).toEqual(['rotate']);
   });

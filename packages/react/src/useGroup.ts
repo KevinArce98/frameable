@@ -56,7 +56,9 @@ function sameMembers(a: readonly GroupMember[], b: readonly GroupMember[]): bool
         Object.is(frame.y, other.frame.y) &&
         Object.is(frame.width, other.frame.width) &&
         Object.is(frame.height, other.frame.height) &&
-        Object.is(frame.rotation, other.frame.rotation)
+        Object.is(frame.rotation, other.frame.rotation) &&
+        Object.is(frame.skewX, other.frame.skewX) &&
+        Object.is(frame.skewY, other.frame.skewY)
       );
     })
   );

@@ -57,6 +57,20 @@ describe('createGroupController', () => {
     expect(states.at(-1)?.settled?.frames).toEqual(current().map(({ frame }) => frame));
   });
 
+  it('writes the skew of every member when a group skew is cancelled', () => {
+    const { own, current } = setup();
+    const initial: Frame = { ...group, skewX: 0, skewY: 0 };
+    const kind = 'skew';
+    own.transact(transaction({ kind, initial, frame: initial }));
+    own.change({ ...initial, skewX: 20 });
+    expect(current().every(({ frame }) => frame.skewX !== 0)).toBe(true);
+    own.change(initial);
+    own.transact(transaction({ kind, phase: 'cancel', initial, frame: initial }));
+    expect(current()).toEqual(
+      members.map(({ id, frame }) => ({ id, frame: { ...frame, skewX: 0, skewY: 0 } }))
+    );
+  });
+
   it('hands an interrupted drag over to a pinch without losing its origin', () => {
     const { own, pinch, onTransaction, current } = setup();
     own.transact(transaction({}));

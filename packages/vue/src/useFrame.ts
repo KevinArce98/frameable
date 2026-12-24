@@ -4,10 +4,12 @@ import type {
   Guide,
   Handle,
   Operation,
+  SkewHandle,
   Snapper,
   Transaction,
 } from 'frameable-core';
 import { IDLE_FRAME, allowedOperations, createFrameController } from 'frameable-interactions';
+import type { Inertia } from 'frameable-interactions';
 import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
 import { cancelWhenInterrupted } from './lifecycle';
@@ -25,6 +27,7 @@ export type UseFrameOptions = {
   disabled?: MaybeRefOrGetter<boolean | undefined>;
   interactiveSelector?: MaybeRefOrGetter<string | false | undefined>;
   modifiers?: MaybeRefOrGetter<boolean | undefined>;
+  inertia?: MaybeRefOrGetter<Inertia | undefined>;
   label?: MaybeRefOrGetter<string | undefined>;
   surface?: SurfaceOption;
 };
@@ -58,6 +61,7 @@ export type UseFrameResult = {
   getDragProps: () => PointerProps;
   getHandleProps: (handle: Handle) => PointerProps;
   getRotateProps: () => PointerProps;
+  getSkewProps: (handle: SkewHandle) => PointerProps;
   getKeyboardProps: () => KeyboardProps;
 };
 
@@ -81,6 +85,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
         disabled: toValue(options.disabled),
         interactiveSelector: toValue(options.interactiveSelector),
         modifiers: toValue(options.modifiers),
+        inertia: toValue(options.inertia),
       }),
       surface: useSurfaceGetter(options.surface),
       setState: next => {
@@ -109,6 +114,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
     getDragProps: () => pointerProps('move'),
     getHandleProps: handle => pointerProps('resize', handle),
     getRotateProps: () => pointerProps('rotate'),
+    getSkewProps: handle => pointerProps('skew', handle),
     getKeyboardProps: () => ({
       tabindex: 0,
       role: 'group',
