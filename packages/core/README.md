@@ -14,7 +14,7 @@ Pure functions with no framework, no DOM and no dependencies.
 
 [![npm version](https://img.shields.io/npm/v/frameable-core?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-core)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![11.0 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-11.0%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![11.5 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-11.5%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
 [![types included](https://img.shields.io/npm/types/frameable-core?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-core)
 [![MIT license](https://img.shields.io/npm/l/frameable-core?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable-core
 ```
 
-Runs in browsers, workers and Node. The whole package is 11.0 kB min+gzip and tree-shakeable. For ready-made hooks and handles, install [`frameable`](https://www.npmjs.com/package/frameable) for React or [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) for Vue 3.
+Runs in browsers, workers and Node. The whole package is 11.5 kB min+gzip and tree-shakeable. For ready-made hooks and handles, install [`frameable`](https://www.npmjs.com/package/frameable) for React or [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) for Vue 3.
 
 ## Quick start
 

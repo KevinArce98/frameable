@@ -1,13 +1,20 @@
 'use client';
 import { HANDLES, SKEW_HANDLES, handleCursor, toStyle } from 'frameable-core';
 import type { Frame, Guide, Handle } from 'frameable-core';
-import { EMPTY_FRAME } from 'frameable-interactions';
+import { EMPTY_FRAME, roomForHandles } from 'frameable-interactions';
 import { useEffect } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
+import { compose } from './compose';
 import { useFrame } from './useFrame';
 import type { FrameController, UseFrameOptions } from './useFrame';
 
+type RootAttributes = Omit<
+  HTMLAttributes<HTMLDivElement>,
+  keyof UseFrameOptions | 'children' | 'className' | 'style' | 'draggable'
+>;
+
 type TransformerChrome = {
+  attributes?: RootAttributes | undefined;
   handles?: readonly Handle[] | undefined;
   rotate?: boolean | undefined;
   skew?: boolean | undefined;
@@ -26,7 +33,9 @@ type StandaloneProps = Omit<UseFrameOptions, 'frame'> & {
 
 type ControlledProps = { controller: FrameController; frame?: undefined };
 
-export type TransformerProps = TransformerChrome & (StandaloneProps | ControlledProps);
+export type TransformerProps = Omit<TransformerChrome, 'attributes'> &
+  RootAttributes &
+  (StandaloneProps | ControlledProps);
 
 function TransformerView({
   controller,
@@ -38,24 +47,40 @@ function TransformerView({
   className,
   style,
   children,
+  attributes = {},
 }: TransformerChrome & { controller: FrameController }) {
   const { frame, operations } = controller;
   if (!frame) return null;
   const movable = draggable && operations.includes('move');
   const drag = controller.getDragProps();
+  const keyboard = controller.getKeyboardProps();
+  const { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown, onBlur } =
+    attributes;
   const rotateProps = controller.getRotateProps();
   const classes = ['frameable-transformer', className].filter(Boolean).join(' ');
 
   return (
     <div
-      {...controller.getKeyboardProps()}
+      {...keyboard}
       {...(movable ? drag : {})}
+      {...attributes}
+      {...(movable && {
+        onPointerDown: compose(onPointerDown, drag.onPointerDown),
+        onPointerMove: compose(onPointerMove, drag.onPointerMove),
+        onPointerUp: compose(onPointerUp, drag.onPointerUp),
+        onPointerCancel: compose(onPointerCancel, drag.onPointerCancel),
+      })}
+      onKeyDown={compose(onKeyDown, keyboard.onKeyDown)}
+      onBlur={compose(onBlur, keyboard.onBlur)}
       className={classes}
       data-active={controller.isActive ? '' : undefined}
       style={{
         ...toStyle(frame),
         ...(movable ? drag.style : { pointerEvents: 'none' }),
-        ...({ '--frameable-zoom': zoom } as CSSProperties),
+        ...({
+          '--frameable-zoom': zoom,
+          '--frameable-room': roomForHandles(frame, zoom),
+        } as CSSProperties),
         ...style,
       }}
     >
@@ -105,6 +130,46 @@ function TransformerView({
   );
 }
 
+type FrameOptionProps = Omit<StandaloneProps, 'controller' | 'frame'>;
+
+function splitProps<P extends FrameOptionProps>({
+  onChange,
+  onTransaction,
+  constraints,
+  snap,
+  snapThreshold,
+  dragThreshold,
+  disabled,
+  interactiveSelector,
+  modifiers,
+  keyboardSteps,
+  onDuplicate,
+  inertia,
+  label,
+  surface,
+  onGuidesChange,
+  ...attributes
+}: P) {
+  const frameOptions = {
+    onChange,
+    onTransaction,
+    constraints,
+    snap,
+    snapThreshold,
+    dragThreshold,
+    disabled,
+    interactiveSelector,
+    modifiers,
+    keyboardSteps,
+    onDuplicate,
+    inertia,
+    label,
+    surface,
+    onGuidesChange,
+  } as FrameOptionProps;
+  return { frameOptions, attributes };
+}
+
 function StandaloneTransformer({
   frame,
   onGuidesChange,
@@ -133,7 +198,20 @@ function StandaloneTransformer({
 }
 
 export function Transformer(props: TransformerProps) {
-  const { handles, rotate, skew, draggable, zoom, className, style, children, ...rest } = props;
+  const {
+    handles,
+    rotate,
+    skew,
+    draggable,
+    zoom,
+    className,
+    style,
+    children,
+    controller,
+    frame,
+    ...rest
+  } = props;
+  const { frameOptions, attributes } = splitProps(rest as FrameOptionProps);
   const chrome: TransformerChrome = {
     handles,
     rotate,
@@ -143,7 +221,8 @@ export function Transformer(props: TransformerProps) {
     className,
     style,
     children,
+    attributes,
   };
-  if (rest.controller) return <TransformerView controller={rest.controller} {...chrome} />;
-  return <StandaloneTransformer {...(rest as StandaloneProps)} chrome={chrome} />;
+  if (controller) return <TransformerView controller={controller} {...chrome} />;
+  return <StandaloneTransformer {...frameOptions} frame={frame ?? null} chrome={chrome} />;
 }

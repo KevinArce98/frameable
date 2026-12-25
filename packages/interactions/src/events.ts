@@ -41,10 +41,16 @@ export const ITEM_ATTRIBUTE = 'data-frameable-item';
 
 export const OWNED_ELEMENT = `[${ITEM_ATTRIBUTE}], [data-frameable]`;
 
+export const KEYS_ATTRIBUTE = 'data-frameable-keys';
+
 export const NO_MODIFIERS: Modifiers = { shift: false, alt: false, meta: false, ctrl: false };
 
 export function readModifiers(event: ModifierKeys): Modifiers {
   return { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey, ctrl: event.ctrlKey };
+}
+
+export function hasCommandKey({ altKey, metaKey, ctrlKey }: ModifierKeys): boolean {
+  return altKey || metaKey || ctrlKey;
 }
 
 export function sameModifiers(a: Modifiers, b: Modifiers): boolean {

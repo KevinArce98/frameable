@@ -28,6 +28,8 @@ export type SortItemProps = {
   role: string;
   'aria-label': string;
   'aria-roledescription': string;
+  'aria-keyshortcuts': string;
+  'aria-disabled'?: true;
   onPointerDown: (event: PointerEvent<Element>) => void;
   onKeyDown: (event: KeyboardEvent<Element>) => void;
   onBlur: (event: FocusEvent<Element>) => void;
@@ -71,16 +73,18 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
         role: 'group',
         'aria-label': labelOf(item, { getId, getLabel }),
         'aria-roledescription': 'sortable item',
+        'aria-keyshortcuts': 'Enter',
+        ...(disabled ? { 'aria-disabled': true as const } : {}),
         onPointerDown: event => controller.pointerDown(item, event),
         onKeyDown: event => controller.keyDown(item, event),
         onBlur: controller.blur,
-        style: { touchAction: 'none' },
+        style: disabled ? {} : { touchAction: 'none' },
         'data-frameable': 'sort',
         'data-frameable-sortable': id,
         ...(id === activeId ? { 'data-frameable-sorting': '' as const } : {}),
       };
     },
-    [controller, activeId, getId, getLabel]
+    [controller, activeId, getId, getLabel, disabled]
   );
 
   return useMemo(

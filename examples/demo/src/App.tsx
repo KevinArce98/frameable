@@ -12,6 +12,7 @@ import {
   Guides,
   Surface,
   Transformer,
+  describeWarp,
   snapToBounds,
   snapToFrames,
   snapToGrid,
@@ -26,7 +27,13 @@ import {
   useSelection,
   useViewport,
 } from 'frameable';
-import type { GroupUpdate, PinchController, Rearrange, SurfaceHandle } from 'frameable';
+import type {
+  GroupUpdate,
+  PinchController,
+  Rearrange,
+  SurfaceHandle,
+  WarpTransaction,
+} from 'frameable';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { version } from '../../../packages/react/package.json';
@@ -116,6 +123,15 @@ export function App() {
       record(t);
     },
     [announceTransaction, record]
+  );
+
+  const onWarpTransaction = useCallback(
+    (t: WarpTransaction) => {
+      const message = describeWarp(t);
+      if (message) announce(message);
+      record(t);
+    },
+    [announce, record]
   );
 
   const onChange = useCallback((id: string, frame: Frame) => {
@@ -582,7 +598,7 @@ export function App() {
                 onChange={onChange}
                 onWarp={onWarp}
                 onTransaction={onTransaction}
-                onWarpTransaction={record}
+                onWarpTransaction={onWarpTransaction}
                 onActivity={setDistorting}
               />
             )}

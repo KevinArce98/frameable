@@ -36,6 +36,7 @@ import type {
 } from 'frameable-core';
 import { startEdgePan } from './edgePan';
 import {
+  KEYS_ATTRIBUTE,
   NO_MODIFIERS,
   clientPoint,
   distance,
@@ -512,7 +513,8 @@ export function createFrameController({
     const startScreen = clientPoint(event);
     const start = pressedAt ?? screenToSurface(startScreen, matrix);
     tryCapture(target, pointerId);
-    const focusTarget = kind === 'move' ? target : target.closest('[data-frameable="move"]');
+    const focusTarget =
+      kind === 'move' ? target : target.closest(`[${KEYS_ATTRIBUTE}], [data-frameable="move"]`);
     if (focusTarget instanceof HTMLElement && focusTarget.tabIndex >= 0)
       focusTarget.focus({ preventScroll: true });
     open({
@@ -669,8 +671,8 @@ export function createFrameController({
     }
     const direction = ROTATION_KEYS[event.key];
     if (direction && (modifiers.meta || modifiers.ctrl)) {
-      if (!allowed(constraints, 'rotate')) return;
       event.preventDefault();
+      if (!allowed(constraints, 'rotate')) return;
       const rotationStep = largeStep ? 0 : (constraints?.rotationStep ?? 0);
       const to =
         rotationStep > 0

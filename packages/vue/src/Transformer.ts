@@ -1,6 +1,6 @@
 import { HANDLES, SKEW_HANDLES, handleCursor } from 'frameable-core';
 import type { Constraints, Frame, Guide, Handle, Snapper, Transaction } from 'frameable-core';
-import { EMPTY_FRAME } from 'frameable-interactions';
+import { EMPTY_FRAME, roomForHandles } from 'frameable-interactions';
 import type { Inertia, KeyboardSteps, SurfaceHandle } from 'frameable-interactions';
 import { computed, defineComponent, h, mergeProps, onBeforeUnmount, toRefs, watch } from 'vue';
 import type { PropType } from 'vue';
@@ -97,7 +97,11 @@ const component = defineComponent({
         {
           class: 'frameable-transformer',
           'data-active': controller.isActive.value ? '' : undefined,
-          style: { ...toStyle(frame), '--frameable-zoom': zoom },
+          style: {
+            ...toStyle(frame),
+            '--frameable-zoom': zoom,
+            '--frameable-room': roomForHandles(frame, zoom),
+          },
         }
       );
       const grip = { 'aria-hidden': 'true', style: { pointerEvents: 'auto' } };

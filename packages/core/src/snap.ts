@@ -1,4 +1,5 @@
 import { HANDLE_DIRECTION, aabb, normalizeAngle, resizeAround, rotateVector } from './geometry';
+import { once } from './once';
 import { isSkewed, shearVector } from './shear';
 import type { Axis, Frame, Guide, Handle, Point, SnapContext, Snapper, SnapResult } from './types';
 
@@ -254,11 +255,14 @@ export function snapResize(
   };
 }
 
-function snapToTargets(targets: Targets): Snapper {
+function snapToTargets(createTargets: () => Targets): Snapper {
+  const targetsOnce = once(createTargets);
   return (candidate, ctx) => {
     if (ctx.source === 'keyboard') return null;
-    if (ctx.kind === 'resize' && ctx.handle) return snapResize(candidate, ctx.handle, ctx, targets);
+    if (ctx.kind === 'resize' && ctx.handle)
+      return snapResize(candidate, ctx.handle, ctx, targetsOnce());
     if (ctx.kind !== 'move') return null;
+    const targets = targetsOnce();
     const box = aabb(candidate);
     const snapX = nearest(
       [box.x, box.x + box.width / 2, box.x + box.width],
@@ -282,7 +286,7 @@ function snapToTargets(targets: Targets): Snapper {
 }
 
 export function snapToFrames(frames: Frame[], options: SnapToFramesOptions = {}): Snapper {
-  return snapToTargets(collectTargets(frames, options));
+  return snapToTargets(() => collectTargets(frames, options));
 }
 
 export type SnapLine = Pick<Guide, 'axis' | 'position'>;
@@ -292,7 +296,7 @@ export function snapToLines(lines: readonly SnapLine[]): Snapper {
     lines
       .filter(line => line.axis === axis)
       .map(({ position }) => ({ position, from: position, to: position }));
-  const snap = snapToTargets({ x: targetsOn('x'), y: targetsOn('y') });
+  const snap = snapToTargets(() => ({ x: targetsOn('x'), y: targetsOn('y') }));
   return (candidate, ctx) => {
     const result = snap(candidate, ctx);
     return (
@@ -310,13 +314,13 @@ export function snapToRotation(
   references: readonly (Frame | number)[],
   { threshold = 3 }: SnapToRotationOptions = {}
 ): Snapper {
-  const angles = references.map(reference =>
-    typeof reference === 'number' ? reference : reference.rotation
+  const anglesOnce = once(() =>
+    references.map(reference => (typeof reference === 'number' ? reference : reference.rotation))
   );
   return (candidate, ctx) => {
     if (ctx.kind !== 'rotate' || ctx.source === 'keyboard' || ctx.modifiers?.shift) return null;
     let nearestTurn = Infinity;
-    for (const angle of angles) {
+    for (const angle of anglesOnce()) {
       const turn = angle - candidate.rotation;
       const toParallel = turn - Math.round(turn / 90) * 90;
       if (Math.abs(toParallel) < Math.abs(nearestTurn)) nearestTurn = toParallel;

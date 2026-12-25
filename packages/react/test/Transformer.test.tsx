@@ -57,6 +57,35 @@ describe('Transformer', () => {
     HTMLElement.prototype.releasePointerCapture = vi.fn();
   });
 
+  it('passes attributes to its root and keeps its own handlers', () => {
+    const onPointerDown = vi.fn();
+    const onChange = vi.fn();
+    const { container } = render(
+      <Standalone
+        onChange={onChange}
+        id="photo"
+        data-kind="image"
+        aria-roledescription="marco móvil"
+        onPointerDown={onPointerDown}
+      />
+    );
+    const { root } = parts(container);
+    expect(root.id).toBe('photo');
+    expect(root.dataset['kind']).toBe('image');
+    expect(root.getAttribute('aria-roledescription')).toBe('marco móvil');
+    fireEvent.pointerDown(root, pointer(0, 0));
+    fireEvent.pointerUp(root, pointer(20, 0));
+    expect(onPointerDown).toHaveBeenCalledOnce();
+    expect(onChange).toHaveBeenLastCalledWith({ ...start, x: 30 });
+  });
+
+  it('focuses its root from a handle when it is not draggable', () => {
+    const { container } = render(<Standalone draggable={false} />);
+    const { root, handles } = parts(container);
+    fireEvent.pointerDown(handles[0] as HTMLElement, pointer(0, 0));
+    expect(document.activeElement).toBe(root);
+  });
+
   it('renders nothing for a null frame', () => {
     const { container } = render(<Standalone frame={null} />);
     expect(container.childElementCount).toBe(0);

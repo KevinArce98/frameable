@@ -1,4 +1,4 @@
-import { framesEqual } from 'frameable-core';
+import { center, frameDelta, framesEqual } from 'frameable-core';
 import type { Frame, Transaction, TransactionKind } from 'frameable-core';
 
 export const VISUALLY_HIDDEN = {
@@ -36,16 +36,46 @@ function describeEnd(kind: TransactionKind, frame: Frame): string {
   return `Resized to ${describeUpdate(kind, frame)}`;
 }
 
+function isMirroredBetween(initial: Frame, frame: Frame): boolean {
+  const { flipX, flipY } = frameDelta(initial, frame);
+  return flipX !== undefined || flipY !== undefined;
+}
+
+function describeResult({ kind, initial, frame }: Transaction): string {
+  if (kind === 'pinch') return describePinch(initial, frame);
+  const result = describeEnd(kind, frame);
+  return isMirroredBetween(initial, frame) ? `${result}, flipped` : result;
+}
+
+function describePinch(initial: Frame, frame: Frame): string {
+  const from = center(initial);
+  const to = center(frame);
+  const kinds: TransactionKind[] = [];
+  const hasMoved = Math.hypot(to.x - from.x, to.y - from.y) >= 0.5;
+  if (hasMoved && describeUpdate('move', initial) !== describeUpdate('move', frame))
+    kinds.push('move');
+  if (describeUpdate('resize', initial) !== describeUpdate('resize', frame)) kinds.push('resize');
+  if (describeUpdate('rotate', initial) !== describeUpdate('rotate', frame)) kinds.push('rotate');
+  return kinds.map(kind => describeEnd(kind, frame)).join('. ');
+}
+
+const KEYBOARD_START: Partial<Record<TransactionKind, string>> = {
+  move: 'Moving. Use the arrow keys, Enter to confirm, Escape to cancel.',
+  resize: 'Resizing. Use Alt and the arrow keys, Enter to confirm, Escape to cancel.',
+  rotate:
+    'Rotating. Use Command or Control and the bracket keys, Enter to confirm, Escape to cancel.',
+};
+
 export function describeTransaction(transaction: Transaction): string | null {
   const { kind, phase, source, initial, frame } = transaction;
-  if (source === 'programmatic') return null;
+  if (source === 'programmatic' || !frame) return null;
   if (phase === 'cancel') return 'Canceled';
-  if (phase === 'end') return framesEqual(initial, frame) ? null : describeEnd(kind, frame);
+  if (phase === 'end' && framesEqual(initial, frame))
+    return source === 'keyboard' ? 'No change' : null;
+  if (phase === 'end') return describeResult(transaction) || null;
   if (kind === 'pinch' && phase === 'start') return '';
   if (source !== 'keyboard') return null;
-  return phase === 'start'
-    ? 'Moving. Use the arrow keys, Enter to confirm, Escape to cancel.'
-    : describeUpdate(kind, frame);
+  return phase === 'start' ? (KEYBOARD_START[kind] ?? null) : describeUpdate(kind, frame);
 }
 
 export function distinctFrom(renderedText: string, message: string): string {

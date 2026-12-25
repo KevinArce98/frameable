@@ -8,7 +8,7 @@
   --border-strong: #475569;
   --fg: #f8fafc;
   --fg-muted: #94a3b8;
-  --fg-subtle: #64748b;
+  --fg-subtle: #8493a8;
   --accent: #2454ff;
   --accent-hover: #3d68ff;
   --accent-strong: #5b80ff;
@@ -663,7 +663,7 @@ kbd {
   position: absolute;
   width: 24px;
   height: 24px;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(calc(1 / var(--zoom, 1)));
   display: grid;
   place-items: center;
 }
@@ -719,10 +719,10 @@ kbd {
 .rotate {
   position: absolute;
   left: 50%;
-  top: -30px;
+  top: calc(-30px / var(--zoom, 1));
   width: 28px;
   height: 28px;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(calc(1 / var(--zoom, 1)));
   display: grid;
   place-items: center;
   cursor: crosshair;

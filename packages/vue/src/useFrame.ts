@@ -49,6 +49,9 @@ export type KeyboardProps = {
   role: string;
   'aria-label': string;
   'aria-roledescription': string;
+  'aria-keyshortcuts': string;
+  'aria-disabled'?: true;
+  'data-frameable-keys': '';
   onKeydown: (event: KeyboardEvent) => void;
   onBlur: (event: FocusEvent) => void;
 };
@@ -97,14 +100,15 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
         state.value = next;
       },
     });
-  cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
+  const isDisabled = () => Boolean(toValue(options.disabled));
+  cancelWhenInterrupted(isDisabled, cancel);
 
   const pointerProps = (kind: Operation, handle?: Handle): PointerProps => ({
     onPointerdown: event => pointerDown(kind, event, handle),
     onPointermove: pointerMove,
     onPointerup: pointerUp,
     onPointercancel: pointerCancel,
-    style: { touchAction: 'none' },
+    style: isDisabled() ? {} : { touchAction: 'none' },
     'data-frameable': kind,
     ...(handle ? { 'data-frameable-handle': handle } : {}),
   });
@@ -126,6 +130,9 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       role: 'group',
       'aria-label': toValue(options.label) ?? 'Frame',
       'aria-roledescription': 'movable frame',
+      'aria-keyshortcuts': 'Enter',
+      ...(isDisabled() ? { 'aria-disabled': true } : {}),
+      'data-frameable-keys': '',
       onKeydown: keyDown,
       onBlur: blur,
     }),

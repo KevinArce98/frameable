@@ -26,6 +26,8 @@ export type SortItemProps = {
   role: string;
   'aria-label': string;
   'aria-roledescription': string;
+  'aria-keyshortcuts': string;
+  'aria-disabled'?: true;
   onPointerdown: (event: PointerEvent) => void;
   onKeydown: (event: KeyboardEvent) => void;
   onBlur: (event: FocusEvent) => void;
@@ -67,7 +69,8 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
       transaction.value = next;
     },
   });
-  cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
+  const isDisabled = () => Boolean(toValue(options.disabled));
+  cancelWhenInterrupted(isDisabled, cancel);
 
   const activeId = computed(() => transaction.value?.itemId ?? null);
   return {
@@ -82,10 +85,12 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
         role: 'group',
         'aria-label': labelOf(item, { getId, getLabel }),
         'aria-roledescription': 'sortable item',
+        'aria-keyshortcuts': 'Enter',
+        ...(isDisabled() ? { 'aria-disabled': true } : {}),
         onPointerdown: event => pointerDown(item, event),
         onKeydown: event => keyDown(item, event),
         onBlur: blur,
-        style: { touchAction: 'none' },
+        style: isDisabled() ? {} : { touchAction: 'none' },
         'data-frameable': 'sort',
         'data-frameable-sortable': id,
         ...(id === activeId.value ? { 'data-frameable-sorting': '' } : {}),

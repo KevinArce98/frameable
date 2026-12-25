@@ -19,6 +19,7 @@ type SelectionOptionsBase<T> = {
   interactiveSelector?: MaybeRefOrGetter<string | false | undefined>;
   surface?: SurfaceOption;
   viewport?: MaybeRefOrGetter<Viewport | undefined>;
+  selectedDescription?: MaybeRefOrGetter<string | undefined>;
 };
 
 export type UseSelectionOptions<T> = SelectionOptionsBase<T> & IdOption<T>;
@@ -39,6 +40,7 @@ export type SelectionItemProps = {
   onPointerdownCapture: (event: PointerEvent) => void;
   'data-frameable-item': string;
   'data-frameable-selected'?: '';
+  'aria-description'?: string;
 };
 
 export type UseSelectionResult = {
@@ -104,7 +106,12 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
     getItemProps: id => ({
       onPointerdownCapture: event => controller.itemPointerDownCapture(id, event),
       'data-frameable-item': id,
-      ...(isSelected(id) ? { 'data-frameable-selected': '' } : {}),
+      ...(isSelected(id)
+        ? {
+            'data-frameable-selected': '',
+            'aria-description': toValue(options.selectedDescription) ?? 'selected',
+          }
+        : {}),
     }),
   };
 }

@@ -25,6 +25,8 @@ export type CornerProps = {
   role: string;
   'aria-label': string;
   'aria-roledescription': string;
+  'aria-keyshortcuts': string;
+  'aria-disabled'?: true;
   onPointerDown: (event: PointerEvent<Element>) => void;
   onKeyDown: (event: KeyboardEvent<Element>) => void;
   style: CSSProperties;
@@ -65,13 +67,15 @@ export function useWarp(options: UseWarpOptions): UseWarpResult {
       role: 'group',
       'aria-label': CORNER_LABELS[corner],
       'aria-roledescription': 'movable corner',
+      'aria-keyshortcuts': 'ArrowUp ArrowDown ArrowLeft ArrowRight',
+      ...(disabled ? { 'aria-disabled': true as const } : {}),
       onPointerDown: event => controller.pointerDown(corner, event),
       onKeyDown: event => controller.keyDown(corner, event),
-      style: { touchAction: 'none' },
+      style: disabled ? {} : { touchAction: 'none' },
       'data-frameable': 'warp',
       'data-frameable-corner': corner,
     }),
-    [controller]
+    [controller, disabled]
   );
 
   return useMemo(

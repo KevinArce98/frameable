@@ -353,9 +353,17 @@ export function createSelectionController<T>({
 
   const clear = () => commit([]);
 
-  const clearUnlessCancelling = () => {
+  const focusWhenLost = (element: HTMLElement) =>
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body && element.isConnected)
+        element.focus({ preventScroll: true });
+    });
+
+  const clearUnlessCancelling = (element: HTMLElement) => {
     const onWindowEscape = ({ key, defaultPrevented }: KeyboardEvent) => {
-      if (key === 'Escape' && !defaultPrevented) clear();
+      if (key !== 'Escape' || defaultPrevented) return;
+      clear();
+      focusWhenLost(element);
     };
     window.addEventListener('keydown', onWindowEscape, { once: true });
   };
@@ -379,7 +387,7 @@ export function createSelectionController<T>({
     if (disabled || session || startsOutside(event)) return;
     if (startsOnInteractive(event, interactiveSelector)) return;
     const { key, shiftKey } = event;
-    if (key === 'Escape') return clearUnlessCancelling();
+    if (key === 'Escape') return clearUnlessCancelling(event.currentTarget as HTMLElement);
     if (key.toLowerCase() === 'a' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       return selectAll();

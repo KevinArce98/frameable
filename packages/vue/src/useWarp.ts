@@ -23,6 +23,8 @@ export type CornerProps = {
   role: string;
   'aria-label': string;
   'aria-roledescription': string;
+  'aria-keyshortcuts': string;
+  'aria-disabled'?: true;
   onPointerdown: (event: PointerEvent) => void;
   onKeydown: (event: KeyboardEvent) => void;
   style: CSSProperties;
@@ -56,7 +58,8 @@ export function useWarp(options: UseWarpOptions): UseWarpResult {
       transaction.value = next;
     },
   });
-  cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
+  const isDisabled = () => Boolean(toValue(options.disabled));
+  cancelWhenInterrupted(isDisabled, cancel);
 
   return {
     corners: computed(() => warpedCorners(frame.value, warp.value)),
@@ -68,9 +71,11 @@ export function useWarp(options: UseWarpOptions): UseWarpResult {
       role: 'group',
       'aria-label': CORNER_LABELS[corner],
       'aria-roledescription': 'movable corner',
+      'aria-keyshortcuts': 'ArrowUp ArrowDown ArrowLeft ArrowRight',
+      ...(isDisabled() ? { 'aria-disabled': true } : {}),
       onPointerdown: event => pointerDown(corner, event),
       onKeydown: event => keyDown(corner, event),
-      style: { touchAction: 'none' },
+      style: isDisabled() ? {} : { touchAction: 'none' },
       'data-frameable': 'warp',
       'data-frameable-corner': corner,
     }),

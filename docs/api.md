@@ -77,6 +77,8 @@ Same semantics as Figma, on by default. Pressing or releasing a modifier mid-dra
 
 `keyboardSteps` changes the distances and angles. Without `Enter`, every key press is its own transaction. After `Enter`, all keys belong to one transaction until it is confirmed, cancelled or the element loses focus, so undo sees a single step. `getKeyboardProps()` returns `onKeyDown` and `onBlur`: if you add your own, call these too.
 
+It also returns the role, the label and `aria-roledescription`, in English. To translate one, write it after the spread: `{...box.getKeyboardProps()} aria-roledescription="marco móvil"`. The same works for the items of `useSortable`, the corners of `useWarp` and the attributes of `Transformer`. While `disabled` is on, the element has `aria-disabled` and touches scroll the page as usual.
+
 ## Duplicating
 
 ```tsx
@@ -173,7 +175,7 @@ type Warp = Partial<Record<Corner, { x: number; y: number }>>;
 
 Each entry is how far that corner is from the corner of the frame, as a fraction of its width and height. `{ ne: { x: -0.2, y: 0 } }` pulls the top right corner in by a fifth of the width. Because of that, the warp follows when the frame moves, resizes, rotates or skews. A flip mirrors the content and leaves the warp as it is.
 
-It takes `frame`, `warp`, `onChange`, `onTransaction`, `dragThreshold`, `disabled` and `surface`, and returns `{ corners, isActive, transaction, cancel, getCornerProps }`. `corners` are the four points in surface units, in the order of `CORNERS`: `nw`, `ne`, `se`, `sw`. Transactions have the kind `warp`, with `corner`, `initial` and `warp`. Arrows move a focused corner by 1, or by 10 with `Shift`, and each press is its own transaction. `Escape` cancels a drag.
+It takes `frame`, `warp`, `onChange`, `onTransaction`, `dragThreshold`, `disabled` and `surface`, and returns `{ corners, isActive, transaction, cancel, getCornerProps }`. `corners` are the four points in surface units, in the order of `CORNERS`: `nw`, `ne`, `se`, `sw`. Transactions have the kind `warp`, with `corner`, `initial` and `warp`. Arrows move a focused corner by 1, or by 10 with `Shift`, and each press is its own transaction. To announce the result, use `const text = describeWarp(transaction); if (text) announce(text);`. `Escape` cancels a drag.
 
 `toWarpedStyle(frame, warp)` is `toStyle` plus a `matrix3d`, so the content of the element is projected too. Draw the corner handles outside of that element, or they are distorted with it. On canvas or SVG, draw the polygon of `warpedCorners(frame, warp)`.
 
@@ -202,7 +204,7 @@ useFrame({
 | `snapToLines(lines)`                        | Edges and centers to `{ axis, position }` lines, such as the ones a user drags from a ruler                    |
 | `snapToRotation(references, { threshold })` | The angle to other frames or to angles in degrees, also at quarter turns from them. `threshold` is `3` degrees |
 
-`snapThreshold` is in screen pixels, converted to surface units through the current zoom. While resizing, it is how far the size may change to reach a target. `snapToGrid({ x: 8, y: 0 })` snaps one axis: a step that is not above `0` leaves its axis free. Holding `Cmd` or `Ctrl` turns snapping off. Keyboard nudges are never snapped. Snappers run in order and each one receives the result of the previous one, so the last to move an axis wins and guides that no longer apply are dropped. A snap that would break `minWidth`, `maxHeight` or a locked aspect ratio, or push the frame further out of `bounds`, is discarded. When moving, that is decided per axis. A custom snapper is a pure function. Return `null` to pass through.
+`snapThreshold` is in screen pixels, converted to surface units through the current zoom. While resizing, it is how far the size may change to reach a target. `snapToGrid({ x: 8, y: 0 })` snaps one axis: a step that is not above `0` leaves its axis free. Holding `Cmd` or `Ctrl` turns snapping off. Keyboard nudges are never snapped. The built-in snappers read the frames you pass on their first use, so creating one for every box on every render is cheap. Snappers run in order and each one receives the result of the previous one, so the last to move an axis wins and guides that no longer apply are dropped. A snap that would break `minWidth`, `maxHeight` or a locked aspect ratio, or push the frame further out of `bounds`, is discarded. When moving, that is decided per axis. A custom snapper is a pure function. Return `null` to pass through.
 
 ```ts
 const snapToBaseline: Snapper = (candidate, ctx) => {
@@ -258,7 +260,7 @@ const sel = useSelection({
 | `onTransaction`       | `select` lifecycle (`start`, `update`, `end`, `cancel`) so history can coalesce a marquee into one step |
 | `interactiveSelector` | Presses on matching elements never start a marquee. Same default as `useFrame`                          |
 
-`Shift` + click toggles, and takes a selected item out on release, so `Shift` + drag moves the whole selection along one axis. On the background, `Shift` + drag adds, `Alt` + drag subtracts, `Escape` during a marquee restores the previous selection. Pressing a member of a multi-selection keeps the selection so you can drag the group. Releasing without dragging selects only that member, also when a draggable `Transformer` covers it. `selectAll()` and `clear()` change the selection from code, and `cancel()` drops a live marquee. `getSurfaceProps(userProps)` and `getItemProps(id, userProps)` compose with your own handlers and `style`.
+`Shift` + click toggles, and takes a selected item out on release, so `Shift` + drag moves the whole selection along one axis. On the background, `Shift` + drag adds, `Alt` + drag subtracts, `Escape` during a marquee restores the previous selection. Pressing a member of a multi-selection keeps the selection so you can drag the group. Releasing without dragging selects only that member, also when a draggable `Transformer` covers it. `selectAll()` and `clear()` change the selection from code, and `cancel()` drops a live marquee. `getSurfaceProps(userProps)` and `getItemProps(id, userProps)` compose with your own handlers and `style`. A selected item gets `aria-description`, `'selected'` by default: translate it with `selectedDescription`.
 
 | Keys               | Action                                                |
 | ------------------ | ----------------------------------------------------- |
@@ -292,7 +294,7 @@ const group = useGroup({
 - To drag the group from the members themselves, spread `group.getDragProps()` on each selected member and render `<Transformer draggable={false} />`. Members stay clickable and `Shift` + click keeps working.
 - `constraints` apply to the group box, not to each member.
 - Resizing never adds a [skew](#skew) to a member that has none, so a non-uniform scale is only exact for members aligned to the group axes in quarter turns. `nonUniformScale` decides what happens otherwise. `'lock'` (default) keeps the aspect ratio of the group while any member is turned off the group axes, so every resize stays exact. `'approximate'` allows free resizing and fits each turned member to its stretched axis, keeping its area. When all members share one rotation, the group adopts it and resizes freely and exactly.
-- `Transformer` also works alone with `frame` and `onChange`, accepts every `useFrame` option plus `handles`, `rotate`, [`skew`](#skew), `draggable`, `zoom`, `className` and `onGuidesChange`. Pass the viewport `zoom` so handles and outline keep their on-screen size. It hides the handles for operations that `constraints.operations` excludes. Style it with `--frameable-color` and `--frameable-handle-size`, which can be set on any ancestor. Handle cursors follow the rotation of the frame. If you draw your own handles, `handleCursor(handle, rotation)` returns the cursor.
+- `Transformer` also works alone with `frame` and `onChange`, accepts every `useFrame` option plus `handles`, `rotate`, [`skew`](#skew), `draggable`, `zoom`, `className` and `onGuidesChange`. Pass the viewport `zoom` so handles and outline keep their on-screen size. It hides the handles for operations that `constraints.operations` excludes. Any other DOM or ARIA attribute goes to its root element. Style it with `--frameable-color`, `--frameable-handle-size` and `--frameable-hit-size`, which can be set on any ancestor. The last one is the invisible area that takes the pointer, 24 px by default and less on a frame shorter than 72 px on screen, so its body can still be dragged. Handle cursors follow the rotation of the frame. If you draw your own handles, `handleCursor(handle, rotation)` returns the cursor.
 - When `useGroup` is called in the component that renders `Surface`, pass it the `surface` ref, or it will ignore the zoom and pan.
 
 ## `useDraw(options)`
@@ -401,6 +403,7 @@ The list closest to the center of the dragged item receives it. A list without `
 - One interaction is one transaction, and `initial` holds the lists before it. An item lifted with the keyboard is also dropped when it loses focus. The focus stays on it when it moves in the document.
 - `onChange` starts from your current `lists`, so items that somebody else adds during a drag are kept.
 - Spread `getItemProps` on a grip inside the item to drag only from there.
+- An idle item announces `Enter` through `aria-keyshortcuts`.
 - To announce the moves, pass them to [`useAnnouncer`](#useannounceroptions): `const text = describeSort(transaction); if (text) announce(text);`.
 - Moving an element in the document restarts its CSS transitions. To avoid it, render the items in the order of `transaction.initial` while a transaction is live.
 - It is not a drop zone: it does not take files or elements that are not items.
@@ -416,6 +419,7 @@ const pinch = usePinch({ frame, onChange, constraints, surface, controller: [f, 
 <Surface ref={surface} {...pinch.getPinchProps()} />;
 ```
 
+- When the interrupted drag moved a mirrored or skewed item, or one member of a pinched group, through its own `useFrame`, the pinch is a step of its own: its `initial` is the frame at the moment the second finger landed, and cancelling it goes back there.
 - `controller` takes the results of the `useFrame` or `useGroup` that drive the same frame, and of `useSelection`. When the second finger lands, their live interaction is cancelled and the pinch continues from the current frame, without a jump. Always pass them: without `controller`, the interaction of the first finger stays open.
 - Transactions have the kind `pinch`. `initial` is the frame before the first finger moved it, so undo restores everything in one step.
 - To pinch a group, spread its options: `usePinch({ ...group.getPinchOptions(), surface, controller: [group, sel] })`. Every member follows, and transactions carry `members` as in any other group interaction.
@@ -434,7 +438,7 @@ useFrame({ frame, onChange, onTransaction: announcer.onTransaction });
 <div {...announcer.getLiveRegionProps()} />;
 ```
 
-By default it announces the keyboard mode, the position, size or angle after every key, and the result of pointer interactions, in English. Changes from code are not read. Pass `format(transaction)` to translate or change the text, and return `null` to stay silent. `announce(message)` reads anything else. Pass the `usePinch` transactions to the same announcer, so that a pinch taking over a drag is not read as a cancellation.
+By default it announces the keyboard mode, the position, size or angle after every key, and the result of pointer interactions, in English. Changes from code are not read. Pass `format(transaction)` to translate or change the text, and return `null` to stay silent. Call `describeTransaction(transaction)` in it to keep the default for the rest. `announce(message)` reads anything else. Pass the `usePinch` transactions to the same announcer, so that a pinch taking over a drag is not read as a cancellation.
 
 ## `useViewport(options)`
 

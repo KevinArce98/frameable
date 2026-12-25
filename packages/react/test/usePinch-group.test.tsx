@@ -447,7 +447,7 @@ describe('announcing a pinch that takes over a drag', () => {
     const { grip } = await handOver();
     expect(spoken()).toBe('');
     fireEvent.pointerUp(grip, finger(2, 330, 150));
-    expect(spoken()).toMatch(/^Resized to /);
+    expect(spoken()).toMatch(/Resized to /);
   });
 
   it('still says that the pinch was canceled', async () => {

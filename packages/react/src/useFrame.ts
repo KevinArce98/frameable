@@ -51,6 +51,9 @@ export type KeyboardProps = {
   role: string;
   'aria-label': string;
   'aria-roledescription': string;
+  'aria-keyshortcuts': string;
+  'aria-disabled'?: true;
+  'data-frameable-keys': '';
   onKeyDown: (event: KeyboardEvent<Element>) => void;
   onBlur: (event: FocusEvent<Element>) => void;
 };
@@ -95,7 +98,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       onPointerMove: pointerMove,
       onPointerUp: pointerUp,
       onPointerCancel: pointerCancel,
-      style: { touchAction: 'none' },
+      style: disabled ? {} : { touchAction: 'none' },
       'data-frameable': kind,
       ...(handle ? { 'data-frameable-handle': handle } : {}),
     });
@@ -105,7 +108,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       getRotateProps: () => pointerProps('rotate'),
       getSkewProps: (handle: SkewHandle) => pointerProps('skew', handle),
     };
-  }, [controller]);
+  }, [controller, disabled]);
 
   const { frame, label } = options;
   const getKeyboardProps = useCallback(
@@ -114,10 +117,13 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       role: 'group',
       'aria-label': label ?? 'Frame',
       'aria-roledescription': 'movable frame',
+      'aria-keyshortcuts': 'Enter',
+      ...(disabled ? { 'aria-disabled': true as const } : {}),
+      'data-frameable-keys': '',
       onKeyDown: controller.keyDown,
       onBlur: controller.blur,
     }),
-    [controller, label]
+    [controller, label, disabled]
   );
 
   const operationsKey = options.constraints?.operations?.join();

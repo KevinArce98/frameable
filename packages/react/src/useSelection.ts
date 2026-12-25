@@ -22,6 +22,7 @@ type SelectionOptionsBase<T> = {
   interactiveSelector?: string | false;
   surface?: RefObject<SurfaceHandle | null>;
   viewport?: Viewport;
+  selectedDescription?: string;
 };
 
 export type UseSelectionOptions<T> = SelectionOptionsBase<T> & IdOption<T>;
@@ -42,6 +43,7 @@ export type SelectionItemProps = {
   onPointerDownCapture: (event: PointerEvent<Element>) => void;
   'data-frameable-item': string;
   'data-frameable-selected'?: '';
+  'aria-description'?: string;
 };
 
 type SurfaceUserProps = Partial<
@@ -124,7 +126,7 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
     [controller]
   );
 
-  const { selected } = options;
+  const { selected, selectedDescription = 'selected' } = options;
   const selectedSet = useMemo(() => new Set(selected), [selected]);
 
   const getItemProps = useCallback(
@@ -136,10 +138,12 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
           controller.itemPointerDownCapture(id, event)
         ),
         'data-frameable-item': id,
-        ...(selectedSet.has(id) ? { 'data-frameable-selected': '' as const } : {}),
+        ...(selectedSet.has(id)
+          ? { 'data-frameable-selected': '' as const, 'aria-description': selectedDescription }
+          : {}),
       } as Omit<P, keyof SelectionItemProps> & SelectionItemProps;
     },
-    [controller, selectedSet]
+    [controller, selectedSet, selectedDescription]
   );
 
   const isSelected = useCallback((id: string) => selectedSet.has(id), [selectedSet]);

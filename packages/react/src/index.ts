@@ -52,7 +52,7 @@ export type {
   UseSortableOptions,
   UseSortableResult,
 } from './useSortable';
-export { describeSort } from 'frameable-interactions';
+export { describeSort, describeTransaction, describeWarp } from 'frameable-interactions';
 export { useWarp } from './useWarp';
 export type { CornerProps, UseWarpOptions, UseWarpResult, WarpTransaction } from './useWarp';
 export { usePinch } from './usePinch';

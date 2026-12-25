@@ -1,4 +1,5 @@
 import { aabb } from './geometry';
+import { once } from './once';
 import { isSkewed } from './shear';
 import { snapResize } from './snap';
 import type { Axis, Frame, Guide, SnapContext, Snapper, SnapResult } from './types';
@@ -158,11 +159,12 @@ function snapResizeToSpacing(candidate: Frame, ctx: SnapContext, boxes: Box[]): 
 }
 
 export function snapToSpacing(frames: readonly Frame[]): Snapper {
-  const boxes = frames.map(toBox);
+  const boxesOnce = once(() => frames.map(toBox));
   return (candidate, ctx) => {
     if ((ctx.source ?? 'pointer') !== 'pointer') return null;
-    if (ctx.kind === 'resize') return snapResizeToSpacing(candidate, ctx, boxes);
+    if (ctx.kind === 'resize') return snapResizeToSpacing(candidate, ctx, boxesOnce());
     if (ctx.kind !== 'move') return null;
+    const boxes = boxesOnce();
     const box = toBox(candidate);
     const spacingX = findSpacing(box, boxes, 'x', ctx.threshold);
     const spacingY = findSpacing(box, boxes, 'y', ctx.threshold);

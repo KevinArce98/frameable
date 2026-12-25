@@ -10,7 +10,13 @@ import type {
 } from 'frameable-core';
 import { createDrag } from './drag';
 import type { DragState } from './drag';
-import { isMainPress, readModifiers, startsOnInteractive, startsOutside } from './events';
+import {
+  hasCommandKey,
+  isMainPress,
+  readModifiers,
+  startsOnInteractive,
+  startsOutside,
+} from './events';
 import type { FocusInput, KeyInput, PointerInput } from './events';
 import { idOf } from './identity';
 import type { Host } from './surface';
@@ -85,8 +91,9 @@ export function labelOf<T>(
 }
 
 export function describeSort<T>(transaction: SortTransaction<T>): string | null {
-  const { phase, source, label, from, to, lists } = transaction;
-  if (phase === 'cancel') return `${label} is back where it was`;
+  const { phase, source, label, from, to, lists, frame } = transaction;
+  if (phase === 'cancel')
+    return source === 'pointer' && frame === null ? null : `${label} is back where it was`;
   const list = lists.find(({ id }) => id === to.list);
   const name = lists.length > 1 && list ? ` in ${list.label ?? list.id}` : '';
   const place = `position ${to.index + 1} of ${list?.items.length ?? 0}${name}`;
@@ -243,6 +250,7 @@ export function createSortableController<T>({
     const s = session;
     const arrow = ARROWS[event.key];
     if (!s || !(arrow || event.key === 'Enter' || event.key === 'Escape')) return;
+    if (hasCommandKey(event) && event.key !== 'Escape') return;
     if (!isReordering && hasLostItem(s)) return closeKeyboard('end');
     event.preventDefault();
     event.stopPropagation();
@@ -275,7 +283,7 @@ export function createSortableController<T>({
 
   const keyDown = (item: T, event: KeyInput) => {
     if (event.key !== 'Enter' || event.repeat || event.target !== event.currentTarget) return;
-    if (options().disabled || session) return;
+    if (options().disabled || session || hasCommandKey(event)) return;
     const s = open(item, 'keyboard', event);
     if (!s) return;
     event.preventDefault();

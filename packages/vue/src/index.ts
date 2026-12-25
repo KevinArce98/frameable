@@ -1,6 +1,11 @@
 export * from 'frameable-core';
 export { guideToStyle, toStyle, toWarpedStyle } from './style';
-export { describeSort, measureSurface } from 'frameable-interactions';
+export {
+  describeSort,
+  describeTransaction,
+  describeWarp,
+  measureSurface,
+} from 'frameable-interactions';
 export type {
   GroupMemberChange,
   GroupTransaction,

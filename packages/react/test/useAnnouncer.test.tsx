@@ -104,8 +104,18 @@ describe('useAnnouncer default messages', () => {
 
   it.each<[string, Partial<Transaction>, Partial<Frame>, string]>([
     ['keyboard move start', { phase: 'start' }, {}, starting],
-    ['keyboard resize start', { phase: 'start', kind: 'resize' }, {}, starting],
-    ['keyboard rotate start', { phase: 'start', kind: 'rotate' }, {}, starting],
+    [
+      'keyboard resize start',
+      { phase: 'start', kind: 'resize' },
+      {},
+      'Resizing. Use Alt and the arrow keys, Enter to confirm, Escape to cancel.',
+    ],
+    [
+      'keyboard rotate start',
+      { phase: 'start', kind: 'rotate' },
+      {},
+      'Rotating. Use Command or Control and the bracket keys, Enter to confirm, Escape to cancel.',
+    ],
     ['keyboard move', {}, { x: 10.4, y: 19.6 }, 'x 10, y 20'],
     ['keyboard resize', { kind: 'resize' }, size, '100 by 50'],
     ['keyboard rotate', { kind: 'rotate' }, { rotation: 44.7 }, '45 degrees'],
@@ -115,6 +125,19 @@ describe('useAnnouncer default messages', () => {
     ['resize end', { phase: 'end', kind: 'resize' }, size, 'Resized to 100 by 50'],
     ['rotate end', { phase: 'end', kind: 'rotate' }, { rotation: 45 }, 'Rotated to 45 degrees'],
     ['pinch end', { phase: 'end', kind: 'pinch' }, size, 'Resized to 100 by 50'],
+    [
+      'pinch move and turn',
+      { phase: 'end', kind: 'pinch' },
+      { x: 5, y: 6, rotation: 30 },
+      'Moved to 5, 6. Rotated to 30 degrees',
+    ],
+    [
+      'flip end',
+      { phase: 'end', kind: 'resize' },
+      { ...size, flipX: true },
+      'Resized to 100 by 50, flipped',
+    ],
+    ['a keyboard end without changes', { phase: 'end' }, {}, 'No change'],
     ['pointer end', { phase: 'end', source: 'pointer' }, { x: 5, y: 6 }, 'Moved to 5, 6'],
     ['keyboard cancel', { phase: 'cancel' }, {}, 'Canceled'],
     ['pointer cancel', { phase: 'cancel', source: 'pointer' }, {}, 'Canceled'],
@@ -127,8 +150,8 @@ describe('useAnnouncer default messages', () => {
   it.each<[string, Partial<Transaction>, Partial<Frame>]>([
     ['pointer start', { phase: 'start', source: 'pointer' }, {}],
     ['pointer update', { source: 'pointer' }, { x: 10 }],
-    ['an end without changes', { phase: 'end' }, {}],
-    ['a full turn', { phase: 'end', kind: 'rotate' }, { rotation: 360 }],
+    ['an end without changes', { phase: 'end', source: 'pointer' }, {}],
+    ['a full turn', { phase: 'end', kind: 'rotate', source: 'pointer' }, { rotation: 360 }],
   ])('stays silent on %s', (_, overrides, change) => {
     const { run } = setup();
     run(({ announce }) => announce('before'));

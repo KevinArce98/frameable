@@ -2,7 +2,7 @@ import { moveCorner } from 'frameable-core';
 import type { Corner, Frame, Modifiers, Point, TransactionPhase, Warp } from 'frameable-core';
 import { createDrag } from './drag';
 import type { DragState } from './drag';
-import { isMainPress, readModifiers, startsOutside } from './events';
+import { hasCommandKey, isMainPress, readModifiers, startsOutside } from './events';
 import type { KeyInput, PointerInput } from './events';
 import type { Host } from './surface';
 
@@ -42,6 +42,15 @@ export const CORNER_LABELS: Record<Corner, string> = {
 };
 
 const NO_WARP: Warp = {};
+
+export function describeWarp({ phase, corner, initial, warp }: WarpTransaction): string | null {
+  const label = CORNER_LABELS[corner];
+  if (phase === 'cancel') return `${label} is back where it was`;
+  const { x = 0, y = 0 } = warp[corner] ?? {};
+  const { x: initialX = 0, y: initialY = 0 } = initial[corner] ?? {};
+  if (phase !== 'end' || (x === initialX && y === initialY)) return null;
+  return `${label} moved, x ${Math.round(x * 100)}%, y ${Math.round(y * 100)}%`;
+}
 
 const ARROWS: Record<string, Point> = {
   ArrowLeft: { x: -1, y: 0 },
@@ -109,7 +118,7 @@ export function createWarpController({
 
   const keyDown = (corner: Corner, event: KeyInput) => {
     const arrow = ARROWS[event.key];
-    if (!arrow || options().disabled || drag.isLive()) return;
+    if (!arrow || hasCommandKey(event) || options().disabled || drag.isLive()) return;
     event.preventDefault();
     const modifiers = readModifiers(event);
     const amount = modifiers.shift ? 10 : 1;
