@@ -77,7 +77,7 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
   });
 
   const lockRatio = computed(() =>
-    needsLockedRatio(members.value, bounds.value, toValue(options.nonUniformScale))
+    needsLockedRatio(members.value, frame.value, toValue(options.nonUniformScale))
   );
   const constraints = computed(() => {
     const ownConstraints = toValue(options.constraints);

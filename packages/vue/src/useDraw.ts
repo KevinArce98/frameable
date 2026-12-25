@@ -15,6 +15,7 @@ export type UseDrawOptions = {
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
   modifiers?: MaybeRefOrGetter<boolean | undefined>;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
+  interactiveSelector?: MaybeRefOrGetter<string | false | undefined>;
   surface?: SurfaceOption;
 };
 
@@ -45,6 +46,7 @@ export function useDraw(options: UseDrawOptions): UseDrawResult {
         dragThreshold: toValue(options.dragThreshold),
         modifiers: toValue(options.modifiers),
         disabled: toValue(options.disabled),
+        interactiveSelector: toValue(options.interactiveSelector),
       }),
       surface: useSurfaceGetter(options.surface),
       setState: next => {

@@ -2,7 +2,7 @@ import { moveCorner } from 'frameable-core';
 import type { Corner, Frame, Modifiers, Point, TransactionPhase, Warp } from 'frameable-core';
 import { createDrag } from './drag';
 import type { DragState } from './drag';
-import { readModifiers } from './events';
+import { isMainPress, readModifiers, startsOutside } from './events';
 import type { KeyInput, PointerInput } from './events';
 import type { Host } from './surface';
 
@@ -96,7 +96,8 @@ export function createWarpController({
   });
 
   const pointerDown = (corner: Corner, event: PointerInput) => {
-    if (options().disabled || drag.isLive() || event.button !== 0) return;
+    if (options().disabled || drag.isLive()) return;
+    if (!isMainPress(event) || startsOutside(event)) return;
     event.preventDefault();
     event.stopPropagation();
     const target = event.currentTarget;

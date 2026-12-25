@@ -75,7 +75,7 @@ export function warpedBounds(frame: Frame, warp?: Warp): Frame {
   return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y, rotation: 0 };
 }
 
-export function warpMatrix3d({ width, height }: Frame, warp: Warp): string {
+export function warpMatrix3d({ width, height }: Frame, warp: Warp): string | null {
   const [nw, ne, se, sw] = unitQuad(warp);
   const right = { x: ne.x - se.x, y: ne.y - se.y };
   const bottom = { x: sw.x - se.x, y: sw.y - se.y };
@@ -93,13 +93,15 @@ export function warpMatrix3d({ width, height }: Frame, warp: Warp): string {
   const [a = 1, c = 0, e = 0] = row(nw.x, ne.x, sw.x, width);
   const [b = 0, d = 1, f = 0] = row(nw.y, ne.y, sw.y, height);
   const depth = 1 + (g + h) / 2;
-  return `matrix3d(${[a, b, 0, g / width, c, d, 0, h / height, 0, 0, 1, 0, e, f, 0, depth].join(', ')})`;
+  const entries = [a, b, 0, g / width, c, d, 0, h / height, 0, 0, 1, 0, e, f, 0, depth];
+  return entries.every(Number.isFinite) ? `matrix3d(${entries.join(', ')})` : null;
 }
 
 export function toWarpedStyle(frame: Frame, warp?: Warp): FrameStyle {
   const style = toStyle(frame);
   if (!isWarped(warp) || frame.width === 0 || frame.height === 0) return style;
   const matrix = warpMatrix3d(frame, warp);
+  if (matrix === null) return style;
   return {
     ...style,
     transform: style.transform === 'none' ? matrix : `${style.transform} ${matrix}`,

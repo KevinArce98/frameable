@@ -61,7 +61,7 @@ Same semantics as Figma, on by default. Pressing or releasing a modifier mid-dra
 
 - `Shift` while resizing keeps the aspect ratio. While rotating, snaps to 15°. While moving, locks to one axis.
 - `Alt` while resizing scales from the center. While moving, it drags a copy if you pass `onDuplicate`.
-- `Cmd` or `Ctrl` turns snapping off while it is held. Snappers are not called.
+- `Cmd` or `Ctrl` turns snapping off while it is held. Snappers are not called. On a Mac, `Ctrl` + click opens the context menu, so a press with it starts nothing: press first and hold `Ctrl` after, or use `Cmd`.
 - `Escape` cancels the interaction and restores the initial frame.
 
 ## Keyboard
@@ -70,7 +70,7 @@ Same semantics as Figma, on by default. Pressing or releasing a modifier mid-dra
 | ---------------------- | --------------------------------------------------------------------------- |
 | Arrows                 | Move by 1                                                                   |
 | `Shift` + Arrows       | Move by 10                                                                  |
-| `Alt` + Arrows         | Resize from the bottom-right                                                |
+| `Alt` + Arrows         | Resize from the bottom-right, along the sides of the frame                  |
 | `Cmd`/`Ctrl` + `[` `]` | Rotate by 1° or to the next multiple of `rotationStep`, by 15° with `Shift` |
 | `Enter`                | Start a keyboard transaction, `Enter` again confirms it                     |
 | `Escape`               | Cancel the keyboard transaction and restore the initial frame               |
@@ -202,7 +202,7 @@ useFrame({
 | `snapToLines(lines)`                        | Edges and centers to `{ axis, position }` lines, such as the ones a user drags from a ruler                    |
 | `snapToRotation(references, { threshold })` | The angle to other frames or to angles in degrees, also at quarter turns from them. `threshold` is `3` degrees |
 
-`snapThreshold` is in screen pixels, converted to surface units through the current zoom. Holding `Cmd` or `Ctrl` turns snapping off. Keyboard nudges are never snapped. Snappers run in order and each one receives the result of the previous one, so the last to move an axis wins and guides that no longer apply are dropped. A snap that would break `minWidth`, `maxHeight` or a locked aspect ratio, or push the frame further out of `bounds`, is discarded. When moving, that is decided per axis. A custom snapper is a pure function. Return `null` to pass through.
+`snapThreshold` is in screen pixels, converted to surface units through the current zoom. While resizing, it is how far the size may change to reach a target. `snapToGrid({ x: 8, y: 0 })` snaps one axis: a step that is not above `0` leaves its axis free. Holding `Cmd` or `Ctrl` turns snapping off. Keyboard nudges are never snapped. Snappers run in order and each one receives the result of the previous one, so the last to move an axis wins and guides that no longer apply are dropped. A snap that would break `minWidth`, `maxHeight` or a locked aspect ratio, or push the frame further out of `bounds`, is discarded. When moving, that is decided per axis. A custom snapper is a pure function. Return `null` to pass through.
 
 ```ts
 const snapToBaseline: Snapper = (candidate, ctx) => {
@@ -258,7 +258,7 @@ const sel = useSelection({
 | `onTransaction`       | `select` lifecycle (`start`, `update`, `end`, `cancel`) so history can coalesce a marquee into one step |
 | `interactiveSelector` | Presses on matching elements never start a marquee. Same default as `useFrame`                          |
 
-`Shift` + click toggles, `Shift` + drag adds, `Alt` + drag subtracts, `Escape` during a marquee restores the previous selection. Pressing a member of a multi-selection keeps the selection so you can drag the group. Releasing without dragging selects only that member, also when a draggable `Transformer` covers it. `selectAll()` and `clear()` change the selection from code, and `cancel()` drops a live marquee. `getSurfaceProps(userProps)` and `getItemProps(id, userProps)` compose with your own handlers and `style`.
+`Shift` + click toggles, and takes a selected item out on release, so `Shift` + drag moves the whole selection along one axis. On the background, `Shift` + drag adds, `Alt` + drag subtracts, `Escape` during a marquee restores the previous selection. Pressing a member of a multi-selection keeps the selection so you can drag the group. Releasing without dragging selects only that member, also when a draggable `Transformer` covers it. `selectAll()` and `clear()` change the selection from code, and `cancel()` drops a live marquee. `getSurfaceProps(userProps)` and `getItemProps(id, userProps)` compose with your own handlers and `style`.
 
 | Keys               | Action                                                |
 | ------------------ | ----------------------------------------------------- |
@@ -319,7 +319,7 @@ const draw = useDraw({
 - `frame` is the live preview, or `null`. `onDraw` receives the finished frame once. A click or `Escape` draws nothing.
 - `Shift` draws a square, `Alt` draws from the center and `Cmd` or `Ctrl` turns snapping off.
 - `constraints` takes the size limits, `aspectRatio` and `bounds`. `snap`, `snapThreshold`, `dragThreshold`, `modifiers` and `surface` work as in `useFrame`. The corner where you press snaps too.
-- While it is on, a press draws even on top of an item, without selecting or moving it. Turning it off mid-drag drops the drawing.
+- While it is on, a press draws even on top of an item, without selecting or moving it. A press on a control of the surface that is not inside an item, such as a button of a toolbar, does not draw: `interactiveSelector` sets which ones, as in `useFrame`. Turning it off mid-drag drops the drawing.
 
 ## Align and distribute
 

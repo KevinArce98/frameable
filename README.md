@@ -204,6 +204,8 @@ pnpm dev
 
 `pnpm dev` starts the demo. Before you open a pull request, run `pnpm lint`, `pnpm format:check`, `pnpm typecheck` and `pnpm test:run`.
 
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), because the release reads them. Until `1.0`, a breaking change (`feat!:`) publishes a new minor version.
+
 `pnpm test:e2e` drives the demo in Chromium, Firefox and WebKit. Install the browsers once with `pnpm --filter demo exec playwright install`. Add `--project=chromium` to use only one.
 
 `pnpm brand` redraws the images in [`assets`](assets). It needs Google Chrome.

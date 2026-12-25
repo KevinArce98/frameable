@@ -1,6 +1,6 @@
-import { center, surfaceToLocal } from './geometry';
+import { aabb, center, localToSurface, surfaceToLocal } from './geometry';
 import { groupBounds } from './group';
-import type { Frame, Point } from './types';
+import type { Axis, Frame, Point } from './types';
 
 export type SortDirection = 'vertical' | 'horizontal' | 'grid';
 
@@ -77,12 +77,30 @@ function closest<T>(candidates: readonly T[], distanceOf: (candidate: T) => numb
   return index;
 }
 
-function isPast(point: Point, slot: Slot, direction: SortDirection): boolean {
-  const isAfter = point.x > slot.center.x;
-  const below = point.y - slot.center.y;
-  if (direction === 'horizontal') return isAfter;
-  if (direction === 'vertical') return below > 0;
-  return below > slot.height / 2 || (isAfter && below >= -slot.height / 2);
+function rowsOf(slots: readonly Slot[]): Slot[][] {
+  const rows: Slot[][] = [];
+  slots.forEach((slot, index) => {
+    const previous = slots[index - 1];
+    const row = rows.at(-1);
+    if (row && previous && slot.center.x > previous.center.x) row.push(slot);
+    else rows.push([slot]);
+  });
+  return rows;
+}
+
+function countPassedInGrid(point: Point, slots: readonly Slot[]): number {
+  return rowsOf(slots).reduce((passed, row) => {
+    const top = Math.min(...row.map(slot => slot.center.y - slot.height / 2));
+    const bottom = Math.max(...row.map(slot => slot.center.y + slot.height / 2));
+    if (point.y > bottom) return passed + row.length;
+    return point.y < top ? passed : passed + row.filter(slot => point.x > slot.center.x).length;
+  }, 0);
+}
+
+function countPassed(point: Point, { slots, direction }: SortTarget): number {
+  if (direction === 'grid') return countPassedInGrid(point, slots);
+  const axis = direction === 'horizontal' ? 'x' : 'y';
+  return slots.filter(slot => point[axis] > slot.center[axis]).length;
 }
 
 export function sortPositionAt(
@@ -94,21 +112,37 @@ export function sortPositionAt(
   if (!target) return from;
   const { id: list, direction, slots, frame } = target;
   const local = surfaceToLocal(frame, point);
+  const passed = countPassed(local, target);
+  if (list !== from.list) return { list, index: passed };
+  if (passed === slots.length) return { list, index: Math.max(slots.length - 1, 0) };
   const index = closest(slots, slot => {
     const x = direction === 'vertical' ? 0 : local.x - slot.center.x;
     const y = direction === 'horizontal' ? 0 : local.y - slot.center.y;
     return Math.hypot(x, y);
   });
-  const slot = slots[index];
-  if (!slot) return { list, index: 0 };
-  if (list === from.list) return { list, index };
-  return { list, index: isPast(local, slot, direction) ? index + 1 : index };
+  return { list, index };
 }
 
-function slotInNextRow({ slots }: SortTarget, index: number, step: number): number | null {
-  const origin = slots[Math.min(index, slots.length - 1)];
+function trailingCell(slots: readonly Slot[]): Slot | null {
+  const rows = rowsOf(slots);
+  const lastRow = rows.at(-1);
+  const column = rows[0]?.[lastRow?.length ?? 0];
+  const neighbor = lastRow?.[0];
+  if (!column || !neighbor) return null;
+  return { center: { x: column.center.x, y: neighbor.center.y }, height: neighbor.height };
+}
+
+function slotInNextRow(
+  { slots }: SortTarget,
+  index: number,
+  lastIndex: number,
+  step: number
+): number | null {
+  const trailing = lastIndex === slots.length ? trailingCell(slots) : null;
+  const cells = trailing ? [...slots, trailing] : slots;
+  const origin = cells[Math.min(index, cells.length - 1)];
   if (!origin) return null;
-  const next = closest(slots, ({ center: { x, y } }) => {
+  const next = closest(cells, ({ center: { x, y } }) => {
     const rows = (y - origin.center.y) * step;
     return rows > origin.height / 2 ? Math.hypot(x - origin.center.x, rows) : Infinity;
   });
@@ -121,22 +155,33 @@ function indexWithin(
   lastIndex: number,
   { x, y }: Point
 ): number | null {
-  if (target.direction === 'grid' && y !== 0) return slotInNextRow(target, index, y);
+  if (target.direction === 'grid' && y !== 0) return slotInNextRow(target, index, lastIndex, y);
   const step = target.direction === 'vertical' ? y : x;
   const next = index + step;
   return step === 0 || next < 0 || next > lastIndex ? null : next;
 }
 
+function extentsOf(frame: Frame): Record<Axis, readonly [number, number]> {
+  const { x, y, width, height } = aabb(frame);
+  return { x: [x, x + width], y: [y, y + height] };
+}
+
 function listBeside(
   targets: readonly SortTarget[],
   current: SortTarget,
+  slotIndex: number,
   arrow: Point
 ): SortTarget | undefined {
-  const origin = center(current.frame);
+  const [along, across] = arrow.x !== 0 ? (['x', 'y'] as const) : (['y', 'x'] as const);
+  const slot = current.slots[Math.min(slotIndex, current.slots.length - 1)];
+  const item = slot ? localToSurface(current.frame, slot.center) : center(current.frame);
+  const from = extentsOf(current.frame);
   const index = closest(targets, target => {
-    const { x, y } = center(target.frame);
-    const ahead = (x - origin.x) * arrow.x + (y - origin.y) * arrow.y;
-    return target !== current && ahead > 0 ? Math.hypot(x - origin.x, y - origin.y) : Infinity;
+    const to = extentsOf(target.frame);
+    const gap = arrow[along] > 0 ? to[along][0] - from[along][1] : from[along][0] - to[along][1];
+    if (target === current || gap < -1e-6) return Infinity;
+    const [start, end] = to[across];
+    return Math.hypot(gap, Math.max(start - item[across], item[across] - end, 0));
   });
   return targets[index];
 }
@@ -154,7 +199,7 @@ export function nextSortPosition(
   const index = indexWithin(target, current.index, lastIndexOf(target), arrow);
   if (index !== null) return { list: target.id, index };
 
-  const beside = listBeside(targets, target, arrow);
+  const beside = listBeside(targets, target, current.index, arrow);
   if (!beside) return current;
   const lastIndex = lastIndexOf(beside);
   const crossStep = beside.direction === 'vertical' ? arrow.x : arrow.y;

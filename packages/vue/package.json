@@ -69,9 +69,6 @@
   "bugs": {
     "url": "https://github.com/KevinArce98/frameable/issues"
   },
-  "engines": {
-    "node": "^20.19.0 || ^22.13.0 || >=24"
-  },
   "publishConfig": {
     "access": "public"
   }

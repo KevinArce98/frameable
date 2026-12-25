@@ -15,7 +15,13 @@ permissions:
   id-token: write
 
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   release:
+    needs: checks
     runs-on: ubuntu-latest
 
     steps:
@@ -41,20 +47,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint
-        run: pnpm run lint
-
-      - name: Format check
-        run: pnpm run format:check
-
-      - name: Typecheck
-        run: pnpm run typecheck
-
-      - name: Test
-        run: pnpm run test:run
-
       - name: Build
         run: pnpm run build
+
+      - name: Verify the built packages
+        run: pnpm run verify:dist
 
       - name: Release
         run: pnpm exec semantic-release

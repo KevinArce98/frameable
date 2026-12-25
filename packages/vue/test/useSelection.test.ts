@@ -103,7 +103,10 @@ describe('useSelection item clicks', () => {
     const { element, selected } = setup(['a']);
     pointer(element('b'), 'down', 0, 0, { shiftKey: true });
     expect(selected.value).toEqual(['a', 'b']);
+    pointer(element('b'), 'up', 0, 0, { shiftKey: true });
     pointer(element('a'), 'down', 0, 0, { shiftKey: true });
+    expect(selected.value).toEqual(['a', 'b']);
+    pointer(element('a'), 'up', 0, 0, { shiftKey: true });
     expect(selected.value).toEqual(['b']);
   });
 

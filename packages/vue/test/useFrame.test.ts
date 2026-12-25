@@ -262,10 +262,13 @@ describe('useFrame interrupted', () => {
     const removed = vi.spyOn(window, 'removeEventListener');
     const { box } = await dragging();
     pointer(box, 'up', 30, 0);
-    const typesOf = (spy: { mock: { calls: unknown[][] } }) =>
-      spy.mock.calls.map(([type]) => type).sort();
-    expect(typesOf(added)).toContain('keydown');
-    expect(typesOf(removed)).toEqual(typesOf(added));
+    const signalOf = (options: unknown) => (options as AddEventListenerOptions | undefined)?.signal;
+    const typesOf = (calls: unknown[][]) => calls.map(([type]) => type).sort();
+    const withSignal = added.mock.calls.filter(([, , options]) => signalOf(options));
+    const withoutSignal = added.mock.calls.filter(([, , options]) => !signalOf(options));
+    expect(typesOf(withoutSignal)).toContain('keydown');
+    expect(typesOf(removed.mock.calls)).toEqual(typesOf(withoutSignal));
+    expect(withSignal.every(([, , options]) => signalOf(options)?.aborted)).toBe(true);
     added.mockRestore();
     removed.mockRestore();
   });

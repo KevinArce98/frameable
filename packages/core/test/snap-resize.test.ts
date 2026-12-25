@@ -170,12 +170,13 @@ describe('snapToFrames on resize of a rotated frame', () => {
     const [, right] = sidesOf(candidate, 'x');
     const targetAt = (x: number): Frame => ({ x, y: 0, width: 500, height: 10, rotation: 0 });
     const far = snapToFrames([targetAt(right + 3)]);
-    const close = snapToFrames([targetAt(right + 1)]);
+    const close = snapToFrames([targetAt(right + 0.5)]);
+    const beyondReach = snapToFrames([targetAt(right + 1)]);
     expect(far(candidate, context('e'))).toBeNull();
+    expect(beyondReach(candidate, context('e'))).toBeNull();
     const { frame } = close(candidate, context('e'))!;
-    expect(sidesOf(frame, 'x')[1]).toBeCloseTo(right + 1, 9);
-    expect(frame.width - 100).toBeGreaterThan(5);
-    expect(frame.width - 100).toBeLessThanOrEqual(8);
+    expect(sidesOf(frame, 'x')[1]).toBeCloseTo(right + 0.5, 9);
+    expect(frame.width - 100).toBeLessThanOrEqual(4);
   });
 });
 

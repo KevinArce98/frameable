@@ -114,8 +114,16 @@ function edgesAtEqualGaps(candidate: Box, boxes: Box[], axis: Axis, isOppositeEd
   const sizesBefore = [referenceBefore, ...(isOppositeEdgeFixed ? [gapAfter] : [])];
   const sizesAfter = [referenceAfter, ...(isOppositeEdgeFixed ? [gapBefore] : [])];
   const edges = [
-    ...sizesBefore.map(size => ({ size, position: before ? before[axis][1] + size : NaN })),
-    ...sizesAfter.map(size => ({ size, position: after ? after[axis][0] - size : NaN })),
+    ...sizesBefore.map(size => ({
+      size,
+      side: 0 as const,
+      position: before ? before[axis][1] + size : NaN,
+    })),
+    ...sizesAfter.map(size => ({
+      size,
+      side: 1 as const,
+      position: after ? after[axis][0] - size : NaN,
+    })),
   ].filter(({ position }) => !Number.isNaN(position));
   return { edges, guidesAround: neighborhood.guidesAround };
 }
@@ -130,7 +138,12 @@ function snapResizeToSpacing(candidate: Frame, ctx: SnapContext, boxes: Box[]): 
     y: edgesAtEqualGaps(box, boxes, 'y', isOppositeEdgeFixed),
   };
   const targetsOn = (axis: Axis) =>
-    spacing[axis].edges.map(({ position }) => ({ position, from: position, to: position }));
+    spacing[axis].edges.map(({ position, side }) => ({
+      position,
+      side,
+      from: position,
+      to: position,
+    }));
   const result = snapResize(candidate, ctx.handle, ctx, { x: targetsOn('x'), y: targetsOn('y') });
   if (!result) return null;
   const snapped = toBox(result.frame);

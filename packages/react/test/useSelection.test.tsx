@@ -86,7 +86,10 @@ describe('useSelection item clicks', () => {
     render(<Harness initialSelected={['a']} />);
     fireEvent.pointerDown(screen.getByTestId('b'), pointer(0, 0, { shiftKey: true }));
     expect(selectedIds()).toBe('a,b');
+    fireEvent.pointerUp(screen.getByTestId('b'), pointer(0, 0, { shiftKey: true }));
     fireEvent.pointerDown(screen.getByTestId('a'), pointer(0, 0, { shiftKey: true }));
+    expect(selectedIds()).toBe('a,b');
+    fireEvent.pointerUp(screen.getByTestId('a'), pointer(0, 0, { shiftKey: true }));
     expect(selectedIds()).toBe('b');
   });
 

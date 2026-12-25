@@ -1,7 +1,7 @@
 import { screenToSurface } from 'frameable-core';
 import type { Matrix, Modifiers, Point } from 'frameable-core';
 import { startEdgePan } from './edgePan';
-import { clientPoint, distance, readModifiers, tryCapture, tryRelease } from './events';
+import { clientPoint, distance, isHovering, readModifiers, tryCapture, tryRelease } from './events';
 import type { PointerInput } from './events';
 import type { SurfaceHandle } from './surface';
 
@@ -83,6 +83,7 @@ export function createDrag({ surface, dragThreshold, update, finish }: DragHost)
     const s = session;
     if (!s || event.pointerId !== s.pointerId) return;
     if (event.type === 'pointercancel') return close('cancel');
+    if (event.type === 'pointermove' && isHovering(event)) return close('end');
     track(s, event);
     if (event.type === 'pointerup') close('end');
     else schedule(s);

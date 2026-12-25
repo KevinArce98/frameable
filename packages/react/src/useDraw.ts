@@ -18,6 +18,7 @@ export type UseDrawOptions = {
   dragThreshold?: number;
   modifiers?: boolean;
   disabled?: boolean;
+  interactiveSelector?: string | false;
   surface?: RefObject<SurfaceHandle | null>;
 };
 

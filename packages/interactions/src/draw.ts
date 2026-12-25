@@ -1,6 +1,13 @@
 import { applyBounds, runSnappers, screenToSurface } from 'frameable-core';
 import type { Constraints, Frame, Guide } from 'frameable-core';
-import { clientPoint, readModifiers } from './events';
+import {
+  OWNED_ELEMENT,
+  clientPoint,
+  isMainPress,
+  readModifiers,
+  startsOnInteractive,
+  startsOutside,
+} from './events';
 import type { PointerInput } from './events';
 import { EMPTY_FRAME, createFrameController } from './frame';
 import type { FrameOptions } from './frame';
@@ -10,7 +17,7 @@ export type DrawConstraints = Omit<Constraints, 'operations' | 'rotationStep' | 
 
 export type DrawOptions = Pick<
   FrameOptions,
-  'snap' | 'snapThreshold' | 'dragThreshold' | 'modifiers' | 'disabled'
+  'snap' | 'snapThreshold' | 'dragThreshold' | 'modifiers' | 'disabled' | 'interactiveSelector'
 > & {
   onDraw: (frame: Frame) => void;
   constraints?: DrawConstraints | undefined;
@@ -27,6 +34,10 @@ export type DrawInteractions = {
 };
 
 export const IDLE_DRAW: DrawState = { frame: null, guides: [] };
+
+function isOnControl(event: PointerInput, selector: string | false | undefined): boolean {
+  return startsOnInteractive(event, selector) && !(event.target as Element).closest(OWNED_ELEMENT);
+}
 
 export function createDrawController({
   options,
@@ -74,8 +85,10 @@ export function createDrawController({
 
   const pointerDownCapture = (event: PointerInput) => {
     if (event.defaultPrevented || options().disabled) return;
-    if (isDrawing) return event.stopPropagation();
-    if (event.button !== 0) return;
+    if (isDrawing && !event.isPrimary) return event.stopPropagation();
+    if (!isMainPress(event) || startsOutside(event)) return;
+    if (isOnControl(event, options().interactiveSelector)) return;
+    cancel();
     corner = cornerAt(event);
     drawn = null;
     pointerDown('resize', event, 'se', corner);

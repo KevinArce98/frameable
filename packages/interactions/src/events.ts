@@ -26,6 +26,7 @@ export type PointerInput = FocusInput &
     readonly pointerType: string;
     readonly isPrimary: boolean;
     readonly button: number;
+    readonly buttons: number;
     readonly clientX: number;
     readonly clientY: number;
     readonly defaultPrevented: boolean;
@@ -35,6 +36,10 @@ export type PointerInput = FocusInput &
 
 export const INTERACTIVE =
   'input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [data-frameable-ignore]';
+
+export const ITEM_ATTRIBUTE = 'data-frameable-item';
+
+export const OWNED_ELEMENT = `[${ITEM_ATTRIBUTE}], [data-frameable]`;
 
 export const NO_MODIFIERS: Modifiers = { shift: false, alt: false, meta: false, ctrl: false };
 
@@ -52,6 +57,22 @@ export function clientPoint(event: { clientX: number; clientY: number }): Point 
 
 export function distance(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+export function startsOutside({ target, currentTarget }: FocusInput): boolean {
+  return !(currentTarget as Node).contains(target as Node);
+}
+
+function opensContextMenu({ pointerType, ctrlKey }: PointerInput): boolean {
+  return ctrlKey && pointerType === 'mouse' && /mac/i.test(navigator.platform);
+}
+
+export function isMainPress(event: PointerInput): boolean {
+  return event.button === 0 && !opensContextMenu(event);
+}
+
+export function isHovering({ pointerType, buttons }: PointerInput): boolean {
+  return (pointerType === 'mouse' || pointerType === 'pen') && buttons === 0;
 }
 
 export function startsOnInteractive(

@@ -16,13 +16,19 @@ import type {
 } from 'frameable-core';
 import { startEdgePan } from './edgePan';
 import {
+  ITEM_ATTRIBUTE,
+  OWNED_ELEMENT,
   clientPoint,
   distance,
+  isHovering,
+  isMainPress,
   readModifiers,
   startsOnInteractive,
+  startsOutside,
   tryCapture,
   tryRelease,
 } from './events';
+import { followStrayPointer } from './strayPointer';
 import type { KeyInput, PointerInput } from './events';
 import { idOf } from './identity';
 import { createSurface, screenSurface } from './surface';
@@ -83,14 +89,13 @@ type Session = {
   down: Modifiers;
   latest: { point: Point; modifiers: Modifiers };
   stopEdgePan: () => void;
+  stopFollowing: () => void;
   unsubscribe: () => void;
   raf: number;
 };
 
-const ITEM_ATTRIBUTE = 'data-frameable-item';
 const ITEM = `[${ITEM_ATTRIBUTE}]`;
 const CONTROL = '[data-frameable]';
-const OWNED_ELEMENT = `${ITEM}, ${CONTROL}`;
 const DEFAULT_DRAG_THRESHOLD = 3;
 
 let selectionCounter = 0;
@@ -189,6 +194,7 @@ export function createSelectionController<T>({
     window.removeEventListener('keydown', onWindowKey);
     window.removeEventListener('keyup', onWindowKey);
     s.stopEdgePan();
+    s.stopFollowing();
     s.unsubscribe();
     session = null;
     tryRelease(s.target, s.pointerId);
@@ -218,10 +224,12 @@ export function createSelectionController<T>({
 
   const pointerDown = (event: PointerInput) => {
     const { disabled, selected, interactiveSelector } = options();
-    if (disabled || session || event.button !== 0) return;
+    if (disabled || !isMainPress(event) || startsOutside(event)) return;
+    if (session && !event.isPrimary) return;
     if (closestInside(event, OWNED_ELEMENT)) return;
     if (startsOnInteractive(event, interactiveSelector)) return;
     event.preventDefault();
+    finish('cancel');
     const target = event.currentTarget as HTMLElement;
     target.focus({ preventScroll: true });
     const currentSurface = surfaceAround(target);
@@ -245,6 +253,11 @@ export function createSelectionController<T>({
       down: modifiers,
       latest: { point: start, modifiers },
       stopEdgePan: () => undefined,
+      stopFollowing: followStrayPointer(target, event.pointerId, {
+        move: pointerMove,
+        up: pointerUp,
+        cancel: pointerCancel,
+      }),
       unsubscribe: currentSurface.subscribe(remeasure),
       raf: 0,
     };
@@ -268,6 +281,7 @@ export function createSelectionController<T>({
   };
 
   const pointerMove = (event: PointerInput) => {
+    if (event.pointerId === session?.pointerId && isHovering(event)) return finish('end');
     const s = track(event);
     if (s) schedule(s);
   };
@@ -280,7 +294,7 @@ export function createSelectionController<T>({
     if (event.pointerId === session?.pointerId) finish('cancel');
   };
 
-  const selectOnClick = (event: PointerInput, id: string) => {
+  const changeOnClick = (event: PointerInput, nextSelection: () => string[]) => {
     const { pointerId } = event;
     const pressed = clientPoint(event);
     const press = new AbortController();
@@ -289,7 +303,7 @@ export function createSelectionController<T>({
     const select = () => {
       if (signal.aborted) return;
       press.abort();
-      commit([id]);
+      commit(nextSelection());
     };
     const onPointer = (next: PointerEvent) => {
       if (next.pointerId !== pointerId) return;
@@ -311,7 +325,7 @@ export function createSelectionController<T>({
 
   const pointerDownCapture = (event: PointerInput) => {
     const { disabled, selected, items, getFrame, getId, interactiveSelector } = options();
-    if (disabled || event.button !== 0) return;
+    if (disabled || !isMainPress(event) || startsOutside(event)) return;
     pendingPress?.abort();
     if (event.shiftKey || selected.length < 2 || closestInside(event, ITEM)) return;
     if (!closestInside(event, CONTROL)?.matches('[data-frameable="move"]')) return;
@@ -319,16 +333,17 @@ export function createSelectionController<T>({
     const matrix = surfaceAround(event.currentTarget as Element).getMatrix();
     const point = screenToSurface(clientPoint(event), matrix);
     const topmost = selectInMarquee(items, marqueeFrame(point, point), getFrame).at(-1);
-    if (topmost !== undefined) selectOnClick(event, idOf(topmost, getId));
+    if (topmost !== undefined) changeOnClick(event, () => [idOf(topmost, getId)]);
   };
 
   const itemPointerDownCapture = (id: string, event: PointerInput) => {
     const { disabled, selected, onChange } = options();
-    if (event.defaultPrevented || disabled || event.button !== 0) return;
+    if (event.defaultPrevented || disabled || !isMainPress(event) || startsOutside(event)) return;
     pendingPress?.abort();
-    if (event.shiftKey) onChange(toggleSelection(selected, id));
-    else if (!selected.includes(id)) onChange([id]);
-    else if (selected.length > 1) selectOnClick(event, id);
+    if (!selected.includes(id)) onChange(event.shiftKey ? [...selected, id] : [id]);
+    else if (event.shiftKey)
+      changeOnClick(event, () => options().selected.filter(other => other !== id));
+    else if (selected.length > 1) changeOnClick(event, () => [id]);
   };
 
   const selectAll = () => {
@@ -361,7 +376,8 @@ export function createSelectionController<T>({
 
   const keyDown = (event: KeyInput) => {
     const { disabled, interactiveSelector } = options();
-    if (disabled || session || startsOnInteractive(event, interactiveSelector)) return;
+    if (disabled || session || startsOutside(event)) return;
+    if (startsOnInteractive(event, interactiveSelector)) return;
     const { key, shiftKey } = event;
     if (key === 'Escape') return clearUnlessCancelling();
     if (key.toLowerCase() === 'a' && (event.metaKey || event.ctrlKey)) {
@@ -378,8 +394,8 @@ export function createSelectionController<T>({
     pointerDownCapture: unlessPrevented(pointerDownCapture),
     pointerDown: unlessPrevented(pointerDown),
     pointerMove: unlessPrevented(pointerMove),
-    pointerUp: unlessPrevented(pointerUp),
-    pointerCancel: unlessPrevented(pointerCancel),
+    pointerUp,
+    pointerCancel,
     itemPointerDownCapture,
     keyDown: unlessPrevented(keyDown),
     remeasure,

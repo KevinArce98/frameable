@@ -10,7 +10,7 @@ import type {
 } from 'frameable-core';
 import { createDrag } from './drag';
 import type { DragState } from './drag';
-import { readModifiers, startsOnInteractive } from './events';
+import { isMainPress, readModifiers, startsOnInteractive, startsOutside } from './events';
 import type { FocusInput, KeyInput, PointerInput } from './events';
 import { idOf } from './identity';
 import type { Host } from './surface';
@@ -180,14 +180,25 @@ export function createSortableController<T>({
     return next;
   };
 
-  const keepFocus = ({ root, itemId, namesakes }: Session<T>) => {
+  const elementOf = ({ root, itemId, namesakes }: Session<T>) =>
+    elementsOf(root, itemId).find(candidate => !namesakes.includes(candidate));
+
+  const focusedIn = ({ root }: Session<T>): Element | null => {
+    const { activeElement } = root;
+    return activeElement === document.body ? null : activeElement;
+  };
+
+  const hasLostItem = (s: Session<T>): boolean => {
+    const focused = focusedIn(s);
+    return focused ? focused.getAttribute(ITEM) !== s.itemId : !elementOf(s);
+  };
+
+  const keepFocus = (s: Session<T>) => {
     isReordering = true;
     requestAnimationFrame(() => {
       isReordering = false;
-      const { activeElement } = root;
-      if (activeElement && activeElement !== document.body) return;
-      const element = elementsOf(root, itemId).find(candidate => !namesakes.includes(candidate));
-      element?.focus({ preventScroll: true });
+      if (!focusedIn(s)) elementOf(s)?.focus({ preventScroll: true });
+      if (session === s && hasLostItem(s)) closeKeyboard('end');
     });
   };
 
@@ -232,6 +243,7 @@ export function createSortableController<T>({
     const s = session;
     const arrow = ARROWS[event.key];
     if (!s || !(arrow || event.key === 'Enter' || event.key === 'Escape')) return;
+    if (!isReordering && hasLostItem(s)) return closeKeyboard('end');
     event.preventDefault();
     event.stopPropagation();
     s.modifiers = readModifiers(event);
@@ -247,7 +259,7 @@ export function createSortableController<T>({
 
   const pointerDown = (item: T, event: PointerInput) => {
     const { disabled, interactiveSelector } = options();
-    if (disabled || drag.isLive() || event.button !== 0) return;
+    if (disabled || drag.isLive() || !isMainPress(event) || startsOutside(event)) return;
     if (startsOnInteractive(event, interactiveSelector)) return;
     event.preventDefault();
     event.stopPropagation();

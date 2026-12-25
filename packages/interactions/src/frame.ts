@@ -5,6 +5,7 @@ import {
   frameDelta,
   framesEqual,
   groupBounds,
+  localToSurface,
   mirroredHandle,
   move,
   pointerAngle,
@@ -38,14 +39,20 @@ import {
   NO_MODIFIERS,
   clientPoint,
   distance,
+  isHovering,
+  isMainPress,
   readModifiers,
   sameModifiers,
   startsOnInteractive,
+  startsOutside,
+  tryCapture,
   tryRelease,
 } from './events';
 import type { FocusInput, KeyInput, PointerInput } from './events';
 import { planGlide, startGlide } from './inertia';
 import type { Inertia } from './inertia';
+import { createPendingWrite } from './pendingWrite';
+import { followStrayPointer } from './strayPointer';
 import type { Host, SurfaceHandle } from './surface';
 
 export type KeyboardSteps = {
@@ -107,6 +114,7 @@ type PointerSession = SessionBase & {
   samples: PointSample[];
   stopGlide: (() => void) | null;
   stopEdgePan: () => void;
+  stopFollowing: () => void;
   unsubscribe: () => void;
 };
 
@@ -160,10 +168,6 @@ function keyboardSession(kind: Operation, frame: Frame, modifiers: Modifiers): K
     renderedFrame: frame,
     modifiers,
   };
-}
-
-function currentFrame(live: KeyboardSession | null, renderedFrame: Frame): Frame {
-  return live?.renderedFrame === renderedFrame ? live.frame : renderedFrame;
 }
 
 const RESIZED_FIELDS = ['width', 'height', 'flipX', 'flipY'];
@@ -280,14 +284,25 @@ export function allowedOperations(
     : ALL_OPERATIONS.filter(operation => allowList.includes(operation));
 }
 
+function dominantAxis({ x, y }: Point): Axis {
+  return Math.abs(x) >= Math.abs(y) ? 'x' : 'y';
+}
+
+function alongSides(frame: Frame, local: Point): Point {
+  const origin = center(frame);
+  const { x, y } = localToSurface(frame, local);
+  return { x: x - origin.x, y: y - origin.y };
+}
+
 function resultAt(s: PointerSession, point: Point, options: FrameOptions): SnapResult {
   const { constraints, snap, snapThreshold = 4, modifiers: modifiersEnabled = true } = options;
   const modifiers = modifiersEnabled ? s.modifiers : NO_MODIFIERS;
   const delta = { x: point.x - s.start.x, y: point.y - s.start.y };
+  const moveAxis = constraints?.axis ?? (modifiers.shift ? dominantAxis(delta) : undefined);
   let frame: Frame;
   let lockedRatio: number | undefined;
   if (s.kind === 'move') {
-    const moved = move(s.initial, delta, { axisLock: modifiers.shift, axis: constraints?.axis });
+    const moved = move(s.initial, delta, { axis: moveAxis });
     frame = applyBounds(moved, constraints?.bounds);
   } else if (s.kind === 'resize' && s.handle) {
     lockedRatio = lockedRatioFor(s.initial, constraints, modifiers);
@@ -317,9 +332,8 @@ function resultAt(s: PointerSession, point: Point, options: FrameOptions): SnapR
     ...(lockedRatio === undefined ? {} : { aspectRatio: lockedRatio }),
   });
   if (result.frame === frame) return result;
-  const lockedAxis = constraints?.axis === 'x' ? 'y' : 'x';
-  const snapped =
-    s.kind === 'move' && constraints?.axis ? withoutSnapOn(lockedAxis, result, frame) : result;
+  const lockedAxis = moveAxis === 'x' ? 'y' : 'x';
+  const snapped = s.kind === 'move' && moveAxis ? withoutSnapOn(lockedAxis, result, frame) : result;
   return keepAllowedSnap(snapped, frame, s.kind, constraints, lockedRatio);
 }
 
@@ -330,6 +344,20 @@ export function createFrameController({
 }: Host<FrameOptions, FrameState>): FrameInteractions {
   let session: Session | null = null;
   let { guides } = IDLE_FRAME;
+  const pendingWrite = createPendingWrite<FrameOptions, Frame>();
+
+  const write = (frame: Frame) => {
+    const target = options();
+    pendingWrite.remember(target, frame);
+    target.onChange(frame);
+  };
+
+  const latestFrame = (): Frame => {
+    const target = options();
+    if (session?.source === 'keyboard' && session.renderedFrame === target.frame)
+      return session.frame;
+    return pendingWrite.read(target) ?? target.frame;
+  };
 
   const report = (transaction: Transaction | null, nextGuides = guides) => {
     guides = nextGuides;
@@ -369,7 +397,7 @@ export function createFrameController({
     s.raf = 0;
     const result = resultAt(s, s.point, options());
     const transaction = pointerTransaction(s, 'update', result.frame);
-    options().onChange(result.frame);
+    write(result.frame);
     if (session !== s) return;
     report(transaction, result.guides);
     emit(transaction);
@@ -388,6 +416,7 @@ export function createFrameController({
     if (s.source === 'pointer') {
       if (s.raf) cancelAnimationFrame(s.raf);
       s.stopEdgePan();
+      s.stopFollowing();
       s.stopGlide?.();
       s.unsubscribe();
       tryRelease(s.target, s.pointerId);
@@ -397,7 +426,7 @@ export function createFrameController({
     else {
       if (phase === 'end' && s.source === 'pointer' && s.point)
         frame = resultAt(s, s.point, options()).frame;
-      options().onChange(frame);
+      write(frame);
     }
     report(null, []);
     const transaction =
@@ -465,22 +494,24 @@ export function createFrameController({
     handle?: Handle,
     pressedAt?: Point
   ) => {
-    const { disabled, constraints, interactiveSelector, frame: renderedFrame } = options();
+    const { disabled, constraints, interactiveSelector } = options();
     const live = session;
-    if (disabled || live?.source === 'pointer') return;
-    if (event.button !== 0 || !allowed(constraints, kind)) return;
+    if (live?.source === 'pointer' && (live.stopGlide || !event.isPrimary)) return;
+    if (disabled || !isMainPress(event) || !allowed(constraints, kind)) return;
+    if (startsOutside(event)) return;
     if (kind === 'move' && startsOnInteractive(event, interactiveSelector)) return;
     event.preventDefault();
     event.stopPropagation();
     const target = event.currentTarget as Element;
     const { pointerId } = event;
-    const initial = startingFrame(kind, currentFrame(live, renderedFrame), constraints);
-    if (live) finish('end');
+    if (live?.source === 'pointer') finish('end');
+    const initial = startingFrame(kind, latestFrame(), constraints);
+    if (live?.source === 'keyboard') finish('end');
     const currentSurface = surface();
     const matrix = currentSurface.getMatrix();
     const startScreen = clientPoint(event);
     const start = pressedAt ?? screenToSurface(startScreen, matrix);
-    target.setPointerCapture(pointerId);
+    tryCapture(target, pointerId);
     const focusTarget = kind === 'move' ? target : target.closest('[data-frameable="move"]');
     if (focusTarget instanceof HTMLElement && focusTarget.tabIndex >= 0)
       focusTarget.focus({ preventScroll: true });
@@ -504,6 +535,11 @@ export function createFrameController({
       samples: [{ ...startScreen, time: performance.now() }],
       stopGlide: null,
       stopEdgePan: () => undefined,
+      stopFollowing: followStrayPointer(target, pointerId, {
+        move: pointerMove,
+        up: pointerUp,
+        cancel: pointerCancel,
+      }),
       unsubscribe: currentSurface.subscribe(followSurface),
     });
   };
@@ -525,6 +561,11 @@ export function createFrameController({
   };
 
   const pointerMove = (event: PointerInput) => {
+    const live = session;
+    if (live?.source === 'pointer' && live.pointerId === event.pointerId && isHovering(event)) {
+      if (!live.stopGlide) finish('end');
+      return;
+    }
     const s = track(event);
     if (s) schedule(s);
   };
@@ -541,16 +582,15 @@ export function createFrameController({
 
   const changeAtOnce = (s: SessionBase & { source: TransactionSource }, frame: Frame) => {
     emit(transactionOf(s, 'start', s.initial));
-    options().onChange(frame);
+    write(frame);
     emit(transactionOf(s, 'update', frame));
     emit(transactionOf(s, 'end', frame));
   };
 
   const transform = (changes: Partial<Frame>) => {
-    const { disabled, frame: renderedFrame } = options();
     const live = session;
-    if (disabled || live?.source === 'pointer') return;
-    const current = currentFrame(live, renderedFrame);
+    if (options().disabled || live?.source === 'pointer') return;
+    const current = latestFrame();
     const initial = withOptionalFieldsOf({ ...current, ...changes }, current);
     const frame = { ...initial, ...changes };
     if (framesEqual(initial, frame)) return;
@@ -563,12 +603,11 @@ export function createFrameController({
   };
 
   const changeFromKeyboard = (kind: Operation, next: Frame, modifiers: Modifiers) => {
-    const { frame: renderedFrame, onChange } = options();
     const live = session?.source === 'keyboard' ? session : null;
-    if (!live) return changeAtOnce(keyboardSession(kind, renderedFrame, modifiers), next);
-    const s = { ...live, kind, modifiers, frame: next, renderedFrame };
+    if (!live) return changeAtOnce(keyboardSession(kind, latestFrame(), modifiers), next);
+    const s = { ...live, kind, modifiers, frame: next, renderedFrame: options().frame };
     session = s;
-    onChange(next);
+    write(next);
     if (session !== s) return;
     const transaction = transactionOf(s, 'update', next);
     report(transaction);
@@ -582,7 +621,6 @@ export function createFrameController({
       constraints,
       modifiers: modifiersEnabled = true,
       keyboardSteps: { distance: step = 1, largeDistance = 10, angle = 1, largeAngle = 15 } = {},
-      frame: renderedFrame,
     } = options();
     const live = session;
     if (disabled || live?.source === 'pointer') return;
@@ -595,7 +633,7 @@ export function createFrameController({
       if (live) {
         session = { ...live, modifiers };
         finish('end');
-      } else open(keyboardSession(kind, renderedFrame, modifiers));
+      } else open(keyboardSession(kind, latestFrame(), modifiers));
       return;
     }
     if (live && event.key === 'Escape') {
@@ -603,7 +641,7 @@ export function createFrameController({
       cancel();
       return;
     }
-    const frame = currentFrame(live, renderedFrame);
+    const frame = latestFrame();
     const largeStep = modifiersEnabled && modifiers.shift;
     const amount = largeStep ? largeDistance : step;
     const arrows: Record<string, Point> = {
@@ -618,7 +656,13 @@ export function createFrameController({
       const kind = modifiers.alt ? 'resize' : 'move';
       if (!allowed(constraints, kind)) return;
       const next = modifiers.alt
-        ? resizeWithin(frame, 'se', arrow, { ...constraints, flip: false }, NO_MODIFIERS)
+        ? resizeWithin(
+            frame,
+            'se',
+            alongSides(frame, arrow),
+            { ...constraints, flip: false },
+            NO_MODIFIERS
+          )
         : applyBounds(move(frame, arrow, { axis: constraints?.axis }), constraints?.bounds);
       changeFromKeyboard(kind, next, modifiers);
       return;

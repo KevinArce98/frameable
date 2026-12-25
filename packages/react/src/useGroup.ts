@@ -132,8 +132,8 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
   );
 
   const lockRatio = useMemo(
-    () => needsLockedRatio(members, bounds, nonUniformScale),
-    [members, bounds, nonUniformScale]
+    () => needsLockedRatio(members, frame, nonUniformScale),
+    [members, frame, nonUniformScale]
   );
   const constraints = useMemo(
     () => (lockRatio ? withLockedRatio(ownConstraints) : ownConstraints),

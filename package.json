@@ -8,6 +8,7 @@
     "test:run": "pnpm -r --filter './packages/*' test",
     "test:e2e": "pnpm --filter demo test:e2e",
     "typecheck": "pnpm -r typecheck",
+    "verify:dist": "node scripts/verify-dist.mjs",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "format": "oxfmt",

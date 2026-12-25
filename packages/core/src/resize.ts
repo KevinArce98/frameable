@@ -43,17 +43,20 @@ export function resize(frame: Frame, options: ResizeOptions): Frame {
   const ratio =
     options.aspectRatio ?? (options.preserveAspect ? frame.width / frame.height : undefined);
   const keepRatio = ratio !== undefined && ratio > 0 && ratio < Infinity;
-  const widthChange = Math.abs(width - frame.width) / Math.max(frame.width, 1);
-  const heightChange = Math.abs(height - frame.height) / Math.max(frame.height, 1);
+  const widthChange = (width - frame.width) / Math.max(frame.width, 1);
+  const heightChange = (height - frame.height) / Math.max(frame.height, 1);
   const acrossX = Boolean(options.flip) && width < 0;
   const acrossY = Boolean(options.flip) && height < 0;
   if (acrossX) width = -width;
   if (acrossY) height = -height;
 
   if (keepRatio) {
-    if (hx === 0) width = height * ratio;
-    else if (hy === 0) height = width / ratio;
-    else if (widthChange >= heightChange) height = width / ratio;
+    const followsWidth = hy === 0 || (hx !== 0 && Math.abs(widthChange) >= Math.abs(heightChange));
+    if (widthChange * heightChange < 0 && !acrossX && !acrossY) {
+      if (followsWidth) width += heightChange * Math.max(frame.width, 1);
+      else height += widthChange * Math.max(frame.height, 1);
+    }
+    if (followsWidth) height = width / ratio;
     else width = height * ratio;
   }
 

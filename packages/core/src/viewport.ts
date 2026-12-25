@@ -7,11 +7,21 @@ export type ZoomLimits = { minZoom?: number | undefined; maxZoom?: number | unde
 export type FitOptions = ZoomLimits & { padding?: number | undefined };
 
 export function clampZoom(zoom: number, { minZoom = 0.1, maxZoom = 8 }: ZoomLimits = {}): number {
-  return Math.min(maxZoom, Math.max(minZoom, zoom));
+  return Math.min(maxZoom, Math.max(minZoom, Number.isNaN(zoom) ? 1 : zoom));
+}
+
+function isUsableZoom(zoom: number): boolean {
+  return zoom > 0 && zoom < Infinity;
 }
 
 export function zoomAround(viewport: Viewport, zoom: number, anchor: Point): Required<Viewport> {
-  const { zoom: currentZoom = 1, pan = { x: 0, y: 0 } } = viewport;
+  const { zoom: storedZoom = 1, pan: storedPan = { x: 0, y: 0 } } = viewport;
+  const currentZoom = isUsableZoom(storedZoom) ? storedZoom : 1;
+  const pan = {
+    x: Number.isFinite(storedPan.x) ? storedPan.x : 0,
+    y: Number.isFinite(storedPan.y) ? storedPan.y : 0,
+  };
+  if (!isUsableZoom(zoom)) return { zoom: currentZoom, pan };
   const ratio = zoom / currentZoom;
   return {
     zoom,
@@ -69,7 +79,7 @@ export function fitViewport(
   { padding = 0, ...limits }: FitOptions = {}
 ): Required<Viewport> | null {
   const bounds = groupBounds([target].flat());
-  if (!bounds) return null;
+  if (!bounds || !(size.width > 0 && size.height > 0)) return null;
   const zoom = clampZoom(
     Math.min(
       (size.width - 2 * padding) / (bounds.width || 1),

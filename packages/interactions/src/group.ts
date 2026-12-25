@@ -10,6 +10,7 @@ import type { Constraints, Frame, Transaction, TransactionPhase } from 'frameabl
 import { NO_MODIFIERS } from './events';
 import { kindOfChange, nextId, withOptionalFieldsOf } from './frame';
 import { idOf } from './identity';
+import { createPendingWrite } from './pendingWrite';
 
 export type GroupUpdate = { id: string; frame: Frame };
 
@@ -41,19 +42,26 @@ export type GroupInteractions = {
   arrange: (rearrange: Rearrange) => void;
 };
 
+type GroupHostOptions = {
+  onChange: (updates: GroupUpdate[]) => void;
+  onTransaction?: ((transaction: GroupTransaction) => void) | undefined;
+  onDuplicate?: ((transaction: GroupTransaction) => void) | undefined;
+  disabled?: boolean | undefined;
+};
+
 type GroupHost = {
   members: () => GroupMember[];
   frame: () => Frame | null;
-  options: () => {
-    onChange: (updates: GroupUpdate[]) => void;
-    onTransaction?: ((transaction: GroupTransaction) => void) | undefined;
-    onDuplicate?: ((transaction: GroupTransaction) => void) | undefined;
-    disabled?: boolean | undefined;
-  };
+  options: () => GroupHostOptions;
   setState: (state: GroupState) => void;
 };
 
-type Origin = { members: GroupMember[]; group: Frame; dirty: boolean };
+type Origin = {
+  members: GroupMember[];
+  group: Frame;
+  dirty: boolean;
+  replacedInitial: Frame | null;
+};
 
 export const IDLE_GROUP: GroupState = { live: null, settled: null, pinchedIds: null };
 
@@ -128,14 +136,35 @@ function moveMembers(members: readonly GroupMember[], from: Frame, to: Frame): G
 }
 
 export function createGroupController({
-  members,
-  frame: currentFrame,
+  members: renderedMembers,
+  frame: renderedFrame,
   options,
   setState,
 }: GroupHost): GroupInteractions {
   let state = IDLE_GROUP;
   let interrupted: Origin | null = null;
   let isTransforming = false;
+  const pendingWrite = createPendingWrite<
+    GroupHostOptions,
+    { members: GroupMember[]; group: Frame }
+  >();
+
+  const members = () => pendingWrite.read(options())?.members ?? renderedMembers();
+  const currentFrame = () => pendingWrite.read(options())?.group ?? renderedFrame();
+
+  const write = (changed: GroupMember[], group: Frame) => {
+    const target = options();
+    pendingWrite.remember(target, { members: changed, group });
+    target.onChange(changed);
+  };
+
+  const drivesWholeGroup = (current: readonly GroupMember[]) => {
+    const [member, ...others] = current;
+    const group = currentFrame();
+    return Boolean(
+      member && group && others.length === 0 && framesEqual(member.frame, group, SETTLE_EPSILON)
+    );
+  };
 
   const report = (changes: Partial<GroupState>) => {
     state = { ...state, ...changes };
@@ -145,35 +174,48 @@ export function createGroupController({
   const createChannel = (isPinch: boolean): GroupChannel => {
     let origin: Origin | null = null;
 
-    const change = (group: Frame) => {
+    const inOrigin = (frame: Frame) => (origin?.replacedInitial === frame ? origin.group : frame);
+
+    const change = (requested: Frame) => {
+      const group = inOrigin(requested);
       if (!origin || (!origin.dirty && framesEqual(group, origin.group))) return;
       origin.dirty = true;
       report({ live: group });
-      options().onChange(moveMembers(origin.members, origin.group, group));
+      write(moveMembers(origin.members, origin.group, group), group);
     };
 
     const begin = ({ initial, frame: group }: Transaction) => {
       const takesOver = group !== initial && !framesEqual(group, initial);
       let startMembers = members();
-      if (interrupted?.group === initial) startMembers = interrupted.members;
-      else if (takesOver)
+      const resumesOwn = interrupted?.group === initial;
+      const isForeign = isPinch && takesOver && !resumesOwn && !drivesWholeGroup(startMembers);
+      const start = isForeign ? group : initial;
+      if (interrupted && resumesOwn) startMembers = interrupted.members;
+      else if (takesOver && !isForeign)
         startMembers = moveMembers(startMembers, currentFrame() ?? initial, initial);
       startMembers = startMembers.map(({ id, frame }) => ({
         id,
-        frame: withOptionalFieldsOf(initial, frame),
+        frame: withOptionalFieldsOf(start, frame),
       }));
       interrupted = null;
       isTransforming = true;
-      origin = { members: startMembers, group: initial, dirty: takesOver };
+      origin = {
+        members: startMembers,
+        group: start,
+        dirty: takesOver,
+        replacedInitial: isForeign ? initial : null,
+      };
       if (isPinch) report({ pinchedIds: memberIds(startMembers) });
       if (takesOver) change(group);
     };
 
     const transact = (transaction: Transaction) => {
-      const { phase, frame: group } = transaction;
+      const { phase } = transaction;
       if (phase === 'start') begin(transaction);
       const current = origin;
       if (!current) return;
+      const initial = inOrigin(transaction.initial);
+      const group = inOrigin(transaction.frame);
       const moved = moveMembers(current.members, current.group, group);
       if (phase === 'end' || phase === 'cancel') {
         origin = null;
@@ -189,6 +231,9 @@ export function createGroupController({
       }
       options().onTransaction?.({
         ...transaction,
+        initial,
+        frame: group,
+        delta: frameDelta(initial, group),
         members: changesBetween(current.members, moved),
       });
     };
@@ -234,7 +279,7 @@ export function createGroupController({
         members: changesBetween(before, current),
       });
     emit('start', initial, before);
-    options().onChange(after);
+    write(after, arranged);
     emit('update', arranged, after);
     emit('end', arranged, after);
   };

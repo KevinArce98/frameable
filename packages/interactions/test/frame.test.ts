@@ -61,6 +61,7 @@ describe('createFrameController', () => {
       pointerType: 'pen',
       isPrimary: true,
       button: 0,
+      buttons: 1,
       clientX: 0,
       clientY: 0,
       shiftKey: false,

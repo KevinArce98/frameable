@@ -9,7 +9,7 @@ import type {
   Transaction,
   TransactionPhase,
 } from 'frameable-core';
-import { clientPoint, readModifiers, tryCapture } from './events';
+import { clientPoint, readModifiers, startsOutside, tryCapture } from './events';
 import type { PointerInput } from './events';
 import type { Host } from './surface';
 import { claimTouches, releaseTouches } from './touches';
@@ -170,6 +170,7 @@ export function createPinchController({
   };
 
   const pointerDownCapture = (event: PointerInput) => {
+    if (startsOutside(event)) return;
     const { pointerId, pointerType } = event;
     if (event.isPrimary) forgetLostContacts(pointerType);
     const ignored = session !== null;
