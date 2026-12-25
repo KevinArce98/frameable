@@ -4,7 +4,6 @@ import type { Frame, Guide, Handle } from 'frameable-core';
 import { EMPTY_FRAME, roomForHandles } from 'frameable-interactions';
 import { useEffect } from 'react';
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
-import { compose } from './compose';
 import { useFrame } from './useFrame';
 import type { FrameController, UseFrameOptions } from './useFrame';
 
@@ -52,31 +51,19 @@ function TransformerView({
   const { frame, operations } = controller;
   if (!frame) return null;
   const movable = draggable && operations.includes('move');
-  const drag = controller.getDragProps();
-  const keyboard = controller.getKeyboardProps();
-  const { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown, onBlur } =
-    attributes;
+  const grip = controller.getDragProps(attributes);
+  const root = controller.getKeyboardProps(movable ? grip : attributes);
   const rotateProps = controller.getRotateProps();
   const classes = ['frameable-transformer', className].filter(Boolean).join(' ');
 
   return (
     <div
-      {...keyboard}
-      {...(movable ? drag : {})}
-      {...attributes}
-      {...(movable && {
-        onPointerDown: compose(onPointerDown, drag.onPointerDown),
-        onPointerMove: compose(onPointerMove, drag.onPointerMove),
-        onPointerUp: compose(onPointerUp, drag.onPointerUp),
-        onPointerCancel: compose(onPointerCancel, drag.onPointerCancel),
-      })}
-      onKeyDown={compose(onKeyDown, keyboard.onKeyDown)}
-      onBlur={compose(onBlur, keyboard.onBlur)}
+      {...root}
       className={classes}
       data-active={controller.isActive ? '' : undefined}
       style={{
         ...toStyle(frame),
-        ...(movable ? drag.style : { pointerEvents: 'none' }),
+        ...(movable ? grip.style : { pointerEvents: 'none' }),
         ...({
           '--frameable-zoom': zoom,
           '--frameable-room': roomForHandles(frame, zoom),

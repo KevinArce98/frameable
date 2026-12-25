@@ -5,9 +5,9 @@ import {
   groupBounds,
   groupScaleIsExact,
   localToSurface,
-  sharedRotation,
   surfaceToLocal,
 } from '../src';
+import { sharedRotation } from '../src/group';
 import type { Frame } from '../src';
 
 const a: Frame = { x: 0, y: 0, width: 100, height: 50, rotation: 0 };

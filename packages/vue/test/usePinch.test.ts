@@ -231,9 +231,9 @@ describe('usePinch with the options of a group', () => {
             h(
               'div',
               selection.getSurfaceProps(),
-              items.value.map(({ id }) =>
-                h('div', { key: id, ...selection.getItemProps(id) }, [
-                  h('i', { 'data-testid': id, ...result.getDragProps() }),
+              items.value.map(item =>
+                h('div', { key: item.id, ...selection.getItemProps(item) }, [
+                  h('i', { 'data-testid': item.id, ...result.getDragProps() }),
                 ])
               )
             ),

@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  combineSelection,
-  frameContains,
-  framesIntersect,
-  marqueeFrame,
-  selectInMarquee,
-  toggleSelection,
-} from '../src';
+import { combineSelection, marqueeFrame, selectInMarquee } from '../src';
+import { frameContains, framesIntersect, toggleSelection } from '../src/selection';
 import type { Frame } from '../src';
 
 const box: Frame = { x: 100, y: 100, width: 100, height: 100, rotation: 0 };

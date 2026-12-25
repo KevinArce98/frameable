@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'react';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
+import { mergeProps } from './mergeProps';
+import type { MergedProps, UserProps } from './mergeProps';
 
 export type { WarpTransaction } from 'frameable-interactions';
 
@@ -39,7 +41,10 @@ export type UseWarpResult = {
   isActive: boolean;
   transaction: WarpTransaction | null;
   cancel: () => void;
-  getCornerProps: (corner: Corner) => CornerProps;
+  getCornerProps: <P extends UserProps>(
+    corner: Corner,
+    userProps?: P
+  ) => MergedProps<P, CornerProps>;
 };
 
 export function useWarp(options: UseWarpOptions): UseWarpResult {
@@ -62,19 +67,20 @@ export function useWarp(options: UseWarpOptions): UseWarpResult {
   const corners = useMemo(() => warpedCorners(frame, warp), [frame, warp]);
 
   const getCornerProps = useCallback(
-    (corner: Corner): CornerProps => ({
-      tabIndex: 0,
-      role: 'group',
-      'aria-label': CORNER_LABELS[corner],
-      'aria-roledescription': 'movable corner',
-      'aria-keyshortcuts': 'ArrowUp ArrowDown ArrowLeft ArrowRight',
-      ...(disabled ? { 'aria-disabled': true as const } : {}),
-      onPointerDown: event => controller.pointerDown(corner, event),
-      onKeyDown: event => controller.keyDown(corner, event),
-      style: disabled ? {} : { touchAction: 'none' },
-      'data-frameable': 'warp',
-      'data-frameable-corner': corner,
-    }),
+    <P extends UserProps>(corner: Corner, userProps?: P) =>
+      mergeProps<P, CornerProps>(userProps, {
+        tabIndex: 0,
+        role: 'group',
+        'aria-label': CORNER_LABELS[corner],
+        'aria-roledescription': 'movable corner',
+        'aria-keyshortcuts': 'ArrowUp ArrowDown ArrowLeft ArrowRight',
+        ...(disabled ? { 'aria-disabled': true as const } : {}),
+        onPointerDown: event => controller.pointerDown(corner, event),
+        onKeyDown: event => controller.keyDown(corner, event),
+        style: disabled ? {} : { touchAction: 'none' },
+        'data-frameable': 'warp',
+        'data-frameable-corner': corner,
+      }),
     [controller, disabled]
   );
 

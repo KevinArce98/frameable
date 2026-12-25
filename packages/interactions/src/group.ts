@@ -1,11 +1,5 @@
-import {
-  applyToGroup,
-  frameDelta,
-  framesEqual,
-  groupBounds,
-  groupScaleIsExact,
-  sharedRotation,
-} from 'frameable-core';
+import { applyToGroup, frameDelta, groupBounds, groupScaleIsExact } from 'frameable-core';
+import { framesEqual, sharedRotation } from 'frameable-core/internal';
 import type {
   Constraints,
   Frame,

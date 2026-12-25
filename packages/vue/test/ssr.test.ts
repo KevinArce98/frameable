@@ -40,7 +40,7 @@ it('imports and renders on a server without a window', async () => {
     return () =>
       h('main', pinch.getPinchProps(), [
         h(Surface, { ...selection.getSurfaceProps(), viewport: { zoom: 2 } }, () => [
-          h('div', { ...box.getDragProps(), ...selection.getItemProps('a') }),
+          h('div', { ...box.getDragProps(), ...selection.getItemProps(items[0]!) }),
           h(Transformer, { frame: frame.value, onChange }),
           h(Transformer, group.getTransformerProps()),
           h(Guides, { guides: [{ axis: 'x', position: 5 }] }),

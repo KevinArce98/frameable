@@ -1,4 +1,5 @@
-import { identity, multiply, rotationMatrix, scaling } from 'frameable-core';
+import { identity, multiply, scaling } from 'frameable-core';
+import { rotationMatrix } from 'frameable-core/internal';
 import type { Matrix } from 'frameable-core';
 
 function ownLinearTransform({ rotate, scale, transform }: CSSStyleDeclaration): Matrix {

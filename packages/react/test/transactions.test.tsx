@@ -131,7 +131,7 @@ it('sends nothing for a warp press', () => {
 it('reports every way of changing a selection', () => {
   const items = ['a', 'b'].map((id, index) => ({ id, frame: { ...start, x: index * 200 } }));
   const last = vi.fn<(transaction: SelectionTransaction) => void>();
-  const apiRef = createRef<UseSelectionResult>();
+  const apiRef = createRef<UseSelectionResult<{ id: string; frame: Frame }>>();
   function Board() {
     const [selected, setSelected] = useState<string[]>([]);
     const sel = useSelection({
@@ -147,7 +147,7 @@ it('reports every way of changing a selection', () => {
     useImperativeHandle(apiRef, () => sel);
     return (
       <div data-testid="surface" {...sel.getSurfaceProps()}>
-        <div data-testid="a" tabIndex={0} {...sel.getItemProps('a')} />
+        <div data-testid="a" tabIndex={0} {...sel.getItemProps(items[0]!)} />
       </div>
     );
   }

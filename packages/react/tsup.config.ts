@@ -1,14 +1,29 @@
 import { copyFile } from 'node:fs/promises';
 import { defineConfig } from 'tsup';
 
+const keepClientSeparate = {
+  name: 'keep-client-separate',
+  setup(build: {
+    initialOptions: { format?: string };
+    onResolve: (
+      options: { filter: RegExp },
+      callback: () => { path: string; external: true }
+    ) => void;
+  }) {
+    const path = build.initialOptions.format === 'cjs' ? './client.cjs' : './client.js';
+    build.onResolve({ filter: /^\.\/client$/ }, () => ({ path, external: true }));
+  },
+};
+
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: ['src/index.ts', 'src/client.ts'],
   format: ['esm', 'cjs'],
-  dts: true,
+  dts: { entry: 'src/index.ts' },
   clean: true,
-  external: ['react', 'frameable-core'],
-  noExternal: ['frameable-interactions'],
-  banner: { js: "'use client';" },
+  splitting: false,
+  external: ['react', /^frameable-core/],
+  noExternal: [/^frameable-interactions/],
+  esbuildPlugins: [keepClientSeparate],
   onSuccess: async () => {
     await copyFile('src/transformer.css', 'dist/transformer.css');
   },

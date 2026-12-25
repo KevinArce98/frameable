@@ -4,6 +4,8 @@ import { VISUALLY_HIDDEN, describeTransaction, distinctFrom } from 'frameable-in
 import { useCallback, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useLatest } from './useLatest';
+import { mergeProps } from './mergeProps';
+import type { MergedProps, UserProps } from './mergeProps';
 
 export type UseAnnouncerOptions = {
   format?: (transaction: AnyTransaction) => string | null;
@@ -20,7 +22,7 @@ export type LiveRegionProps = {
 export type UseAnnouncerResult = {
   announce: (message: string) => void;
   onTransaction: (transaction: AnyTransaction) => void;
-  getLiveRegionProps: () => LiveRegionProps;
+  getLiveRegionProps: <P extends UserProps>(userProps?: P) => MergedProps<P, LiveRegionProps>;
 };
 
 export function useAnnouncer(options: UseAnnouncerOptions = {}): UseAnnouncerResult {
@@ -42,13 +44,14 @@ export function useAnnouncer(options: UseAnnouncerOptions = {}): UseAnnouncerRes
   );
 
   const getLiveRegionProps = useCallback(
-    (): LiveRegionProps => ({
-      role: 'status',
-      'aria-live': 'polite',
-      'aria-atomic': true,
-      style: VISUALLY_HIDDEN,
-      children: text,
-    }),
+    <P extends UserProps>(userProps?: P) =>
+      mergeProps<P, LiveRegionProps>(userProps, {
+        role: 'status',
+        'aria-live': 'polite',
+        'aria-atomic': true,
+        style: VISUALLY_HIDDEN,
+        children: text,
+      }),
     [text]
   );
 

@@ -41,7 +41,12 @@ function Editor({ disabled = false, selectedDescription = 'selected' }) {
   const drag = box.getDragProps();
   return (
     <div data-testid="surface" {...sel.getSurfaceProps()}>
-      <div data-testid="box" {...drag} {...box.getKeyboardProps()} {...sel.getItemProps('a')} />
+      <div
+        data-testid="box"
+        {...drag}
+        {...box.getKeyboardProps()}
+        {...sel.getItemProps(items[0]!)}
+      />
       <div data-testid="card" {...sort.getItemProps(items[0]!)} />
       <div data-testid="corner" {...warp.getCornerProps('nw')} />
       {selected.length > 0 && (

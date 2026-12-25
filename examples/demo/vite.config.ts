@@ -8,6 +8,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
+      'frameable-core/internal': src('../../packages/core/src/internal.ts'),
       'frameable-core': src('../../packages/core/src/index.ts'),
       'frameable/transformer.css': src('../../packages/react/src/transformer.css'),
       frameable: src('../../packages/react/src/index.ts'),

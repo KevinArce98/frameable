@@ -14,7 +14,7 @@ Headless Vue 3 composables that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable-vue?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![30.4 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-30.4%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![30.5 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-30.5%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
 [![types included](https://img.shields.io/npm/types/frameable-vue?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![MIT license](https://img.shields.io/npm/l/frameable-vue?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable-vue
 ```
 
-Needs Vue 3.3 or newer. The whole package is 30.4 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
+Needs Vue 3.3 or newer. The whole package is 30.5 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
 
 ## Quick start
 
@@ -225,13 +225,13 @@ const { marquee, getItemProps, getSurfaceProps } = useSelection({
 
 <template>
   <Surface ref="surface" v-bind="getSurfaceProps()">
-    <div v-for="item in items" :key="item.id" v-bind="getItemProps(item.id)" />
+    <div v-for="item in items" :key="item.id" v-bind="getItemProps(item)" />
     <div v-if="marquee" :style="toStyle(marquee)" />
   </Surface>
 </template>
 ```
 
-`getSurfaceProps()` and `getItemProps(id)` take no props to compose, unlike in React. Put your listeners on the element. `selectAll()` and `clear()` change the selection from code.
+`getSurfaceProps()` and `getItemProps(item)` take no props to compose, unlike in React. Put your listeners on the element. `selectAll()` and `clear()` change the selection from code.
 
 ### `useGroup`
 
@@ -252,7 +252,7 @@ To drag the group from its members, bind `group.getDragProps()` on every item, n
 <div
   v-for="item in items"
   :key="item.id"
-  v-bind="mergeProps(getItemProps(item.id), group.getDragProps())"
+  v-bind="mergeProps(getItemProps(item), group.getDragProps())"
 />
 ```
 

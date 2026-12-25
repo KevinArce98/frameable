@@ -5,8 +5,9 @@ import type { DrawConstraints, SurfaceHandle } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, PointerEvent, RefObject } from 'react';
 import { useSurface } from './Surface';
-import { compose } from './compose';
 import { useLatest } from './useLatest';
+import { mergeProps } from './mergeProps';
+import type { MergedProps, UserProps } from './mergeProps';
 
 export type { DrawConstraints } from 'frameable-interactions';
 
@@ -34,9 +35,7 @@ export type UseDrawResult = {
   frame: Frame | null;
   guides: Guide[];
   cancel: () => void;
-  getDrawProps: <P extends Partial<DrawProps>>(
-    userProps?: P
-  ) => Omit<P, keyof DrawProps> & DrawProps;
+  getDrawProps: <P extends UserProps>(userProps?: P) => MergedProps<P, DrawProps>;
 };
 
 export function useDraw(options: UseDrawOptions): UseDrawResult {
@@ -56,18 +55,14 @@ export function useDraw(options: UseDrawOptions): UseDrawResult {
   useEffect(() => cancel, [disabled, cancel]);
 
   const getDrawProps = useCallback(
-    <P extends Partial<DrawProps>>(userProps?: P) => {
-      const { onPointerDownCapture, onPointerMove, onPointerUp, onPointerCancel, style, ...rest } =
-        (userProps ?? {}) as Partial<DrawProps>;
-      return {
-        ...rest,
-        onPointerDownCapture: compose(onPointerDownCapture, controller.pointerDownCapture),
-        onPointerMove: compose(onPointerMove, controller.pointerMove),
-        onPointerUp: compose(onPointerUp, controller.pointerUp),
-        onPointerCancel: compose(onPointerCancel, controller.pointerCancel),
-        style: { ...style, touchAction: 'none' },
-      } as Omit<P, keyof DrawProps> & DrawProps;
-    },
+    <P extends UserProps>(userProps?: P) =>
+      mergeProps<P, DrawProps>(userProps, {
+        onPointerDownCapture: controller.pointerDownCapture,
+        onPointerMove: controller.pointerMove,
+        onPointerUp: controller.pointerUp,
+        onPointerCancel: controller.pointerCancel,
+        style: { touchAction: 'none' },
+      }),
     [controller]
   );
 

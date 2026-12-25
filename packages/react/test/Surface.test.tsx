@@ -3,7 +3,8 @@ import { createRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Surface, identity, invert, measureSurface, screenToSurface } from '../src';
+import { Surface, identity, measureSurface, screenToSurface } from '../src';
+import { invert } from '../../core/src/matrix';
 import type { Matrix, SurfaceHandle, SurfaceProps } from '../src';
 
 const ROTATED = 'matrix(0.6, 0.8, -0.8, 0.6, 0, 0)';

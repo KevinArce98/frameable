@@ -84,7 +84,7 @@ function Editor({
     <div data-testid="wrapper" {...pinch.getPinchProps()}>
       <div data-testid="surface" {...selection.getSurfaceProps()}>
         {items.map(item => (
-          <div key={item.id} data-testid={item.id} {...selection.getItemProps(item.id)}>
+          <div key={item.id} data-testid={item.id} {...selection.getItemProps(item)}>
             <i
               data-testid={`grip-${item.id}`}
               {...(selected.includes(item.id) ? group.getDragProps() : {})}

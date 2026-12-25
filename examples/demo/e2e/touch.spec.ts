@@ -199,7 +199,7 @@ test('a second finger turns the drag of a sortable card into a zoom', async ({
   await editor.click({ x: 1150, y: 700 });
   await editor.expectSelection();
   const { zoom } = await editor.viewport();
-  const card = editor.page.getByRole('group', { name: 'Write docs', exact: true });
+  const card = editor.page.getByRole('listitem', { name: 'Write docs', exact: true });
   const from = await editor.centerOf(card);
   await fingers.press(from);
   await fingers.glideTo(shifted(from, 0, 60));
@@ -220,7 +220,7 @@ test('a second finger turns the drag of a sortable card into a pinch of the sele
   await editor.click(await editor.centerOf(editor.layer('image')));
   await editor.expectSelection('image');
   const { width } = await editor.frame('image');
-  const card = editor.page.getByRole('group', { name: 'Write docs', exact: true });
+  const card = editor.page.getByRole('listitem', { name: 'Write docs', exact: true });
   const from = await editor.centerOf(card);
   await fingers.press(from);
   await fingers.glideTo(shifted(from, 0, 60));

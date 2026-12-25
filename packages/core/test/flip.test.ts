@@ -5,13 +5,13 @@ import {
   applyToGroup,
   corners,
   frameDelta,
-  framesEqual,
   groupBounds,
   handlePosition,
   mirroredHandle,
   resize,
   toFlipTransform,
 } from '../src';
+import { framesEqual } from '../src/geometry';
 import type { Frame, Handle, Point } from '../src';
 
 const base: Frame = { x: 100, y: 100, width: 100, height: 50, rotation: 0 };

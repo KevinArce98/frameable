@@ -1,11 +1,24 @@
 'use client';
 import type { Frame, SortableList } from 'frameable-core';
-import { createSortableController, idOf, labelOf } from 'frameable-interactions';
-import type { IdOption, SortTransaction, SurfaceHandle } from 'frameable-interactions';
+import {
+  createSortableController,
+  idOf,
+  labelOf,
+  listAttributes,
+  sortableElementId,
+} from 'frameable-interactions';
+import type {
+  IdOption,
+  SortListAttributes,
+  SortTransaction,
+  SurfaceHandle,
+} from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent, RefObject } from 'react';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
+import { mergeProps } from './mergeProps';
+import type { MergedProps, UserProps } from './mergeProps';
 
 export type { SortTransaction } from 'frameable-interactions';
 
@@ -23,7 +36,10 @@ type SortableOptionsBase<T> = {
 
 export type UseSortableOptions<T> = SortableOptionsBase<T> & IdOption<T>;
 
+export type SortListProps = SortListAttributes;
+
 export type SortItemProps = {
+  id: string;
   tabIndex: number;
   role: string;
   'aria-label': string;
@@ -44,7 +60,11 @@ export type UseSortableResult<T> = {
   draggedFrame: Frame | null;
   transaction: SortTransaction<T> | null;
   cancel: () => void;
-  getItemProps: (item: T) => SortItemProps;
+  getItemProps: <P extends UserProps>(item: T, userProps?: P) => MergedProps<P, SortItemProps>;
+  getListProps: <P extends UserProps>(
+    listId: string,
+    userProps?: P
+  ) => MergedProps<P, SortListProps>;
 };
 
 export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResult<T> {
@@ -66,11 +86,12 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
   const activeId = transaction?.itemId ?? null;
   const { getId, getLabel } = options;
   const getItemProps = useCallback(
-    (item: T): SortItemProps => {
+    <P extends UserProps>(item: T, userProps?: P) => {
       const id = idOf(item, getId);
-      return {
+      return mergeProps<P, SortItemProps>(userProps, {
+        id: sortableElementId(id),
         tabIndex: 0,
-        role: 'group',
+        role: 'listitem',
         'aria-label': labelOf(item, { getId, getLabel }),
         'aria-roledescription': 'sortable item',
         'aria-keyshortcuts': 'Enter',
@@ -82,9 +103,19 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
         'data-frameable': 'sort',
         'data-frameable-sortable': id,
         ...(id === activeId ? { 'data-frameable-sorting': '' as const } : {}),
-      };
+      });
     },
     [controller, activeId, getId, getLabel, disabled]
+  );
+
+  const { lists } = options;
+  const getListProps = useCallback(
+    <P extends UserProps>(listId: string, userProps?: P) => {
+      const list = lists.find(({ id }) => id === listId);
+      if (!list) throw new Error(`frameable: useSortable has no list "${listId}".`);
+      return mergeProps<P, SortListProps>(userProps, listAttributes(list, getId));
+    },
+    [lists, getId]
   );
 
   return useMemo(
@@ -94,7 +125,8 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
       transaction,
       cancel,
       getItemProps,
+      getListProps,
     }),
-    [activeId, transaction, cancel, getItemProps]
+    [activeId, transaction, cancel, getItemProps, getListProps]
   );
 }

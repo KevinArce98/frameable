@@ -5,10 +5,7 @@ import {
   applyToGroup,
   center,
   corners,
-  frameContains,
   frameDelta,
-  framesEqual,
-  framesIntersect,
   groupBounds,
   groupScaleIsExact,
   handlePosition,
@@ -17,7 +14,6 @@ import {
   pinch,
   resize,
   rotate,
-  satisfiesConstraints,
   skew,
   snapToFrames,
   snapToGrid,
@@ -25,6 +21,9 @@ import {
   toSVGTransform,
   toStyle,
 } from '../src';
+import { frameContains, framesIntersect } from '../src/selection';
+import { framesEqual } from '../src/geometry';
+import { satisfiesConstraints } from '../src/constraints';
 import type { Frame, Point, SkewHandle } from '../src';
 
 const box: Frame = { x: 100, y: 100, width: 200, height: 100, rotation: 0 };

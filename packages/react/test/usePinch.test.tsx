@@ -42,11 +42,12 @@ function Editor({
     onChange?.(next);
   };
   const drag = useFrame({ frame, onChange: change, ...(onDrag ? { onTransaction: onDrag } : {}) });
+  const items = [
+    { id: 'a', frame },
+    { id: 'b', frame: { ...frame, x: 400 } },
+  ];
   const selection = useSelection({
-    items: [
-      { id: 'a', frame },
-      { id: 'b', frame: { ...frame, x: 400 } },
-    ],
+    items,
     selected,
     onChange: setSelected,
     getFrame: item => item.frame,
@@ -63,7 +64,7 @@ function Editor({
   return (
     <div data-testid="wrapper" {...pinch.getPinchProps()}>
       <div data-testid="surface" {...selection.getSurfaceProps()}>
-        <div {...selection.getItemProps('a')}>
+        <div {...selection.getItemProps(items[0]!)}>
           <div
             data-testid="box"
             {...drag.getDragProps()}

@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, useImperativeHandle, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Surface, Transformer, identity, translation, useGroup, useSelection } from '../src';
+import { Surface, Transformer, identity, useGroup, useSelection } from '../src';
+import { translation } from 'frameable-core/internal';
 import type {
   Frame,
   GroupTransaction,
@@ -46,7 +47,7 @@ function Harness({
   return (
     <div data-testid="surface" {...sel.getSurfaceProps()}>
       {items.map(item => (
-        <div key={item.id} data-testid={item.id} {...sel.getItemProps(item.id)} />
+        <div key={item.id} data-testid={item.id} {...sel.getItemProps(item)} />
       ))}
       <output data-testid="marquee">{sel.marquee ? 'visible' : 'hidden'}</output>
     </div>
@@ -278,9 +279,9 @@ type BoardProps = Partial<
   boardItems?: Item[];
   children?: ReactNode;
   itemChildren?: ReactNode;
-  surfaceProps?: Parameters<UseSelectionResult['getSurfaceProps']>[0];
-  itemProps?: Parameters<UseSelectionResult['getItemProps']>[1];
-  resultRef?: RefObject<UseSelectionResult | null>;
+  surfaceProps?: Parameters<UseSelectionResult<Item>['getSurfaceProps']>[0];
+  itemProps?: Parameters<UseSelectionResult<Item>['getItemProps']>[1];
+  resultRef?: RefObject<UseSelectionResult<Item> | null>;
 };
 
 function Board({
@@ -309,7 +310,7 @@ function Board({
   return (
     <div data-testid="surface" {...result.getSurfaceProps(surfaceProps)}>
       {boardItems.map(item => (
-        <div key={item.id} data-testid={item.id} {...result.getItemProps(item.id, itemProps)}>
+        <div key={item.id} data-testid={item.id} {...result.getItemProps(item, itemProps)}>
           {itemChildren}
         </div>
       ))}
@@ -417,7 +418,7 @@ describe('useSelection click on a multi selection', () => {
       return (
         <>
           {items.map(item => (
-            <div key={item.id} data-testid={item.id} {...getItemProps(item.id)} />
+            <div key={item.id} data-testid={item.id} {...getItemProps(item)} />
           ))}
           <output data-testid="ids">{selected.join()}</output>
         </>
@@ -444,7 +445,7 @@ describe('useSelection click on a multi selection', () => {
   });
 
   it('keeps the selection when cancel aborts the press', () => {
-    const resultRef = createRef<UseSelectionResult>();
+    const resultRef = createRef<UseSelectionResult<Item>>();
     render(<Board initialSelected={['a', 'b']} resultRef={resultRef} />);
     fireEvent.pointerDown(screen.getByTestId('a'), pointer(20, 20));
     act(() => resultRef.current?.cancel());
@@ -635,7 +636,7 @@ describe('useSelection click through a move overlay', () => {
     return (
       <div {...selection.getSurfaceProps()}>
         {current.map(item => (
-          <div key={item.id} {...selection.getItemProps(item.id)} />
+          <div key={item.id} {...selection.getItemProps(item)} />
         ))}
         <Transformer {...group.getTransformerProps()} />
         <output data-testid="ids">{selected.join()}</output>
@@ -778,7 +779,7 @@ describe('useSelection while the layout changes', () => {
 
 describe('useSelection cancel', () => {
   it('restores the selection of a live marquee and reports it', async () => {
-    const resultRef = createRef<UseSelectionResult>();
+    const resultRef = createRef<UseSelectionResult<Item>>();
     const onTransaction = vi.fn();
     render(<Board initialSelected={['c']} resultRef={resultRef} onTransaction={onTransaction} />);
     const element = screen.getByTestId('surface');
@@ -794,12 +795,12 @@ describe('useSelection cancel', () => {
   });
 
   it('is stable and does nothing when idle', () => {
-    const resultRef = createRef<UseSelectionResult>();
+    const resultRef = createRef<UseSelectionResult<Item>>();
     const onChange = vi.fn();
     const onTransaction = vi.fn();
     const props = { resultRef, onChange, onTransaction };
     const { rerender } = render(<Board {...props} />);
-    const { cancel } = resultRef.current as UseSelectionResult;
+    const { cancel } = resultRef.current as UseSelectionResult<Item>;
     act(() => cancel());
     rerender(<Board {...props} dragThreshold={8} />);
     expect(resultRef.current?.cancel).toBe(cancel);
@@ -811,7 +812,7 @@ describe('useSelection cancel', () => {
 describe('useSelection keyboard', () => {
   it('selects from the surface next to the handlers of the app', () => {
     const onKeyDown = vi.fn();
-    const state = {} as { sel: UseSelectionResult; selected: string[] };
+    const state = {} as { sel: UseSelectionResult<Item>; selected: string[] };
     function Canvas() {
       const [selected, setSelected] = useState<string[]>([]);
       const sel = useSelection({
@@ -824,7 +825,7 @@ describe('useSelection keyboard', () => {
       return (
         <div data-testid="surface" {...sel.getSurfaceProps({ onKeyDown })}>
           {items.map(item => (
-            <div key={item.id} data-testid={item.id} {...sel.getItemProps(item.id)} />
+            <div key={item.id} data-testid={item.id} {...sel.getItemProps(item)} />
           ))}
         </div>
       );

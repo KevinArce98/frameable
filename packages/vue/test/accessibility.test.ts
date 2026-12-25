@@ -19,8 +19,8 @@ it('returns the same attributes as the React hooks', async () => {
       const warp = useWarp({ frame, onChange, disabled });
       return () => [
         h('div', { id: 'box', ...box.getDragProps(), ...box.getKeyboardProps() }),
-        h('div', { id: 'item', ...sel.getItemProps('a') }),
-        h('div', { id: 'card', ...sort.getItemProps(items[0]!) }),
+        h('div', { id: 'item', ...sel.getItemProps(items[0]!) }),
+        h('div', { ...sort.getItemProps(items[0]!), id: 'card' }),
         h('div', { id: 'corner', ...warp.getCornerProps('nw') }),
         h(Transformer, { frame, zoom: 2 }),
       ];
@@ -41,5 +41,27 @@ it('returns the same attributes as the React hooks', async () => {
     expect(attribute(id, 'aria-disabled')).toBe('true');
     expect(attribute(id, 'style') ?? '').not.toContain('touch-action');
   }
+  wrapper.unmount();
+});
+
+it('links a list with its items', () => {
+  const wrapper = attach(
+    defineComponent(() => {
+      const sort = useSortable({
+        lists: [{ id: 'todo', label: 'To do', items }],
+        getFrame: item => item.frame,
+        onChange: () => undefined,
+      });
+      return () => [
+        h('section', sort.getListProps('todo')),
+        h('article', sort.getItemProps(items[0]!)),
+      ];
+    })
+  );
+  const list = wrapper.get('section');
+  const item = wrapper.get('article');
+  expect(list.attributes('aria-label')).toBe('To do');
+  expect(item.attributes('role')).toBe('listitem');
+  expect(list.attributes('aria-owns')).toBe(item.attributes('id'));
   wrapper.unmount();
 });

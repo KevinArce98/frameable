@@ -7,7 +7,7 @@ const TOP_OF_COLUMNS = 164;
 const LEFT_OF_IDEAS = 932;
 
 const card = (editor: Editor, title: string) =>
-  editor.page.getByRole('group', { name: title, exact: true });
+  editor.page.getByRole('listitem', { name: title, exact: true });
 
 async function titlesIn(editor: Editor, list: ListId): Promise<string[]> {
   const cards = await editor.page.locator('.board__card').evaluateAll(elements =>

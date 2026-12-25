@@ -8,7 +8,6 @@ import {
   moveItem,
   nextSortPosition,
   resize,
-  rotateVector,
   snapToFrames,
   snapToGrid,
   snapToSpacing,
@@ -18,6 +17,7 @@ import {
   toWarpedStyle,
   zoomAround,
 } from '../src';
+import { rotateVector } from '../src/geometry';
 import type { Frame, SnapContext, Snapper, SortableList } from '../src';
 
 const box = (x: number, y: number, width = 50, height = 50, rotation = 0): Frame => ({

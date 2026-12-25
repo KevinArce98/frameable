@@ -1,7 +1,8 @@
 import { enableAutoUnmount } from '@vue/test-utils';
 import { computed, defineComponent, h, mergeProps, nextTick, reactive, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Transformer, translation, useGroup, useSelection } from '../src';
+import { Transformer, useGroup, useSelection } from '../src';
+import { translation } from 'frameable-core/internal';
 import type {
   Frame,
   GroupTransaction,
@@ -31,7 +32,7 @@ function setup(
 ) {
   const selected = ref(initialSelected);
   const onTransaction = vi.fn<(transaction: SelectionTransaction) => void>();
-  let result: UseSelectionResult | undefined;
+  let result: UseSelectionResult<Item> | undefined;
   const wrapper = attach(
     defineComponent(() => {
       const selection = useSelection({
@@ -58,7 +59,7 @@ function setup(
               h('div', {
                 key: item.id,
                 'data-testid': item.id,
-                ...selection.getItemProps(item.id),
+                ...selection.getItemProps(item),
               })
             ),
             h('div', { 'data-testid': 'overlay', 'data-frameable': 'move' }),
@@ -72,7 +73,7 @@ function setup(
     wrapper,
     selected,
     onTransaction,
-    selection: result as UseSelectionResult,
+    selection: result as UseSelectionResult<Item>,
     element: (id: string) => find(wrapper, id),
   };
 }
@@ -348,7 +349,12 @@ describe('useSelection click through a move overlay', () => {
         });
         return () =>
           h('div', selection.getSurfaceProps(), [
-            current.value.map(({ id }) => h('div', { key: id, ...selection.getItemProps(id) })),
+            current.value.map(({ id }) =>
+              h('div', {
+                key: id,
+                ...selection.getItemProps(current.value.find(item => item.id === id)!),
+              })
+            ),
             h(Transformer, group.getTransformerProps()),
           ]);
       })

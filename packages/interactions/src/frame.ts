@@ -3,7 +3,6 @@ import {
   applyBounds,
   center,
   frameDelta,
-  framesEqual,
   groupBounds,
   localToSurface,
   mirroredHandle,
@@ -12,10 +11,10 @@ import {
   resize,
   rotate,
   runSnappers,
-  satisfiesConstraints,
   screenToSurface,
   skew,
 } from 'frameable-core';
+import { framesEqual, satisfiesConstraints } from 'frameable-core/internal';
 import type {
   Axis,
   Constraints,

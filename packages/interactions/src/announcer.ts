@@ -1,4 +1,5 @@
-import { center, frameDelta, framesEqual } from 'frameable-core';
+import { center, frameDelta } from 'frameable-core';
+import { framesEqual } from 'frameable-core/internal';
 import type {
   AnyTransaction,
   Frame,

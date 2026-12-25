@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  aabb,
-  center,
-  framesEqual,
-  normalizeAngle,
-  pinch,
-  rotatePoint,
-  satisfiesConstraints,
-  surfaceToLocal,
-} from '../src';
+import { aabb, center, normalizeAngle, pinch, surfaceToLocal } from '../src';
+import { framesEqual, rotatePoint } from '../src/geometry';
+import { satisfiesConstraints } from '../src/constraints';
 import type { Frame, PointPair } from '../src';
 
 const frame: Frame = { x: 100, y: 100, width: 100, height: 50, rotation: 0 };

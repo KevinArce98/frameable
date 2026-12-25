@@ -1,11 +1,5 @@
-import {
-  center,
-  framesEqual,
-  moveItem,
-  nextSortPosition,
-  sortPositionAt,
-  sortTargets,
-} from 'frameable-core';
+import { center, moveItem, nextSortPosition, sortPositionAt, sortTargets } from 'frameable-core';
+import { framesEqual } from 'frameable-core/internal';
 import type {
   Frame,
   Modifiers,
@@ -74,6 +68,24 @@ function elementsOf(root: Document | ShadowRoot, itemId: string): HTMLElement[] 
   return [...root.querySelectorAll<HTMLElement>(`[${ITEM}]`)].filter(
     element => element.getAttribute(ITEM) === itemId
   );
+}
+
+export function sortableElementId(itemId: string): string {
+  return `frameable-sortable-${encodeURIComponent(itemId)}`;
+}
+
+export type SortListAttributes = { role: 'list'; 'aria-label'?: string; 'aria-owns'?: string };
+
+export function listAttributes<T>(
+  { items, label }: SortableList<T>,
+  getId: ((item: T) => string) | undefined
+): SortListAttributes {
+  const owned = items.map(item => sortableElementId(idOf(item, getId))).join(' ');
+  return {
+    role: 'list',
+    ...(label === undefined ? {} : { 'aria-label': label }),
+    ...(owned ? { 'aria-owns': owned } : {}),
+  };
 }
 
 export function labelOf<T>(

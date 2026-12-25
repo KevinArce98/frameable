@@ -6,8 +6,8 @@ export default defineConfig({
   format: ['esm', 'cjs'],
   dts: true,
   clean: true,
-  external: ['vue', 'frameable-core'],
-  noExternal: ['frameable-interactions'],
+  external: ['vue', /^frameable-core/],
+  noExternal: [/^frameable-interactions/],
   onSuccess: async () => {
     await copyFile('../react/src/transformer.css', 'dist/transformer.css');
   },

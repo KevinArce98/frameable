@@ -293,7 +293,7 @@ importers:
   packages/react:
     dependencies:
       frameable-core:
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../core
     devDependencies:
       '@testing-library/react':
@@ -330,7 +330,7 @@ importers:
   packages/vue:
     dependencies:
       frameable-core:
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../core
     devDependencies:
       '@vue/test-utils':

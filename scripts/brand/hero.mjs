@@ -6,11 +6,11 @@ import {
   localToSurface,
   move,
   resize,
-  rotateVector,
   rotationFromPointer,
   runSnappers,
   snapToBounds,
 } from '../../packages/core/dist/index.js';
+import { rotateVector } from '../../packages/core/dist/internal.js';
 import { EASES, createAnimator, sampleTimeline } from './motion.mjs';
 import { renderReadout } from './readout.mjs';
 import { COLORS, HANDLE_SIZE, cursorShape } from './theme.mjs';

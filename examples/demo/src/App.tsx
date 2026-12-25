@@ -565,7 +565,7 @@ export function App() {
                 item={item}
                 selected={selected.includes(item.id)}
                 showHandles={!distort && selected.length === 1 && selected[0] === item.id}
-                itemProps={sel.getItemProps(item.id)}
+                itemProps={sel.getItemProps(item)}
                 group={multiple && selected.includes(item.id) ? group : null}
                 pinch={current?.id === item.id ? livePinch : null}
                 constraints={layerConstraints}

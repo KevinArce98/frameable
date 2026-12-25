@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HANDLES, HANDLE_DIRECTION, aabb, localToSurface, resize } from '../src';
+import { HANDLES, aabb, localToSurface, resize } from '../src';
+import { HANDLE_DIRECTION } from '../src/geometry';
 import type { Frame, Handle, Point, ResizeOptions } from '../src';
 
 const bounds: Frame = { x: 0, y: 0, width: 400, height: 300, rotation: 0 };

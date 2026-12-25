@@ -35,6 +35,8 @@ const packages = [
 const runInConsumer = (file, args = []) =>
   execFileSync(process.execPath, [file, ...args], { cwd: consumer, encoding: 'utf8' });
 
+const readDist = (name, file) => readFileSync(join(modules, name, 'dist', file), 'utf8');
+
 function install({ folder, name }) {
   const source = join(root, 'packages', folder);
   const target = join(modules, name);
@@ -111,12 +113,18 @@ try {
     join(modules, '@types/react')
   );
   packages.forEach(checkFiles);
-  for (const file of ['index.js', 'index.cjs'])
+  checkRuntime({ name: 'frameable-core/internal', exports: ['framesEqual'] });
+  for (const file of ['client.js', 'client.cjs'])
     assert.match(
-      readFileSync(join(modules, 'frameable/dist', file), 'utf8'),
-      /^['"]use client['"];/,
+      readDist('frameable', file),
+      /^("use strict";\s*)?['"]use client['"];/,
       `frameable/dist/${file} lost its directive`
     );
+  for (const file of ['index.js', 'index.cjs']) {
+    const entry = readDist('frameable', file);
+    assert.ok(!entry.includes('use client'), `frameable/dist/${file} is a client module`);
+    assert.ok(!/['"]react/.test(entry), `frameable/dist/${file} loads React by itself`);
+  }
   const counts = packages.map(entry => `${entry.name}: ${checkRuntime(entry)} exports`);
   checkTypes();
   process.stdout.write(`${counts.join('\n')}\n`);

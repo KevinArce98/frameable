@@ -1,12 +1,13 @@
 'use client';
 import type { Frame, SelectionMode, Viewport } from 'frameable-core';
-import { createSelectionController } from 'frameable-interactions';
+import { createSelectionController, idOf } from 'frameable-interactions';
 import type { IdOption, SelectionTransaction, SurfaceHandle } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'react';
 import { useSurface } from './Surface';
-import { compose } from './compose';
 import { useLatest } from './useLatest';
+import { mergeProps } from './mergeProps';
+import type { MergedProps, UserProps } from './mergeProps';
 
 export type { SelectionTransaction } from 'frameable-interactions';
 
@@ -46,39 +47,18 @@ export type SelectionItemProps = {
   'aria-description'?: string;
 };
 
-type SurfaceUserProps = Partial<
-  Pick<
-    SelectionSurfaceProps,
-    | 'onPointerDownCapture'
-    | 'onPointerDown'
-    | 'onPointerMove'
-    | 'onPointerUp'
-    | 'onPointerCancel'
-    | 'onKeyDown'
-    | 'tabIndex'
-    | 'style'
-  >
->;
-
-type ItemUserProps = Partial<Pick<SelectionItemProps, 'onPointerDownCapture'>>;
-
-export type UseSelectionResult = {
+export type UseSelectionResult<T> = {
   selected: readonly string[];
   marquee: Frame | null;
   isSelected: (id: string) => boolean;
   selectAll: () => void;
   clear: () => void;
   cancel: () => void;
-  getSurfaceProps: <P extends SurfaceUserProps>(
-    userProps?: P
-  ) => Omit<P, keyof SelectionSurfaceProps> & SelectionSurfaceProps;
-  getItemProps: <P extends ItemUserProps>(
-    id: string,
-    userProps?: P
-  ) => Omit<P, keyof SelectionItemProps> & SelectionItemProps;
+  getSurfaceProps: <P extends UserProps>(userProps?: P) => MergedProps<P, SelectionSurfaceProps>;
+  getItemProps: <P extends UserProps>(item: T, userProps?: P) => MergedProps<P, SelectionItemProps>;
 };
 
-export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionResult {
+export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionResult<T> {
   const contextSurface = useSurface();
   const latest = useLatest(options);
   const [marquee, setMarquee] = useState<Frame | null>(null);
@@ -98,52 +78,40 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
   useEffect(() => cancel, [disabled, cancel]);
 
   const getSurfaceProps = useCallback(
-    <P extends SurfaceUserProps>(userProps?: P) => {
-      const {
-        onPointerDownCapture,
-        onPointerDown,
-        onPointerMove,
-        onPointerUp,
-        onPointerCancel,
-        onKeyDown,
-        tabIndex = -1,
-        style,
-        ...rest
-      } = (userProps ?? {}) as SurfaceUserProps;
-      return {
-        ...rest,
-        onPointerDownCapture: compose(onPointerDownCapture, controller.pointerDownCapture),
-        onPointerDown: compose(onPointerDown, controller.pointerDown),
-        onPointerMove: compose(onPointerMove, controller.pointerMove),
-        onPointerUp: compose(onPointerUp, controller.pointerUp),
-        onPointerCancel: compose(onPointerCancel, controller.pointerCancel),
-        onKeyDown: compose(onKeyDown, controller.keyDown),
-        tabIndex,
-        style: { ...style, touchAction: 'none' },
+    <P extends UserProps>(userProps?: P) =>
+      mergeProps<P, SelectionSurfaceProps>(userProps, {
+        onPointerDownCapture: controller.pointerDownCapture,
+        onPointerDown: controller.pointerDown,
+        onPointerMove: controller.pointerMove,
+        onPointerUp: controller.pointerUp,
+        onPointerCancel: controller.pointerCancel,
+        onKeyDown: controller.keyDown,
+        tabIndex: -1,
+        style: { touchAction: 'none' },
         'data-frameable-surface': '',
-      } as Omit<P, keyof SelectionSurfaceProps> & SelectionSurfaceProps;
-    },
+      }),
     [controller]
   );
 
-  const { selected, selectedDescription = 'selected' } = options;
+  const {
+    selected,
+    selectedDescription = 'selected',
+    getId,
+  }: SelectionOptionsBase<T> & { getId?: (item: T) => string } = options;
   const selectedSet = useMemo(() => new Set(selected), [selected]);
 
   const getItemProps = useCallback(
-    <P extends ItemUserProps>(id: string, userProps?: P) => {
-      const { onPointerDownCapture, ...rest } = (userProps ?? {}) as ItemUserProps;
-      return {
-        ...rest,
-        onPointerDownCapture: compose(onPointerDownCapture, (event: PointerEvent<Element>) =>
-          controller.itemPointerDownCapture(id, event)
-        ),
+    <P extends UserProps>(item: T, userProps?: P) => {
+      const id = idOf(item, getId);
+      return mergeProps<P, SelectionItemProps>(userProps, {
+        onPointerDownCapture: event => controller.itemPointerDownCapture(id, event),
         'data-frameable-item': id,
         ...(selectedSet.has(id)
-          ? { 'data-frameable-selected': '' as const, 'aria-description': selectedDescription }
+          ? { 'data-frameable-selected': '', 'aria-description': selectedDescription }
           : {}),
-      } as Omit<P, keyof SelectionItemProps> & SelectionItemProps;
+      });
     },
-    [controller, selectedSet, selectedDescription]
+    [controller, selectedSet, selectedDescription, getId]
   );
 
   const isSelected = useCallback((id: string) => selectedSet.has(id), [selectedSet]);

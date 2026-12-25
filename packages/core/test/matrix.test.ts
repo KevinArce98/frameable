@@ -2,16 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   fromViewport,
   identity,
-  invert,
   multiply,
-  rotationMatrix,
   runSnappers,
   screenDeltaToSurface,
   screenToSurface,
   snapToGrid,
-  surfaceToScreen,
   toStyle,
 } from '../src';
+import { invert, rotationMatrix, surfaceToScreen } from '../src/matrix';
 
 describe('viewport matrices', () => {
   it('maps surface to screen with pan and zoom', () => {

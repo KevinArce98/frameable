@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, PointerEvent, RefObject } from 'react';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
+import { mergeProps } from './mergeProps';
+import type { MergedProps, UserProps } from './mergeProps';
 
 export type PinchController = { cancel: () => void; transaction?: Transaction | null };
 
@@ -30,7 +32,7 @@ export type PinchProps = {
 export type UsePinchResult = {
   isActive: boolean;
   cancel: () => void;
-  getPinchProps: () => PinchProps;
+  getPinchProps: <P extends UserProps>(userProps?: P) => MergedProps<P, PinchProps>;
 };
 
 export function usePinch(options: UsePinchOptions): UsePinchResult {
@@ -53,13 +55,14 @@ export function usePinch(options: UsePinchOptions): UsePinchResult {
   useEffect(() => cancel, [disabled, cancel]);
 
   const getPinchProps = useCallback(
-    (): PinchProps => ({
-      onPointerDownCapture: controller.pointerDownCapture,
-      onPointerMoveCapture: controller.pointerMoveCapture,
-      onPointerUpCapture: controller.pointerUpCapture,
-      onPointerCancelCapture: controller.pointerCancelCapture,
-      style: { touchAction: 'none' },
-    }),
+    <P extends UserProps>(userProps?: P) =>
+      mergeProps<P, PinchProps>(userProps, {
+        onPointerDownCapture: controller.pointerDownCapture,
+        onPointerMoveCapture: controller.pointerMoveCapture,
+        onPointerUpCapture: controller.pointerUpCapture,
+        onPointerCancelCapture: controller.pointerCancelCapture,
+        style: { touchAction: 'none' },
+      }),
     [controller]
   );
 

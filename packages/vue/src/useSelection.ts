@@ -1,5 +1,5 @@
 import type { Frame, SelectionMode, Viewport } from 'frameable-core';
-import { createSelectionController } from 'frameable-interactions';
+import { createSelectionController, idOf } from 'frameable-interactions';
 import type { IdOption, SelectionTransaction } from 'frameable-interactions';
 import { computed, shallowRef, toValue } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRefOrGetter } from 'vue';
@@ -43,7 +43,7 @@ export type SelectionItemProps = {
   'aria-description'?: string;
 };
 
-export type UseSelectionResult = {
+export type UseSelectionResult<T> = {
   selected: ComputedRef<readonly string[]>;
   marquee: ComputedRef<Frame | null>;
   isSelected: (id: string) => boolean;
@@ -51,10 +51,10 @@ export type UseSelectionResult = {
   clear: () => void;
   cancel: () => void;
   getSurfaceProps: () => SelectionSurfaceProps;
-  getItemProps: (id: string) => SelectionItemProps;
+  getItemProps: (item: T) => SelectionItemProps;
 };
 
-export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionResult {
+export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionResult<T> {
   const { getFrame, getId }: SelectionOptionsBase<T> & { getId?: (item: T) => string } = options;
   const selected = computed(() => [...toValue(options.selected)]);
   const selectedSet = computed(() => new Set(selected.value));
@@ -103,15 +103,18 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
       style: { touchAction: 'none' },
       'data-frameable-surface': '',
     }),
-    getItemProps: id => ({
-      onPointerdownCapture: event => controller.itemPointerDownCapture(id, event),
-      'data-frameable-item': id,
-      ...(isSelected(id)
-        ? {
-            'data-frameable-selected': '',
-            'aria-description': toValue(options.selectedDescription) ?? 'selected',
-          }
-        : {}),
-    }),
+    getItemProps: item => {
+      const id = idOf(item, getId);
+      return {
+        onPointerdownCapture: event => controller.itemPointerDownCapture(id, event),
+        'data-frameable-item': id,
+        ...(isSelected(id)
+          ? {
+              'data-frameable-selected': '',
+              'aria-description': toValue(options.selectedDescription) ?? 'selected',
+            }
+          : {}),
+      };
+    },
   };
 }

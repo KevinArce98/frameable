@@ -1,4 +1,5 @@
-import { frameDelta, framesEqual, pinch, screenToSurface } from 'frameable-core';
+import { frameDelta, pinch, screenToSurface } from 'frameable-core';
+import { framesEqual } from 'frameable-core/internal';
 import type {
   Constraints,
   Frame,

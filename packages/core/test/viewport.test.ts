@@ -7,9 +7,9 @@ import {
   fromViewport,
   interpolateViewport,
   screenToSurface,
-  surfaceToScreen,
   zoomAround,
 } from '../src';
+import { surfaceToScreen } from '../src/matrix';
 import type { Frame, Viewport } from '../src';
 
 const frame = (x: number, y: number, width: number, height: number, rotation = 0): Frame => ({

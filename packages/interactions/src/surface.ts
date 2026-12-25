@@ -1,4 +1,5 @@
-import { fromViewport, identity, multiply, translation } from 'frameable-core';
+import { fromViewport, identity, multiply } from 'frameable-core';
+import { translation } from 'frameable-core/internal';
 import type { Matrix, Viewport } from 'frameable-core';
 import { accumulatedLinearTransform } from './linearTransform';
 

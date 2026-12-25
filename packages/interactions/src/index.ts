@@ -39,8 +39,14 @@ export { createPinchController } from './pinch';
 export type { InterruptedController, PinchInteractions, PinchOptions } from './pinch';
 export { createSelectionController } from './selection';
 export type { SelectionInteractions, SelectionOptions } from './selection';
-export { createSortableController, describeSort, labelOf } from './sortable';
-export type { SortableInteractions, SortableOptions } from './sortable';
+export {
+  createSortableController,
+  describeSort,
+  labelOf,
+  listAttributes,
+  sortableElementId,
+} from './sortable';
+export type { SortListAttributes, SortableInteractions, SortableOptions } from './sortable';
 export { createSurface, measureSurface, screenSurface } from './surface';
 export type { SurfaceHandle } from './surface';
 export { CORNER_LABELS, createWarpController, describeWarp } from './warp';

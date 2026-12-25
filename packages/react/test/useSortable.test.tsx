@@ -91,7 +91,7 @@ function setup(options: Partial<UseSortableOptions<Card>> = {}) {
   };
 }
 
-const item = (key: string) => screen.getByRole('group', { name: `Card ${key}` });
+const item = (key: string) => screen.getByRole('listitem', { name: `Card ${key}` });
 
 const pointer = (clientX: number, clientY: number) => ({
   pointerId: 1,

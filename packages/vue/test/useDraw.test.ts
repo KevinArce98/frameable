@@ -8,6 +8,8 @@ beforeEach(() => {
   mockPointerCapture();
 });
 
+const items = [{ id: 'a', frame: start }];
+
 function setup() {
   const onDraw = vi.fn<(frame: Frame) => void>();
   const selected = ref<string[]>([]);
@@ -17,7 +19,7 @@ function setup() {
     defineComponent(() => {
       const own = useDraw({ onDraw, disabled });
       const sel = useSelection({
-        items: [{ id: 'a', frame: start }],
+        items,
         selected,
         getFrame: ({ frame }) => frame,
         onChange: ids => {
@@ -27,7 +29,7 @@ function setup() {
       draw = own;
       return () =>
         h('div', mergeProps(sel.getSurfaceProps(), own.getDrawProps()), [
-          h('div', { 'data-testid': 'item', ...sel.getItemProps('a') }),
+          h('div', { 'data-testid': 'item', ...sel.getItemProps(items[0]!) }),
         ]);
     })
   );

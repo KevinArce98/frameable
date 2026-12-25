@@ -2,7 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {
-      "frameable-core": ["../core/src/index.ts"]
+      "frameable-core": ["../core/src/index.ts"],
+      "frameable-core/internal": ["../core/src/internal.ts"]
     }
   },
   "include": ["src", "test"]

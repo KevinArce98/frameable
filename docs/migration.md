@@ -61,3 +61,22 @@ Passing it still works, and is only needed to stop gestures of your own.
 
 - `useViewport` no longer dispatches a `pointercancel` event on the elements under the fingers when it takes over. If you listened for it, use `panState`.
 - A drag that the pinch cannot continue, such as the one of another frame, goes back to where it started.
+
+### `getItemProps` of `useSelection` takes the item
+
+As in `useSortable`, pass the item instead of its id: `sel.getItemProps(item)`. `UseSelectionResult` needs the type of the items: `UseSelectionResult<Item>`.
+
+### Sortable items are list items
+
+`getItemProps` of `useSortable` returns the role `listitem` instead of `group`, and an `id`. A list item needs a list: spread the new `getListProps(list.id)` on the box of each list, or put the items inside a `<ul>`. If you set your own `id` on the items, pass it to the getter and leave `getListProps` out.
+
+### Prop getters merge your props
+
+Every getter of the React hooks takes your props as its last argument: `box.getDragProps({ style, onPointerDown })`. Your `role`, `tabIndex` and `aria-*` now win in `getSurfaceProps`, `getItemProps` and `getDrawProps` too.
+
+### Exports
+
+`frameable` and `frameable-vue` list what they export from `frameable-core` one by one. These functions are gone from the three packages:
+
+- `HANDLE_DIRECTION`, `applyToVector`, `frameContains`, `framesIntersect`, `invert` and `rotatePoint`, which no document mentioned.
+- `framesEqual`, `rotateVector`, `rotationMatrix`, `satisfiesConstraints`, `sharedRotation`, `surfaceToScreen`, `toggleSelection` and `translation`, which moved to `frameable-core/internal`. That entry can change in any release.

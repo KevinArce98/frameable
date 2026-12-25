@@ -245,7 +245,7 @@ describe('an editor', () => {
         {list.map(item => (
           <Layer
             key={item.id}
-            {...sel.getItemProps(item.id)}
+            {...sel.getItemProps(item)}
             item={item}
             group={selected.length > 1 && selected.includes(item.id) ? group : null}
             onChange={frame => place(item.id, frame)}

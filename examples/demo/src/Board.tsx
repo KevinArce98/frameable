@@ -90,7 +90,7 @@ export function Board({
   );
   const getFrame = ({ id }: Card) => frames.get(id) ?? { x: 0, y: 0, ...CARD, rotation: 0 };
 
-  const { activeId, draggedFrame, transaction, getItemProps } = useSortable<Card>({
+  const { activeId, draggedFrame, transaction, getItemProps, getListProps } = useSortable<Card>({
     lists,
     getFrame,
     getLabel: ({ title }) => title,
@@ -109,6 +109,7 @@ export function Board({
       {lists.map(({ id, label, frame, items }) => (
         <div
           key={id}
+          {...getListProps(id)}
           className="board__list"
           data-target={transaction?.to.list === id}
           style={toStyle(frame)}

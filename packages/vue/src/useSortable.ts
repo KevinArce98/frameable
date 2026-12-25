@@ -1,6 +1,12 @@
 import type { Frame, SortableList } from 'frameable-core';
-import { createSortableController, idOf, labelOf } from 'frameable-interactions';
-import type { IdOption, SortTransaction } from 'frameable-interactions';
+import {
+  createSortableController,
+  idOf,
+  labelOf,
+  listAttributes,
+  sortableElementId,
+} from 'frameable-interactions';
+import type { IdOption, SortListAttributes, SortTransaction } from 'frameable-interactions';
 import { computed, shallowRef, toValue } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRefOrGetter } from 'vue';
 import { cancelWhenInterrupted } from './lifecycle';
@@ -21,7 +27,10 @@ type SortableOptionsBase<T> = {
 
 export type UseSortableOptions<T> = SortableOptionsBase<T> & IdOption<T>;
 
+export type SortListProps = SortListAttributes;
+
 export type SortItemProps = {
+  id: string;
   tabindex: number;
   role: string;
   'aria-label': string;
@@ -43,6 +52,7 @@ export type UseSortableResult<T> = {
   transaction: ComputedRef<SortTransaction<T> | null>;
   cancel: () => void;
   getItemProps: (item: T) => SortItemProps;
+  getListProps: (listId: string) => SortListProps;
 };
 
 export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResult<T> {
@@ -78,11 +88,17 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
     draggedFrame: computed(() => transaction.value?.frame ?? null),
     transaction: computed(() => transaction.value),
     cancel,
+    getListProps: listId => {
+      const list = lists.value.find(({ id }) => id === listId);
+      if (!list) throw new Error(`frameable: useSortable has no list "${listId}".`);
+      return listAttributes(list, getId);
+    },
     getItemProps: item => {
       const id = idOf(item, getId);
       return {
+        id: sortableElementId(id),
         tabindex: 0,
-        role: 'group',
+        role: 'listitem',
         'aria-label': labelOf(item, { getId, getLabel }),
         'aria-roledescription': 'sortable item',
         'aria-keyshortcuts': 'Enter',

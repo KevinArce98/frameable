@@ -2,10 +2,7 @@ export type * from './types';
 export type * from './transaction';
 export {
   HANDLES,
-  HANDLE_DIRECTION,
   center,
-  rotatePoint,
-  rotateVector,
   normalizeAngle,
   localToSurface,
   surfaceToLocal,
@@ -13,7 +10,6 @@ export {
   corners,
   aabb,
   pointerAngle,
-  framesEqual,
   frameDelta,
   handleCursor,
   mirroredHandle,
@@ -22,14 +18,9 @@ export {
 export {
   identity,
   multiply,
-  invert,
   apply,
-  applyToVector,
-  translation,
   scaling,
-  rotationMatrix,
   fromViewport,
-  surfaceToScreen,
   screenToSurface,
   screenDeltaToSurface,
 } from './matrix';
@@ -56,7 +47,7 @@ export {
   type Quad,
   type Warp,
 } from './warp';
-export { applyBounds, satisfiesConstraints } from './constraints';
+export { applyBounds } from './constraints';
 export {
   runSnappers,
   snapToGrid,
@@ -93,14 +84,11 @@ export {
   type FitOptions,
   type ZoomLimits,
 } from './viewport';
-export { groupBounds, applyToGroup, groupScaleIsExact, sharedRotation } from './group';
+export { groupBounds, applyToGroup, groupScaleIsExact } from './group';
 export {
   marqueeFrame,
-  framesIntersect,
-  frameContains,
   selectInMarquee,
   combineSelection,
-  toggleSelection,
   type SelectionMode,
   type SelectionModifiers,
 } from './selection';

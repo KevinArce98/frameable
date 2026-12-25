@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  aabb,
-  center,
-  framesEqual,
-  normalizeAngle,
-  rotate,
-  rotatePoint,
-  rotationFromPointer,
-  satisfiesConstraints,
-} from '../src';
+import { aabb, center, normalizeAngle, rotate, rotationFromPointer } from '../src';
+import { framesEqual, rotatePoint } from '../src/geometry';
+import { satisfiesConstraints } from '../src/constraints';
 import type { Frame } from '../src';
 
 const frame: Frame = { x: 10, y: 10, width: 100, height: 50, rotation: 0 };

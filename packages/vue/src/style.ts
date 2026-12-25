@@ -6,6 +6,10 @@ import {
 import type { Frame, Guide, GuideStyleOptions, Warp } from 'frameable-core';
 import type { CSSProperties } from 'vue';
 
+export type FrameStyle = CSSProperties;
+
+export type GuideStyle = CSSProperties;
+
 export function withPixels(style: Record<string, string | number>): CSSProperties {
   return Object.fromEntries(
     Object.entries(style).map(([name, value]) => [

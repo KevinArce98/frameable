@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   HANDLES,
-  HANDLE_DIRECTION,
   applyBounds,
   center,
   handlePosition,
   localToSurface,
   runSnappers,
-  satisfiesConstraints,
   snapToBounds,
   snapToFrames,
   snapToGrid,
 } from '../src';
+import { HANDLE_DIRECTION } from '../src/geometry';
+import { satisfiesConstraints } from '../src/constraints';
 import type { Frame, Handle, SnapContext, Snapper } from '../src';
 
 const other: Frame = { x: 200, y: 100, width: 100, height: 100, rotation: 0 };

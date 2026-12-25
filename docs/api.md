@@ -2,10 +2,10 @@
 
 Everything exported by `frameable` for React. [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) has the same features as composables, with the differences listed in its README. [`frameable-core`](https://www.npmjs.com/package/frameable-core) is the math on its own.
 
-- One element: [`useFrame`](#useframeoptions), [transactions](#transactions), [constraints](#constraints), [flipping](#flipping), [modifiers](#modifiers), [keyboard](#keyboard), [duplicating](#duplicating), [changes from code](#changes-from-code), [inertia](#inertia), [skew](#skew), [`useWarp`](#usewarpoptions)
+- One element: [`useFrame`](#useframeoptions), [prop getters](#prop-getters), [transactions](#transactions), [constraints](#constraints), [flipping](#flipping), [modifiers](#modifiers), [keyboard](#keyboard), [duplicating](#duplicating), [changes from code](#changes-from-code), [inertia](#inertia), [skew](#skew), [`useWarp`](#usewarpoptions)
 - Snapping: [snappers](#snapping), [`Guides`](#guides)
 - Several elements: [`useSelection`](#useselectionoptions), [`useGroup` and `Transformer`](#usegroupoptions-and-transformer), [`useDraw`](#usedrawoptions), [align and distribute](#align-and-distribute), [`useSortable`](#usesortableoptions)
-- The canvas: [`Surface`](#surface), [zoomed canvases](#zoomed-canvases), [`useViewport`](#useviewportoptions), [`usePinch`](#usepinchoptions), [`useAnnouncer`](#useannounceroptions)
+- The canvas: [server components](#server-components), [`Surface`](#surface), [zoomed canvases](#zoomed-canvases), [`useViewport`](#useviewportoptions), [`usePinch`](#usepinchoptions), [`useAnnouncer`](#useannounceroptions)
 
 ## `useFrame(options)`
 
@@ -27,9 +27,23 @@ Everything exported by `frameable` for React. [`frameable-vue`](https://www.npmj
 | `label`               | `string`               | Accessible name for the frame                                                                                                                 |
 | `surface`             | `RefObject`            | The `Surface` ref. Only needed when the hook is called in the component that renders `Surface`, or above it                                   |
 
-Returns `{ frame, isActive, transaction, guides, operations, transform, cancel, getDragProps, getHandleProps, getRotateProps, getSkewProps, getKeyboardProps }`. Spread the prop getters on your elements. `operations` lists the allowed operations, so you can skip the handles you do not need. Handles are named `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`.
+Returns `{ frame, isActive, transaction, guides, operations, transform, cancel, getDragProps, getHandleProps, getRotateProps, getSkewProps, getKeyboardProps }`. Spread the prop getters on your elements, and pass them your own props, see [prop getters](#prop-getters). `operations` lists the allowed operations, so you can skip the handles you do not need. Handles are named `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`.
 
 A click never changes the frame, even with snapping on and a slightly shaky pointer, and sends nothing: `isActive` turns on and the transaction starts when the pointer passes `dragThreshold`. Once the pointer passes `dragThreshold`, the frame follows it from the point where it was pressed. Unmounting mid-interaction emits `cancel`. The default `interactiveSelector` does not treat `contenteditable="false"` as editable.
+
+## Prop getters
+
+Every `get…Props` of the React hooks takes your own props as its last argument and merges them:
+
+```tsx
+<div {...box.getDragProps({ className: 'box', style: toStyle(frame), onPointerDown: select })} />
+<div {...box.getDragProps(box.getKeyboardProps(sel.getItemProps(item)))} />
+```
+
+- Handlers of both run, yours first. `style` is merged, and `touch-action: none` stays, which touch drags need.
+- Your `role`, `tabIndex`, `id` and `aria-*` replace the ones of the hook, so this is where you translate them. The `data-frameable*` attributes cannot be replaced.
+- A prop written after the spread replaces the one of the hook without merging. `<div {...box.getDragProps()} style={…}>` loses `touch-action`.
+- In Vue the getters take no props. Use `mergeProps` of Vue.
 
 ## Transactions
 
@@ -91,9 +105,9 @@ Same semantics as Figma, on by default. Pressing or releasing a modifier mid-dra
 | `Enter`                | Start a keyboard transaction, `Enter` again confirms it                     |
 | `Escape`               | Cancel the keyboard transaction and restore the initial frame               |
 
-`keyboardSteps` changes the distances and angles. Without `Enter`, every key press is its own transaction, from the press to the release, so holding an arrow is one step of undo. After `Enter`, all keys belong to one transaction until it is confirmed, cancelled or the element loses focus, so undo sees a single step. `getKeyboardProps()` returns `onKeyDown` and `onBlur`: if you add your own, call these too.
+`keyboardSteps` changes the distances and angles. Without `Enter`, every key press is its own transaction, from the press to the release, so holding an arrow is one step of undo. After `Enter`, all keys belong to one transaction until it is confirmed, cancelled or the element loses focus, so undo sees a single step. `getKeyboardProps()` returns `onKeyDown` and `onBlur`: pass your own to the getter, or call these too.
 
-It also returns the role, the label and `aria-roledescription`, in English. To translate one, write it after the spread: `{...box.getKeyboardProps()} aria-roledescription="marco móvil"`. The same works for the items of `useSortable`, the corners of `useWarp` and the attributes of `Transformer`. While `disabled` is on, the element has `aria-disabled` and touches scroll the page as usual.
+It also returns the role, the label and `aria-roledescription`, in English. To translate one, pass yours: `box.getKeyboardProps({ 'aria-roledescription': 'marco móvil' })`. The same works for the items of `useSortable` and the corners of `useWarp`. `Transformer` takes them as props. While `disabled` is on, the element has `aria-disabled` and touches scroll the page as usual.
 
 ## Duplicating
 
@@ -262,7 +276,7 @@ const sel = useSelection({
 
 <Surface ref={surface} {...sel.getSurfaceProps()}>
   {items.map(item => (
-    <Box key={item.id} {...sel.getItemProps(item.id)} />
+    <Box key={item.id} {...sel.getItemProps(item)} />
   ))}
   {sel.marquee && <div style={toStyle(sel.marquee)} />}
 </Surface>;
@@ -276,7 +290,7 @@ const sel = useSelection({
 | `onTransaction`       | `select` lifecycle with `initial`, `selected` and `marquee`, for every change of the selection      |
 | `interactiveSelector` | Presses on matching elements never start a marquee. Same default as `useFrame`                      |
 
-`Shift` + click toggles, and takes a selected item out on release, so `Shift` + drag moves the whole selection along one axis. On the background, `Shift` + drag adds, `Alt` + drag subtracts, `Escape` during a marquee restores the previous selection. Pressing a member of a multi-selection keeps the selection so you can drag the group. Releasing without dragging selects only that member, also when a draggable `Transformer` covers it. `selectAll()` and `clear()` change the selection from code, and `cancel()` drops a live marquee. `getSurfaceProps(userProps)` and `getItemProps(id, userProps)` compose with your own handlers and `style`. A selected item gets `aria-description`, `'selected'` by default: translate it with `selectedDescription`.
+`Shift` + click toggles, and takes a selected item out on release, so `Shift` + drag moves the whole selection along one axis. On the background, `Shift` + drag adds, `Alt` + drag subtracts, `Escape` during a marquee restores the previous selection. Pressing a member of a multi-selection keeps the selection so you can drag the group. Releasing without dragging selects only that member, also when a draggable `Transformer` covers it. `selectAll()` and `clear()` change the selection from code, and `cancel()` drops a live marquee. `getSurfaceProps(userProps)` and `getItemProps(item, userProps)` compose with your own handlers and `style`. A selected item gets `aria-description`, `'selected'` by default: translate it with `selectedDescription`.
 
 | Keys               | Action                                                |
 | ------------------ | ----------------------------------------------------- |
@@ -406,7 +420,7 @@ As everywhere else, the geometry is yours. `getFrame` says where an item is laid
 | `interactiveSelector` | Presses on matching elements inside an item never start a drag. Same default as `useFrame`                                   |
 | `disabled`, `surface` | As in `useFrame`                                                                                                             |
 
-Returns `{ activeId, draggedFrame, transaction, cancel, getItemProps }`. `draggedFrame` follows the pointer and is `null` with the keyboard. The other items are already in their next order, so `getFrame` gives each one its new place, and a CSS transition on `left` and `top` animates them.
+Returns `{ activeId, draggedFrame, transaction, cancel, getItemProps, getListProps }`. Spread `getListProps(list.id)` on the box of each list: it has the role `list`, the `label` of the list as its name, and `aria-owns` with its items, which have the role `listitem`. A screen reader then says which list an item is in and how many there are, even when all the items are siblings on the canvas. `getItemProps` sets the `id` that `aria-owns` needs, so leave it. If the items are inside your own `<ul>`, you do not need `getListProps`. `draggedFrame` follows the pointer and is `null` with the keyboard. The other items are already in their next order, so `getFrame` gives each one its new place, and a CSS transition on `left` and `top` animates them.
 
 The list closest to the center of the dragged item receives it. A list without `frame` uses the box around its items, so give a `frame` to lists that can be empty.
 
@@ -523,6 +537,10 @@ Provides the coordinate system. Renders a `div`, accepts `viewport={{ zoom, pan 
 `Surface` accounts for its own border and scroll position, and for rotated ancestors. It is measured when an interaction starts and again when something scrolls, the window is resized or `viewport` changes, so a frame stays under the pointer while you scroll or zoom mid-drag. If you transform an ancestor by other means during a drag, call `invalidate()` on the ref.
 
 Inside a native scroll container, or on a page that scrolls, dragging near an edge scrolls it, up to the size its content had when the drag started. Pass `autoScroll={false}` to turn it off. When `useViewport` controls the surface, its `autoPan` is used instead.
+
+## Server Components
+
+Everything in `frameable` can be imported from a Server Component. The hooks and components are client modules. The functions of `frameable-core`, such as `toStyle`, `arrangeFrames` and `fitViewport`, are not, so you can call them on the server from the same import.
 
 ## `frameable-core`
 

@@ -1,5 +1,6 @@
-export * from 'frameable-core';
+export * from 'frameable-interactions/core';
 export { guideToStyle, toStyle, toWarpedStyle } from './style';
+export type { FrameStyle, GuideStyle } from './style';
 export {
   describeSort,
   describeTransaction,
@@ -54,7 +55,12 @@ export type { LiveRegionProps, UseAnnouncerOptions, UseAnnouncerResult } from '.
 export { useViewport } from './useViewport';
 export type { UseViewportOptions, UseViewportResult } from './useViewport';
 export { useSortable } from './useSortable';
-export type { SortItemProps, UseSortableOptions, UseSortableResult } from './useSortable';
+export type {
+  SortItemProps,
+  SortListProps,
+  UseSortableOptions,
+  UseSortableResult,
+} from './useSortable';
 export { useWarp } from './useWarp';
 export type { CornerProps, UseWarpOptions, UseWarpResult } from './useWarp';
 export { usePinch } from './usePinch';

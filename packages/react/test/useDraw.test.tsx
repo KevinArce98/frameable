@@ -46,7 +46,7 @@ function setup(initial: Partial<UseDrawOptions> = {}) {
           draw.getDrawProps({ onPointerDownCapture: onUserDown, style: { color: 'red' } })
         )}
       >
-        <div data-testid="item" {...sel.getItemProps('a')} />
+        <div data-testid="item" {...sel.getItemProps(item)} />
       </div>
     );
   }

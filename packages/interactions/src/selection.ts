@@ -1,11 +1,5 @@
-import {
-  combineSelection,
-  framesEqual,
-  marqueeFrame,
-  screenToSurface,
-  selectInMarquee,
-  toggleSelection,
-} from 'frameable-core';
+import { combineSelection, marqueeFrame, screenToSurface, selectInMarquee } from 'frameable-core';
+import { framesEqual, toggleSelection } from 'frameable-core/internal';
 import type {
   Frame,
   Matrix,

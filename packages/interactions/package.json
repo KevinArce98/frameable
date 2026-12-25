@@ -5,7 +5,10 @@
   "description": "Framework-free pointer, touch and keyboard interactions shared by the frameable bindings",
   "type": "module",
   "sideEffects": false,
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./core": "./src/core.ts"
+  },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
