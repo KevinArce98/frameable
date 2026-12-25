@@ -1,20 +1,14 @@
 import { HANDLES, handleCursor } from 'frameable-core';
-import type { Constraints, Frame, Guide, Snapper, Transaction } from 'frameable-core';
+import type { Constraints, Frame, Snapper, Transaction } from 'frameable-core';
 import { toFlipTransform, toWarpedStyle, useFrame } from 'frameable';
-import type {
-  PinchController,
-  SelectionItemProps,
-  UseFrameResult,
-  UseGroupResult,
-} from 'frameable';
+import type { SelectionItemProps, UseFrameResult, UseGroupResult } from 'frameable';
 import { useCallback, useEffect } from 'react';
 import type { FocusEvent } from 'react';
 import { formatMeasurement } from './format';
 import { ImageIcon } from './icons';
 import type { Item } from './items';
 
-export type LayerActivity = PinchController &
-  Pick<UseFrameResult, 'transform'> & { guides: Guide[] };
+export type LayerActivity = Pick<UseFrameResult, 'guides' | 'transaction' | 'transform'>;
 
 function LayerContent({ item }: { item: Item }) {
   const style = { transform: toFlipTransform(item.frame) };
@@ -91,10 +85,10 @@ export function Layer({
     label: item.name,
   });
 
-  const { cancel, transaction, guides, transform } = own;
+  const { transaction, guides, transform } = own;
   useEffect(
-    () => onActivity(item.id, { cancel, transaction, guides, transform }),
-    [item.id, cancel, transaction, guides, transform, onActivity]
+    () => onActivity(item.id, { transaction, guides, transform }),
+    [item.id, transaction, guides, transform, onActivity]
   );
 
   const drag = (group ?? own).getDragProps();

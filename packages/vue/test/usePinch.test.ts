@@ -58,7 +58,6 @@ describe('usePinch', () => {
         frame,
         onChange,
         onTransaction: onPinch,
-        controller: drag,
       });
       pinch = result;
       return () =>
@@ -226,7 +225,7 @@ describe('usePinch with the options of a group', () => {
           },
         });
         group = result;
-        const pinch = usePinch({ ...result.getPinchOptions(), controller: [result, selection] });
+        const pinch = usePinch(result.getPinchOptions());
         return () =>
           h('div', pinch.getPinchProps(), [
             h(

@@ -1,10 +1,8 @@
 import type { Frame } from 'frameable-core';
 import { arrangeFrames, describeSort, toStyle, useSortable } from 'frameable';
 import type { SortDirection, SortTransaction, SortableList } from 'frameable';
-import { useImperativeHandle, useMemo, useState } from 'react';
-import type { CSSProperties, Ref } from 'react';
-
-export type BoardHandle = { cancel: () => void };
+import { useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 
 type Card = { id: string; title: string };
 
@@ -69,12 +67,10 @@ function framesOf({ frame, items }: BoardList, columns: number): [string, Frame]
 }
 
 export function Board({
-  ref,
   zoom,
   announce,
   onTransaction,
 }: {
-  ref: Ref<BoardHandle>;
   zoom: number;
   announce: (message: string) => void;
   onTransaction: (transaction: SortTransaction<Card>) => void;
@@ -94,7 +90,7 @@ export function Board({
   );
   const getFrame = ({ id }: Card) => frames.get(id) ?? { x: 0, y: 0, ...CARD, rotation: 0 };
 
-  const { activeId, draggedFrame, transaction, cancel, getItemProps } = useSortable<Card>({
+  const { activeId, draggedFrame, transaction, getItemProps } = useSortable<Card>({
     lists,
     getFrame,
     getLabel: ({ title }) => title,
@@ -105,8 +101,6 @@ export function Board({
       if (message) announce(message);
     },
   });
-
-  useImperativeHandle(ref, () => ({ cancel }), [cancel]);
 
   const stableOrder = (transaction?.initial ?? lists).flatMap(({ items }) => items);
 

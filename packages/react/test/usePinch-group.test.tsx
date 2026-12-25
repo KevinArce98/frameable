@@ -78,7 +78,7 @@ function Editor({
       onTransaction?.(transaction);
     },
   });
-  const pinch = usePinch({ ...group.getPinchOptions(), controller: [group, selection] });
+  const pinch = usePinch(group.getPinchOptions());
   rendered.push({ group, items, isPinching: pinch.isActive, setSelected });
   return (
     <div data-testid="wrapper" {...pinch.getPinchProps()}>

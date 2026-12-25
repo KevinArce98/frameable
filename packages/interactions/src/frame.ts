@@ -53,6 +53,7 @@ import type { FocusInput, KeyInput, PointerInput } from './events';
 import { planGlide, startGlide } from './inertia';
 import type { Inertia } from './inertia';
 import { createPendingWrite } from './pendingWrite';
+import { claimPointer } from './pointerClaims';
 import { followStrayPointer } from './strayPointer';
 import type { Host, SurfaceHandle } from './surface';
 import { nextTransactionId } from './transactionId';
@@ -122,6 +123,7 @@ type PointerSession = SessionBase &
     stopGlide: (() => void) | null;
     stopEdgePan: () => void;
     stopFollowing: () => void;
+    releaseClaim: () => void;
     unsubscribe: () => void;
   };
 
@@ -369,7 +371,7 @@ export function createFrameController({
   setState,
 }: Host<FrameOptions, FrameState>): FrameInteractions {
   let session: Session | null = null;
-  let { guides } = IDLE_FRAME;
+  let { guides, transaction: reported } = IDLE_FRAME;
   const pendingWrite = createPendingWrite<FrameOptions, Frame>();
 
   const write = (frame: Frame) => {
@@ -387,6 +389,7 @@ export function createFrameController({
 
   const report = (transaction: Transaction | null, nextGuides = guides) => {
     guides = nextGuides;
+    reported = transaction;
     setState({ transaction, guides });
   };
 
@@ -459,6 +462,7 @@ export function createFrameController({
       if (s.raf) cancelAnimationFrame(s.raf);
       s.stopEdgePan();
       s.stopFollowing();
+      s.releaseClaim();
       s.stopGlide?.();
       s.unsubscribe();
       tryRelease(s.target, s.pointerId);
@@ -587,6 +591,10 @@ export function createFrameController({
         move: pointerMove,
         up: pointerUp,
         cancel: pointerCancel,
+      }),
+      releaseClaim: claimPointer(pointerId, {
+        cancel: () => finish('cancel'),
+        transaction: () => reported,
       }),
       unsubscribe: currentSurface.subscribe(followSurface),
     });

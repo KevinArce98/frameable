@@ -35,6 +35,7 @@ import {
 import { followStrayPointer } from './strayPointer';
 import type { KeyInput, PointerInput } from './events';
 import { idOf } from './identity';
+import { claimPointer } from './pointerClaims';
 import { createSurface, screenSurface } from './surface';
 import type { Host, SurfaceHandle } from './surface';
 import { nextTransactionId } from './transactionId';
@@ -84,6 +85,7 @@ type Session = {
   latest: { point: Point; modifiers: Modifiers };
   stopEdgePan: () => void;
   stopFollowing: () => void;
+  releaseClaim: () => void;
   unsubscribe: () => void;
   raf: number;
   written: { ids: readonly string[]; marquee: Frame | null };
@@ -203,6 +205,7 @@ export function createSelectionController<T>({
     window.removeEventListener('keyup', onWindowKey);
     s.stopEdgePan();
     s.stopFollowing();
+    s.releaseClaim();
     s.unsubscribe();
     session = null;
     tryRelease(s.target, s.pointerId);
@@ -266,6 +269,7 @@ export function createSelectionController<T>({
         up: pointerUp,
         cancel: pointerCancel,
       }),
+      releaseClaim: claimPointer(event.pointerId, { cancel: () => finish('cancel') }),
       unsubscribe: currentSurface.subscribe(remeasure),
       raf: 0,
       written: { ids: selected, marquee: null },
@@ -310,6 +314,7 @@ export function createSelectionController<T>({
     const press = new AbortController();
     const { signal } = press;
     pendingPress = press;
+    signal.addEventListener('abort', claimPointer(pointerId, { cancel: () => press.abort() }));
     const select = () => {
       if (signal.aborted) return;
       press.abort();

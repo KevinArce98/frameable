@@ -14,7 +14,7 @@ Headless Vue 3 composables that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable-vue?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![30.3 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-30.3%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![30.4 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-30.4%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
 [![types included](https://img.shields.io/npm/types/frameable-vue?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![MIT license](https://img.shields.io/npm/l/frameable-vue?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable-vue
 ```
 
-Needs Vue 3.3 or newer. The whole package is 30.3 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
+Needs Vue 3.3 or newer. The whole package is 30.4 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
 
 ## Quick start
 
@@ -347,15 +347,14 @@ Same options as in React. `lists`, `dragThreshold`, `disabled` and `interactiveS
 ### `usePinch`
 
 ```ts
-const pinch = usePinch({ frame, onChange, surface, controller: [box, selection] });
+const pinch = usePinch({ frame, onChange, surface });
 ```
 
-`controller` takes the results of the composables that react to the first finger. For a selection, `useGroup` provides everything else:
+When the second finger lands, whatever the first one was doing is cancelled, without connecting anything. For a selection, `useGroup` provides the options:
 
 ```ts
 const pinch = usePinch({
   ...group.getPinchOptions(),
-  controller: [group, selection],
   surface,
 });
 ```

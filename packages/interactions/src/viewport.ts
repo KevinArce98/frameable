@@ -13,9 +13,9 @@ import { EDGE_MARGIN, EDGE_SPEED, createEdgePull, everyFrame, registerEdgePanner
 import type { EdgeDrag } from './edgePan';
 import { INTERACTIVE, clientPoint, distance, tryCapture, tryRelease } from './events';
 import { prefersReducedMotion } from './motion';
+import { belongsToGesture, interruptPointers } from './pointerClaims';
 import { measureSurface } from './surface';
 import type { Host } from './surface';
-import { isClaimed } from './touches';
 
 export type AutoPan = boolean | { margin?: number | undefined; speed?: number | undefined };
 
@@ -41,7 +41,7 @@ export type ViewportInteractions = {
   cancel: () => void;
 };
 
-type Contact = { pointerId: number; target: EventTarget; client: Point };
+type Contact = { pointerId: number; client: Point };
 
 type ContactPair = readonly [Contact, Contact];
 
@@ -82,7 +82,6 @@ export function createViewportController({
   let gestureZoom = 1;
   let touches: Contact[] = [];
   let touchGesture: TouchGesture | null = null;
-  let isTakingOver = false;
   let animation = 0;
 
   const elementMatrix = () => measureSurface(surface().element(), undefined);
@@ -224,18 +223,9 @@ export function createViewportController({
     return touch && !disabled;
   };
 
-  const cancelInteractionOf = ({ pointerId, target, client }: Contact) => {
-    const init = { bubbles: true, pointerId, pointerType: 'touch' };
-    target.dispatchEvent(
-      new PointerEvent('pointercancel', { ...init, clientX: client.x, clientY: client.y })
-    );
-  };
-
   const startTouchGesture = (contacts: ContactPair) => {
     stopAnimation();
-    isTakingOver = true;
-    contacts.forEach(cancelInteractionOf);
-    isTakingOver = false;
+    interruptPointers(contacts.map(({ pointerId }) => pointerId));
     const matrix = fromViewport(current());
     const contentUnder = ({ client }: Contact) => screenToSurface(toLocal(client), matrix);
     touchGesture = {
@@ -259,8 +249,7 @@ export function createViewportController({
     if (touchGesture) return event.stopImmediatePropagation();
     if (event.isPrimary) touches = [];
     const { pointerId, target } = event;
-    if (target && !isIgnored(target))
-      touches.push({ pointerId, target, client: clientPoint(event) });
+    if (!isIgnored(target)) touches.push({ pointerId, client: clientPoint(event) });
   };
 
   const onTouchMove = (event: PointerEvent) => {
@@ -268,7 +257,7 @@ export function createViewportController({
     if (!touch) return;
     const [first, second] = touches;
     if (!touchGesture && first && second) {
-      if (touches.some(isClaimed)) touches = [];
+      if (touches.some(({ pointerId }) => belongsToGesture(pointerId))) touches = [];
       else if (handlesTouch()) startTouchGesture([first, second]);
     }
     touch.client = clientPoint(event);
@@ -278,7 +267,6 @@ export function createViewportController({
   };
 
   const onTouchEnd = ({ pointerId }: PointerEvent) => {
-    if (isTakingOver) return;
     touches = touches.filter(touch => touch.pointerId !== pointerId);
     if (!touchGesture?.contacts.some(contact => contact.pointerId === pointerId)) return;
     touchGesture = null;

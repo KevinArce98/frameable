@@ -430,15 +430,15 @@ Two fingers move, scale and rotate one frame. Put the handlers on `Surface`, so 
 
 ```tsx
 const surface = useRef<SurfaceHandle>(null);
-const pinch = usePinch({ frame, onChange, constraints, surface, controller: [f, sel] });
+const pinch = usePinch({ frame, onChange, constraints, surface });
 
 <Surface ref={surface} {...pinch.getPinchProps()} />;
 ```
 
-- When the interrupted drag moved a mirrored or skewed item, or one member of a pinched group, through its own `useFrame`, the pinch is a step of its own: its `initial` is the frame at the moment the second finger landed, and cancelling it goes back there.
-- `controller` takes the results of the `useFrame` or `useGroup` that drive the same frame, and of `useSelection`. When the second finger lands, their live interaction is cancelled and the pinch continues from the current frame, without a jump. Always pass them: without `controller`, the interaction of the first finger stays open.
+- When the second finger lands, whatever the first one was doing is cancelled: the drag of a frame, a marquee, a sort, a warp or a drawing. If it was dragging the frame you pinch, the pinch continues from there without a jump. Anything else goes back to where it was. The hooks find each other, there is nothing to connect.
+- `controller` is optional. It takes anything with a `cancel()`, or a list of them, to stop as well: your own gestures, for example. Pass the result of a `useFrame` there if your `onChange` changes the frame by a unit or more, so that the pinch still recognizes the drag it continues.
 - Transactions have the kind `pinch`. `initial` is the frame before the first finger moved it, so undo restores everything in one step.
-- To pinch a group, spread its options: `usePinch({ ...group.getPinchOptions(), surface, controller: [group, sel] })`. Every member follows, and transactions carry `members` as in any other group interaction.
+- To pinch a group, spread its options: `usePinch({ ...group.getPinchOptions(), surface })`. Every member follows, and transactions carry `members` as in any other group interaction.
 - `constraints` work as in `useFrame`. Scaling is always uniform. `operations` turns off moving, scaling or rotating.
 - The handlers are capture-phase pointer props. `useSelection` also uses `onPointerDownCapture`, so compose them: `sel.getSurfaceProps(pinch.getPinchProps())`.
 

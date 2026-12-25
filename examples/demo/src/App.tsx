@@ -27,18 +27,11 @@ import {
   useSelection,
   useViewport,
 } from 'frameable';
-import type {
-  GroupUpdate,
-  PinchController,
-  Rearrange,
-  SurfaceHandle,
-  WarpTransaction,
-} from 'frameable';
+import type { GroupUpdate, Rearrange, SurfaceHandle, WarpTransaction } from 'frameable';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { version } from '../../../packages/react/package.json';
 import { BOARD, Board } from './Board';
-import type { BoardHandle } from './Board';
 import { ArrangeButtons, NumberField, Toggle } from './controls';
 import type { Axis } from './controls';
 import { Distort, ShapeFields } from './Distort';
@@ -93,9 +86,7 @@ export function App() {
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [distorting, setDistorting] = useState<readonly PinchController[]>([]);
   const surface = useRef<SurfaceHandle>(null);
-  const sortableBoard = useRef<BoardHandle>(null);
   const { zoom, pan } = viewport;
   const {
     panState,
@@ -255,7 +246,6 @@ export function App() {
     transaction => transaction?.duplicate
   );
 
-  const liveController = current ? activities[current.id] : group;
   const layerPinchOptions = {
     frame: current?.frame ?? EMPTY_FRAME,
     disabled: !current,
@@ -263,10 +253,8 @@ export function App() {
     onTransaction,
     constraints,
   };
-  const sorting = { cancel: () => sortableBoard.current?.cancel() };
   const pinch = usePinch({
     ...(multiple ? group.getPinchOptions() : layerPinchOptions),
-    controller: [sel, sorting, ...distorting, ...(liveController ? [liveController] : [])],
     surface,
     ...(drawing ? { disabled: true } : {}),
   });
@@ -599,12 +587,9 @@ export function App() {
                 onWarp={onWarp}
                 onTransaction={onTransaction}
                 onWarpTransaction={onWarpTransaction}
-                onActivity={setDistorting}
               />
             )}
-            {board && (
-              <Board ref={sortableBoard} zoom={zoom} announce={announce} onTransaction={record} />
-            )}
+            {board && <Board zoom={zoom} announce={announce} onTransaction={record} />}
             {multiple && (
               <Transformer {...group.getTransformerProps()} draggable={false} zoom={zoom} />
             )}

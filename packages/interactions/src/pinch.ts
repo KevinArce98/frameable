@@ -11,9 +11,9 @@ import type {
 } from 'frameable-core';
 import { clientPoint, readModifiers, startsOutside, tryCapture } from './events';
 import type { PointerInput } from './events';
+import { claimPointer, interruptPointers } from './pointerClaims';
 import type { Host } from './surface';
 import { nextTransactionId } from './transactionId';
-import { claimTouches, releaseTouches } from './touches';
 
 export type InterruptedController = {
   cancel: () => void;
@@ -53,12 +53,15 @@ type Session = {
   written: Frame;
   modifiers: Modifiers;
   raf: number;
+  releaseClaims: () => void;
   unsubscribe: () => void;
 };
 
 function locate([first, second]: ContactPair, matrix: Matrix): PointPair {
   return [screenToSurface(first.client, matrix), screenToSurface(second.client, matrix)];
 }
+
+const SAME_FRAME_TOLERANCE = 1;
 
 export function createPinchController({
   options,
@@ -90,10 +93,18 @@ export function createPinchController({
     emit(s, 'start', s.base);
   };
 
+  const startFromLatestFrame = (s: Session) => {
+    const { frame } = options();
+    s.base = frame;
+    s.initial = frame;
+    s.written = frame;
+  };
+
   const flush = () => {
     const s = session;
     if (!s) return;
     s.raf = 0;
+    if (!s.isOpen) startFromLatestFrame(s);
     const frame = compute(s);
     if (framesEqual(frame, s.written)) return;
     if (!s.isOpen) begin(s);
@@ -114,9 +125,10 @@ export function createPinchController({
     if (s.raf) cancelAnimationFrame(s.raf);
     window.removeEventListener('keydown', onWindowKey);
     s.unsubscribe();
-    releaseTouches(s.contacts);
+    s.releaseClaims();
     session = null;
     for (const contact of s.contacts) contact.ignored = true;
+    if (!s.isOpen) startFromLatestFrame(s);
     const frame = phase === 'cancel' ? s.initial : compute(s);
     if (!s.isOpen && framesEqual(frame, s.written)) return;
     if (!s.isOpen) begin(s);
@@ -133,9 +145,20 @@ export function createPinchController({
     cancel();
   };
 
+  const claimAll = (pair: ContactPair) => {
+    const releases = pair.map(({ pointerId }) =>
+      claimPointer(pointerId, { cancel, isGesture: true })
+    );
+    return () => releases.forEach(release => release());
+  };
+
   const start = (pair: ContactPair, event: PointerInput) => {
     const { frame: base, controllers } = options();
-    const interrupted = controllers.find(({ transaction }) => transaction)?.transaction;
+    const known = controllers.find(({ transaction }) => transaction)?.transaction;
+    const found = interruptPointers(pair.map(({ pointerId }) => pointerId)).find(transaction =>
+      framesEqual(transaction.frame, base, SAME_FRAME_TOLERANCE)
+    );
+    const interrupted = known ?? found;
     for (const controller of controllers) controller.cancel();
     if (interrupted) options().onChange(base);
 
@@ -156,13 +179,13 @@ export function createPinchController({
       written: base,
       modifiers: readModifiers(event),
       raf: 0,
+      releaseClaims: claimAll(pair),
       unsubscribe: currentSurface.subscribe(() => {
         s.matrix = currentSurface.getMatrix();
         schedule(s);
       }),
     };
     session = s;
-    claimTouches(pair);
     if (interrupted) begin(s);
   };
 

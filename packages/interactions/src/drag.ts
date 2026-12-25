@@ -1,6 +1,7 @@
 import { screenToSurface } from 'frameable-core';
 import type { Matrix, Modifiers, Point } from 'frameable-core';
 import { startEdgePan } from './edgePan';
+import { claimPointer } from './pointerClaims';
 import { clientPoint, distance, isHovering, readModifiers, tryCapture, tryRelease } from './events';
 import type { PointerInput } from './events';
 import type { SurfaceHandle } from './surface';
@@ -34,6 +35,7 @@ type Session = {
   raf: number;
   listeners: AbortController;
   stopEdgePan: () => void;
+  releaseClaim: () => void;
   unsubscribe: () => void;
 };
 
@@ -65,6 +67,7 @@ export function createDrag({ surface, dragThreshold, begin, update, finish }: Dr
     if (s.raf) cancelAnimationFrame(s.raf);
     s.listeners.abort();
     s.stopEdgePan();
+    s.releaseClaim();
     s.unsubscribe();
     tryRelease(s.target, s.pointerId);
     finish(phase, stateOf(s));
@@ -135,6 +138,7 @@ export function createDrag({ surface, dragThreshold, begin, update, finish }: Dr
       raf: 0,
       listeners,
       stopEdgePan: () => undefined,
+      releaseClaim: claimPointer(pointerId, { cancel: () => close('cancel') }),
       unsubscribe: currentSurface.subscribe(followSurface),
     };
   };

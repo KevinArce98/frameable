@@ -55,7 +55,6 @@ function Editor({
     frame,
     onChange: change,
     disabled,
-    controller: [selection, drag],
     ...(onPinch ? { onTransaction: onPinch } : {}),
     ...(constraints ? { constraints } : {}),
   });

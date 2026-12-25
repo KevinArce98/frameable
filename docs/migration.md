@@ -48,3 +48,16 @@ fireEvent.keyUp(element, { key: 'ArrowRight' });
 - `SnapContext['kind']` is an `Operation`.
 - `format` of `useAnnouncer` receives an `AnyTransaction`. Check `kind` before you read `frame`.
 - `id` changed its shape. Treat it as opaque text.
+
+### A pinch needs no list of controllers
+
+`usePinch` and `useViewport` find the interaction of each finger by themselves and cancel it. Remove `controller` from your call:
+
+```ts
+usePinch({ ...group.getPinchOptions(), surface });
+```
+
+Passing it still works, and is only needed to stop gestures of your own.
+
+- `useViewport` no longer dispatches a `pointercancel` event on the elements under the fingers when it takes over. If you listened for it, use `panState`.
+- A drag that the pinch cannot continue, such as the one of another frame, goes back to where it started.
