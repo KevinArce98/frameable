@@ -1,67 +1,184 @@
 <div align="center">
 
-<a href="https://kevinarce98.github.io/frameable/">
-  <img src="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/logo.svg" alt="frameable" width="88" />
-</a>
+<p>
+  <a href="https://kevinarce98.github.io/frameable/">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/hero-vue-still.svg" />
+      <img src="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/hero-vue.svg" alt="The frameable-vue wordmark inside a selection frame. A cursor resizes it, rotates it and drags it back until it snaps to the center, while the x, y, width, height and rotation below it update." width="100%" />
+    </picture>
+  </a>
+</p>
 
-# frameable-vue
+**Drag, resize, rotate, snap and select on a 2D canvas.**<br />
+Headless Vue 3 composables that stay correct under any zoom.
 
-**Drag, resize, rotate, snap and select on a 2D canvas with Vue 3.**<br />
-Headless composables that stay correct under any zoom.
+[![npm version](https://img.shields.io/npm/v/frameable-vue?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
+[![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
+[![27.5 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-27.5%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![types included](https://img.shields.io/npm/types/frameable-vue?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
+[![MIT license](https://img.shields.io/npm/l/frameable-vue?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
-[**Live demo**](https://kevinarce98.github.io/frameable/) &nbsp;&nbsp; [**API reference**](https://github.com/KevinArce98/frameable/blob/main/docs/api.md) &nbsp;&nbsp; [**React**](https://github.com/KevinArce98/frameable/tree/main/packages/react) &nbsp;&nbsp; [**Core math**](https://github.com/KevinArce98/frameable/tree/main/packages/core)
+[**Live demo**](https://kevinarce98.github.io/frameable/) &nbsp;&nbsp; [**API reference**](https://github.com/KevinArce98/frameable/blob/main/docs/api.md) &nbsp;&nbsp; [**React**](https://www.npmjs.com/package/frameable) &nbsp;&nbsp; [**Core math**](https://www.npmjs.com/package/frameable-core)
 
 </div>
 
-**You own the geometry. Frameable owns the math.** Pointer and keyboard input become changes to a plain `Frame` object that lives in your state. These bindings run the same interaction code as [`frameable`](https://github.com/KevinArce98/frameable/tree/main/packages/react) for React, so the [API reference](https://github.com/KevinArce98/frameable/blob/main/docs/api.md) for constraints, modifiers, keys and snapping applies here too. This page covers what is different in Vue.
+## You own the geometry. Frameable owns the math.
+
+A frame is five numbers in your state: `x`, `y`, `width`, `height` and `rotation`. Frameable turns pointer, touch and keyboard input into the next five numbers and hands them to you. Keep them in a `ref`, Pinia, Yjs or a database row.
+
+The banner above is that idea at work. It is not a screen recording: [a script](https://github.com/KevinArce98/frameable/blob/main/scripts/brand/hero.mjs) calls `resize`, `rotationFromPointer` and `snapToBounds` from `frameable-core` and draws the frames they return.
 
 ```bash
 npm i frameable-vue
 ```
 
-Needs Vue 3.3 or newer.
+Needs Vue 3.3 or newer. The whole package is 27.5 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
 
 ## Quick start
+
+Handles, outline and rotation in one component:
 
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Surface, toStyle, useFrame } from 'frameable-vue';
-import type { Frame, SurfaceHandle } from 'frameable-vue';
+import { Surface, Transformer } from 'frameable-vue';
+import 'frameable-vue/transformer.css';
 
-const surface = ref<SurfaceHandle | null>(null);
-const frame = ref<Frame>({ x: 80, y: 80, width: 240, height: 160, rotation: 0 });
+const frame = ref({ x: 80, y: 80, width: 240, height: 160, rotation: 0 });
+</script>
+
+<template>
+  <Surface style="position: absolute; inset: 0">
+    <Transformer v-model:frame="frame">Drag me</Transformer>
+  </Surface>
+</template>
+```
+
+Or keep your own markup and bind the props where you want them:
+
+```vue
+<script setup lang="ts">
+import { toStyle, useFrame, type Frame } from 'frameable-vue';
+
+const props = defineProps<{ frame: Frame }>();
+const emit = defineEmits<{ 'update:frame': [frame: Frame] }>();
 
 const { getDragProps, getHandleProps, getKeyboardProps, getRotateProps } = useFrame({
-  frame,
-  surface,
-  onChange: next => (frame.value = next),
+  frame: () => props.frame,
+  onChange: next => emit('update:frame', next),
   constraints: { minWidth: 40, minHeight: 40 },
 });
 </script>
 
 <template>
-  <Surface ref="surface" style="position: absolute; inset: 0">
-    <div v-bind="{ ...getKeyboardProps(), ...getDragProps() }" :style="toStyle(frame)">
-      <span v-bind="getHandleProps('se')" class="handle" />
-      <span v-bind="getRotateProps()" class="rotate" />
-    </div>
-  </Surface>
+  <div v-bind="{ ...getKeyboardProps(), ...getDragProps() }" class="box" :style="toStyle(frame)">
+    <span v-bind="getHandleProps('se')" class="resize-handle" />
+    <span v-bind="getRotateProps()" class="rotate-handle" />
+  </div>
 </template>
 ```
 
-`surface` is only needed because `useFrame` is called in the component that renders `Surface`. A composable called in a child of `Surface` finds it by itself.
+Save it as `Box.vue` and render `<Box v-model:frame="frame" />` inside a `Surface`. The class names are yours: `useFrame` ships no CSS.
 
-## Rules for every composable
+## The zoom bug, fixed once
+
+Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to the other on a canvas at 200% and the box runs twice as far as the pointer.
+
+<p>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/zoom-still.svg" />
+    <img src="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/zoom.svg" alt="The same drag on two canvases at 200%. On the left the pointer delta is added to x: the pointer travels 154 px and the box 309 px. On the right, with frameable, both travel 154 px." width="100%" />
+  </picture>
+</p>
+
+`Surface` does that conversion in one place. Pass it your viewport, or pass nothing and it measures itself, including CSS `zoom`, `scale()` and `rotate()` on any ancestor.
+
+```vue
+<Surface :viewport="{ zoom, pan }"><slot /></Surface>
+```
+
+[`useViewport`](#useviewport) adds the wheel, trackpad and touch pinch, space and drag, zoom to fit, and panning when a drag reaches the edge. In a native scroll container, a drag that reaches the edge scrolls it.
+
+## Everything a canvas editor needs
+
+| You want to                                            | Use                                                                                                                                       |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Move, resize and rotate an element                     | [`useFrame`](#useframe)                                                                                                                   |
+| Get handles that are already drawn                     | [`Transformer`](#transformer)                                                                                                             |
+| Select with a marquee, `Shift` + click or the keyboard | [`useSelection`](#useselection)                                                                                                           |
+| Transform many elements as one                         | [`useGroup`](#usegroup)                                                                                                                   |
+| Draw a new element by dragging                         | [`useDraw`](#usedraw)                                                                                                                     |
+| Drag a copy with `Alt`                                 | [`onDuplicate`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#duplicating)                                               |
+| Skew an element                                        | [`getSkewProps`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#skew)                                                     |
+| Move the four corners of an element                    | [`useWarp`](#usewarp)                                                                                                                     |
+| Let a thrown element slow down and stop                | [`inertia`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia)                                                       |
+| Reorder lists and move items between them              | [`useSortable`](#usesortable)                                                                                                             |
+| Snap to a grid, other frames, a container, equal gaps  | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)  |
+| Snap to guide lines or to the angle of other frames    | [`snapToLines`, `snapToRotation`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)                                |
+| Draw the alignment guides                              | [`Guides`](#guides)                                                                                                                       |
+| Align and distribute a selection                       | [`group.arrange`, `alignFrames`, `distributeFrames`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#align-and-distribute) |
+| Zoom, pan and fit the canvas                           | [`useViewport`](#useviewport)                                                                                                             |
+| Scale and rotate with two fingers                      | [`usePinch`](#usepinch)                                                                                                                   |
+| Read changes to a screen reader                        | [`useAnnouncer`](#useannouncer)                                                                                                           |
+| Compute layouts on a server or in another framework    | [`frameable-core`](https://www.npmjs.com/package/frameable-core), pure functions with no DOM and no dependencies                          |
+
+<p>
+  <a href="https://kevinarce98.github.io/frameable/">
+    <img src="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/demo.png" alt="The frameable demo: a rotated image is being dragged on an artboard, and two red guides show what it snapped to. A note below it is warped in perspective, a board with sortable lists is next to the artboard, and a side panel has the options and the frame of the image." width="100%" />
+  </a>
+</p>
+
+The [live demo](https://kevinarce98.github.io/frameable/) puts all of it on one canvas. It is built with the React package, which runs the same interaction code. Its source is in [`examples/demo`](https://github.com/KevinArce98/frameable/tree/main/examples/demo).
+
+## Made to be built on
+
+**Snapping is a function.** It receives the candidate frame and returns a better one, with the guides to draw. Combine the built-in snappers or write your own:
+
+```ts
+const snapToBaseline: Snapper = (candidate, ctx) => {
+  if (ctx.kind !== 'move') return null;
+  const y = Math.round(candidate.y / 4) * 4;
+  return { frame: { ...candidate, y }, guides: [{ axis: 'y', position: y }] };
+};
+
+useFrame({
+  frame,
+  onChange,
+  snap: computed(() => [snapToFrames(others.value), snapToBaseline]),
+});
+```
+
+**Undo has one place to live.** Every interaction is a transaction that knows the frame before and after it, and so is every change you make with `transform` or `arrange`:
+
+```ts
+useFrame({
+  frame,
+  onChange,
+  onTransaction: t => {
+    if (t.phase === 'end') history.push({ undo: t.initial, redo: t.frame });
+  },
+});
+```
+
+**The keyboard works.** Arrows move, `Alt` + arrows resize, `Cmd` or `Ctrl` + `[` `]` rotate, `Escape` restores the frame, `Space` selects. `Shift` and `Alt` do what they do in Figma, and holding `Cmd` or `Ctrl` turns snapping off. [All keys and modifiers](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#keyboard).
+
+**Inputs stay inputs.** Pressing a text field, a button or a link inside a frame does not start a drag.
+
+## What is different in Vue
+
+The composables run the same interaction code as the hooks of [`frameable`](https://www.npmjs.com/package/frameable) for React, so the [API reference](https://github.com/KevinArce98/frameable/blob/main/docs/api.md) for options, constraints, modifiers, keys and snapping applies here too. This section covers what changes.
+
+### Rules for every composable
 
 - **Options** accept a plain value, a ref or a getter, and the latest value is always used: `disabled: () => props.locked`. Callbacks, `getFrame`, `getId` and `controller` are plain values. `snap` takes a value or a ref, not a getter, because a snapper is itself a function: use `computed(() => snapToFrames(others.value))`.
 - **Results** are computed refs. Destructure them so templates unwrap them, or read `.value`.
+- **`surface`** is the template ref of `Surface`. Pass it when you call a composable in the component that renders `Surface`. A composable called in a child of `Surface` finds it by itself.
 - **Prop getters** return an object for `v-bind`. Call them in the template. An element takes a single `v-bind` object, so combine getters with a spread. When two getters listen to the same event, use `mergeProps` from Vue, which keeps both listeners.
 - **Your own listeners** go next to `v-bind` and both run. To skip an interaction, write your listener before `v-bind` and call `event.preventDefault()` in it.
 - **Styles** need units in Vue, so `toStyle`, `toWarpedStyle` and `guideToStyle` from this package return pixel strings. `frameable-core` returns numbers. Everything else in `frameable-core` is re-exported unchanged.
 - **Clean up** is automatic. Unmounting, stopping the effect scope or deactivating a `KeepAlive` child cancels a live interaction and restores the initial frame. A frame that is already gliding by [inertia](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia) stays where it is.
 
-## `useFrame`
+### `useFrame`
 
 Same options as in React. Returns `{ frame, isActive, transaction, guides, operations, transform, cancel, getDragProps, getHandleProps, getRotateProps, getSkewProps, getKeyboardProps }`.
 
@@ -69,7 +186,7 @@ Same options as in React. Returns `{ frame, isActive, transaction, guides, opera
 
 Frames may be replaced or mutated in place. `onChange: next => Object.assign(item.frame, next)` works with a reactive store.
 
-## `Surface` and `useSurface`
+### `Surface` and `useSurface`
 
 ```vue
 <Surface ref="surface" :viewport="{ zoom, pan }">...</Surface>
@@ -77,7 +194,7 @@ Frames may be replaced or mutated in place. `onChange: next => Object.assign(ite
 
 The template ref is the handle to pass as `surface`. It has `getMatrix()`, `element()`, `invalidate()` and `subscribe()`. Call `invalidate()` after you move the surface in a way that neither `viewport` nor a scroll event reports. `useSurface()` returns the handle of the closest `Surface`. `:auto-scroll="false"` turns off scrolling at the edges of a scroll container.
 
-## `useViewport`
+### `useViewport`
 
 ```ts
 const surface = ref<SurfaceHandle | null>(null);
@@ -93,7 +210,7 @@ const view = useViewport({
 
 Same options and inputs as in React. `minZoom`, `maxZoom`, `autoPan`, `bounds`, `touch`, `shortcuts` and `disabled` take refs or getters. Returns `{ panState, zoomTo, fit, cancel }`, where `panState` is a ref.
 
-## `useSelection`
+### `useSelection`
 
 ```vue
 <script setup lang="ts">
@@ -116,7 +233,7 @@ const { marquee, getItemProps, getSurfaceProps } = useSelection({
 
 `getSurfaceProps()` and `getItemProps(id)` take no props to compose, unlike in React. Put your listeners on the element. `selectAll()` and `clear()` change the selection from code.
 
-## `useGroup`
+### `useGroup`
 
 ```ts
 const group = useGroup({
@@ -139,7 +256,7 @@ To drag the group from its members, bind `group.getDragProps()` on every item, n
 />
 ```
 
-## `useDraw`
+### `useDraw`
 
 ```vue
 <script setup lang="ts">
@@ -159,7 +276,7 @@ const { frame: drawn, getDrawProps } = useDraw({
 
 Same options as in React. Returns `{ frame, guides, cancel, getDrawProps }`, where `frame` and `guides` are refs.
 
-## `Transformer`
+### `Transformer`
 
 ```vue
 <script setup lang="ts">
@@ -174,7 +291,7 @@ import 'frameable-vue/transformer.css';
 
 The callbacks of React are events here: `update:frame`, `transaction` and `guidesChange`. `@duplicate` turns on `Alt` + drag to copy. With the props of a group, use the callbacks of `useGroup` instead. The default slot replaces `children`.
 
-## `useWarp`
+### `useWarp`
 
 ```vue
 <script setup lang="ts">
@@ -199,7 +316,7 @@ const { corners, getCornerProps } = useWarp({
 </template>
 ```
 
-## `useSortable`
+### `useSortable`
 
 ```vue
 <script setup lang="ts">
@@ -227,7 +344,7 @@ const frameOf = item =>
 
 Same options as in React. `lists`, `dragThreshold`, `disabled` and `interactiveSelector` take refs or getters. `getFrame`, `getId` and `getLabel` are plain functions.
 
-## `usePinch`
+### `usePinch`
 
 ```ts
 const pinch = usePinch({ frame, onChange, surface, controller: [box, selection] });
@@ -247,7 +364,7 @@ Call `getPinchOptions()` once in `setup`. Its `frame` and `disabled` are refs, s
 
 `useSelection` listens to the same events, so merge the props: `v-bind="mergeProps(getSurfaceProps(), pinch.getPinchProps())"`.
 
-## `useAnnouncer`
+### `useAnnouncer`
 
 ```vue
 <script setup lang="ts">
@@ -261,7 +378,7 @@ const { announce, getLiveRegionProps, onTransaction } = useAnnouncer();
 
 Pass `onTransaction` to the other composables. The text of the region is part of the props, so the element has no content of its own.
 
-## `Guides`
+### `Guides`
 
 ```vue
 <Guides :guides="guides" :zoom="zoom" />
@@ -269,6 +386,16 @@ Pass `onTransaction` to the other composables. The text of the region is part of
 
 Renders one element per guide and no wrapper. `class`, `style` and other attributes go on every guide.
 
+## Where it is going
+
+`0.4` adds `useViewport`, `useDraw`, `useSortable`, `useWarp`, skew, inertia, flipping, duplicating and changes from code, and `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed.
+
+The design started from the open issues of `react-moveable`, `react-rnd` and `@use-gesture/react`. [RFC 001](https://github.com/KevinArce98/frameable/blob/main/RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
+
+## Contributing
+
+Issues and pull requests are welcome. The [repository README](https://github.com/KevinArce98/frameable/blob/main/README.md#contributing) explains how to set up the project.
+
 ## License
 
-MIT
+[MIT](https://github.com/KevinArce98/frameable/blob/main/LICENSE) © [Kevin Arias](https://github.com/KevinArce98)

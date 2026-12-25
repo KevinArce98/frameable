@@ -10,7 +10,7 @@
 </p>
 
 **Drag, resize, rotate, snap and select on a 2D canvas.**<br />
-Headless hooks for React and Vue that stay correct under any zoom.
+Headless React hooks that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
@@ -18,7 +18,7 @@ Headless hooks for React and Vue that stay correct under any zoom.
 [![types included](https://img.shields.io/npm/types/frameable?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![MIT license](https://img.shields.io/npm/l/frameable?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
-[**Live demo**](https://kevinarce98.github.io/frameable/) &nbsp;&nbsp; [**API reference**](https://github.com/KevinArce98/frameable/blob/main/docs/api.md) &nbsp;&nbsp; [**Vue**](https://github.com/KevinArce98/frameable/blob/main/packages/vue/README.md) &nbsp;&nbsp; [**Core math**](https://github.com/KevinArce98/frameable/blob/main/packages/core/README.md)
+[**Live demo**](https://kevinarce98.github.io/frameable/) &nbsp;&nbsp; [**API reference**](https://github.com/KevinArce98/frameable/blob/main/docs/api.md) &nbsp;&nbsp; [**Vue**](https://www.npmjs.com/package/frameable-vue) &nbsp;&nbsp; [**Core math**](https://www.npmjs.com/package/frameable-core)
 
 </div>
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable
 ```
 
-Needs React 18 or newer. For Vue 3, install [`frameable-vue`](https://github.com/KevinArce98/frameable/blob/main/packages/vue/README.md).
+Needs React 18 or newer. For Vue 3, install [`frameable-vue`](https://www.npmjs.com/package/frameable-vue).
 
 ## Quick start
 
@@ -104,26 +104,26 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 
 ## Everything a canvas editor needs
 
-| You want to                                            | Use                                                                                                                                            |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Move, resize and rotate an element                     | [`useFrame`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#useframeoptions)                                                   |
-| Get handles that are already drawn                     | [`Transformer`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usegroupoptions-and-transformer)                                |
-| Select with a marquee, `Shift` + click or the keyboard | [`useSelection`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#useselectionoptions)                                           |
-| Transform many elements as one                         | [`useGroup`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usegroupoptions-and-transformer)                                   |
-| Draw a new element by dragging                         | [`useDraw`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usedrawoptions)                                                     |
-| Drag a copy with `Alt`                                 | [`onDuplicate`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#duplicating)                                                    |
-| Skew an element                                        | [`getSkewProps`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#skew)                                                          |
-| Move the four corners of an element                    | [`useWarp`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usewarpoptions)                                                     |
-| Let a thrown element slow down and stop                | [`inertia`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia)                                                            |
-| Reorder lists and move items between them              | [`useSortable`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usesortableoptions)                                             |
-| Snap to a grid, other frames, a container, equal gaps  | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)       |
-| Snap to guide lines or to the angle of other frames    | [`snapToLines`, `snapToRotation`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)                                     |
-| Draw the alignment guides                              | [`Guides`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#guides)                                                              |
-| Align and distribute a selection                       | [`group.arrange`, `alignFrames`, `distributeFrames`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#align-and-distribute)      |
-| Zoom, pan and fit the canvas                           | [`useViewport`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#useviewportoptions)                                             |
-| Scale and rotate with two fingers                      | [`usePinch`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usepinchoptions)                                                   |
-| Read changes to a screen reader                        | [`useAnnouncer`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#useannounceroptions)                                           |
-| Compute layouts on a server or in another framework    | [`frameable-core`](https://github.com/KevinArce98/frameable/blob/main/packages/core/README.md), pure functions with no DOM and no dependencies |
+| You want to                                            | Use                                                                                                                                       |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Move, resize and rotate an element                     | [`useFrame`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#useframeoptions)                                              |
+| Get handles that are already drawn                     | [`Transformer`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usegroupoptions-and-transformer)                           |
+| Select with a marquee, `Shift` + click or the keyboard | [`useSelection`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#useselectionoptions)                                      |
+| Transform many elements as one                         | [`useGroup`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usegroupoptions-and-transformer)                              |
+| Draw a new element by dragging                         | [`useDraw`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usedrawoptions)                                                |
+| Drag a copy with `Alt`                                 | [`onDuplicate`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#duplicating)                                               |
+| Skew an element                                        | [`getSkewProps`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#skew)                                                     |
+| Move the four corners of an element                    | [`useWarp`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usewarpoptions)                                                |
+| Let a thrown element slow down and stop                | [`inertia`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia)                                                       |
+| Reorder lists and move items between them              | [`useSortable`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usesortableoptions)                                        |
+| Snap to a grid, other frames, a container, equal gaps  | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)  |
+| Snap to guide lines or to the angle of other frames    | [`snapToLines`, `snapToRotation`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)                                |
+| Draw the alignment guides                              | [`Guides`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#guides)                                                         |
+| Align and distribute a selection                       | [`group.arrange`, `alignFrames`, `distributeFrames`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#align-and-distribute) |
+| Zoom, pan and fit the canvas                           | [`useViewport`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#useviewportoptions)                                        |
+| Scale and rotate with two fingers                      | [`usePinch`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usepinchoptions)                                              |
+| Read changes to a screen reader                        | [`useAnnouncer`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#useannounceroptions)                                      |
+| Compute layouts on a server or in another framework    | [`frameable-core`](https://www.npmjs.com/package/frameable-core), pure functions with no DOM and no dependencies                          |
 
 <p>
   <a href="https://kevinarce98.github.io/frameable/">

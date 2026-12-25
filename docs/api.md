@@ -1,6 +1,6 @@
 # Frameable API
 
-Everything exported by `frameable` for React. [`frameable-vue`](../packages/vue/README.md) has the same features as composables, with the differences listed in its README. [`frameable-core`](../packages/core/README.md) is the math on its own.
+Everything exported by `frameable` for React. [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) has the same features as composables, with the differences listed in its README. [`frameable-core`](https://www.npmjs.com/package/frameable-core) is the math on its own.
 
 - One element: [`useFrame`](#useframeoptions), [constraints](#constraints), [flipping](#flipping), [modifiers](#modifiers), [keyboard](#keyboard), [duplicating](#duplicating), [changes from code](#changes-from-code), [inertia](#inertia), [skew](#skew), [`useWarp`](#usewarpoptions)
 - Snapping: [snappers](#snapping), [`Guides`](#guides)

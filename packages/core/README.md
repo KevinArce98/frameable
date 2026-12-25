@@ -1,27 +1,146 @@
 <div align="center">
 
-<a href="https://kevinarce98.github.io/frameable/">
-  <img src="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/logo.svg" alt="frameable" width="88" />
-</a>
+<p>
+  <a href="https://kevinarce98.github.io/frameable/">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/hero-core-still.svg" />
+      <img src="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/hero-core.svg" alt="The frameable-core wordmark inside a selection frame. A cursor resizes it, rotates it and drags it back until it snaps to the center, while the x, y, width, height and rotation below it update." width="100%" />
+    </picture>
+  </a>
+</p>
 
-# frameable-core
+**The math to move, resize, rotate, snap and align on a 2D canvas.**<br />
+Pure functions with no framework, no DOM and no dependencies.
 
-**The math behind frameable.**<br />
-Pure functions to move, resize, rotate, snap, group and align frames.
+[![npm version](https://img.shields.io/npm/v/frameable-core?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-core)
+[![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
+[![11.0 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-11.0%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![types included](https://img.shields.io/npm/types/frameable-core?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-core)
+[![MIT license](https://img.shields.io/npm/l/frameable-core?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
-[**Live demo**](https://kevinarce98.github.io/frameable/) &nbsp;&nbsp; [**React**](https://github.com/KevinArce98/frameable/tree/main/packages/react) &nbsp;&nbsp; [**Vue**](https://github.com/KevinArce98/frameable/tree/main/packages/vue)
+[**Live demo**](https://kevinarce98.github.io/frameable/) &nbsp;&nbsp; [**API reference**](#api-reference) &nbsp;&nbsp; [**React**](https://www.npmjs.com/package/frameable) &nbsp;&nbsp; [**Vue**](https://www.npmjs.com/package/frameable-vue)
 
 </div>
 
-Framework-agnostic math for dragging, resizing and rotating frames on a 2D surface. No React, no DOM, no dependencies. 11.0 kB min+gzip, tree-shakeable.
+## You own the geometry. Frameable owns the math.
 
-This is the engine behind [`frameable`](https://www.npmjs.com/package/frameable). Use it directly to build bindings for other frameworks or vanilla JS, or to precompute layouts on the server.
+A frame is five numbers in your state: `x`, `y`, `width`, `height` and `rotation`. This package is the math that turns a drag, a resize, a turn or a pinch into the next five numbers. The React and Vue packages are built on it.
+
+The banner above is that idea at work. It is not a screen recording: [a script](https://github.com/KevinArce98/frameable/blob/main/scripts/brand/hero.mjs) calls `resize`, `rotationFromPointer` and `snapToBounds` from this package and draws the frames they return.
 
 ```bash
 npm i frameable-core
 ```
 
-## Frame
+Runs in browsers, workers and Node. The whole package is 11.0 kB min+gzip and tree-shakeable. For ready-made hooks and handles, install [`frameable`](https://www.npmjs.com/package/frameable) for React or [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) for Vue 3.
+
+## Quick start
+
+Every gesture is a function that returns the next frame:
+
+```ts
+import { move, resize, rotate, runSnappers, snapToFrames } from 'frameable-core';
+
+const frame = { x: 80, y: 80, width: 240, height: 160, rotation: 0 };
+const other = { x: 400, y: 84, width: 120, height: 120, rotation: 0 };
+
+const wider = resize(frame, { handle: 'e', delta: { x: 60, y: 0 }, maxWidth: 280 });
+const turned = rotate(frame, { to: 47, step: 15 });
+const moved = move(frame, { x: 40, y: 2 });
+const snapped = runSnappers(moved, [snapToFrames([other])], { kind: 'move', threshold: 4 });
+```
+
+`wider.width` is `280`, `turned.rotation` is `45` and `snapped.frame.y` is `84`, the top of `other`. `snapped.guides` has the line to draw there.
+
+Or call them from your own pointer events, with any framework or none:
+
+```ts
+import { fromViewport, move, screenDeltaToSurface, type Frame } from 'frameable-core';
+
+const matrix = fromViewport({ zoom, pan });
+
+export function dragFrame(initial: Frame, down: PointerEvent, event: PointerEvent): Frame {
+  const delta = { x: event.clientX - down.clientX, y: event.clientY - down.clientY };
+  return move(initial, screenDeltaToSurface(delta, matrix));
+}
+```
+
+Call `dragFrame` on every `pointermove`, always with the frame and the event of the `pointerdown`. Rounding errors never add up that way.
+
+## The zoom bug, fixed once
+
+Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to the other on a canvas at 200% and the box runs twice as far as the pointer.
+
+<p>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/zoom-still.svg" />
+    <img src="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/zoom.svg" alt="The same drag on two canvases at 200%. On the left the pointer delta is added to x: the pointer travels 154 px and the box 309 px. On the right, with frameable, both travel 154 px." width="100%" />
+  </picture>
+</p>
+
+A matrix does that conversion in one place. Make it from your zoom and pan:
+
+```ts
+import { fromViewport, screenDeltaToSurface, screenToSurface } from 'frameable-core';
+
+const matrix = fromViewport({ zoom: 2, pan: { x: 100, y: 40 } });
+screenToSurface({ x: 300, y: 140 }, matrix);
+screenDeltaToSurface({ x: 10, y: 10 }, matrix);
+```
+
+The point is `{ x: 100, y: 50 }` on the canvas and the delta is `{ x: 5, y: 5 }`. Matrices compose with `multiply`, so an outer CSS scale and an inner viewport resolve through one call.
+
+## Everything a canvas editor needs
+
+| You want to                                           | Use                                                                                                                                        |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Move, resize and rotate a frame                       | [`move`, `resize`, `rotate`](#operations)                                                                                                  |
+| Move, scale and rotate with two fingers               | [`pinch`](#operations)                                                                                                                     |
+| Keep a frame inside a container                       | [`applyBounds`](#snapping-and-constraints)                                                                                                 |
+| Skew a frame                                          | [`skew`](#skew-and-warp)                                                                                                                   |
+| Move the four corners of a frame                      | [`moveCorner`, `toWarpedStyle`](#skew-and-warp)                                                                                            |
+| Let a thrown frame slow down and stop                 | [`glideFrom`, `glideOffset`](#inertia)                                                                                                     |
+| Reorder lists and move items between them             | [`sortTargets`, `sortPositionAt`, `moveItem`](#sorting)                                                                                    |
+| Lay out a column, a row or a grid                     | [`arrangeFrames`](#sorting)                                                                                                                |
+| Snap to a grid, other frames, a container, equal gaps | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](#snapping-and-constraints)                                                 |
+| Snap to guide lines or to the angle of other frames   | [`snapToLines`, `snapToRotation`](#snapping-and-constraints)                                                                               |
+| Align and distribute frames                           | [`alignFrames`, `distributeFrames`](#align-and-distribute)                                                                                 |
+| Transform many frames as one                          | [`groupBounds`, `applyToGroup`](#groups-and-selection)                                                                                     |
+| Select with a marquee                                 | [`marqueeFrame`, `selectInMarquee`](#groups-and-selection)                                                                                 |
+| Convert screen pixels to canvas units                 | [`fromViewport`, `screenToSurface`](#the-zoom-bug-fixed-once)                                                                              |
+| Zoom, pan and fit the canvas                          | [`zoomAround`, `clampViewport`, `fitViewport`](#viewport)                                                                                  |
+| Draw a frame with CSS or SVG                          | [`toStyle`, `toSVGTransform`](#geometry-helpers)                                                                                           |
+| Get hooks, handles, touch and keyboard                | [`frameable`](https://www.npmjs.com/package/frameable) for React, [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) for Vue 3 |
+
+<p>
+  <a href="https://kevinarce98.github.io/frameable/">
+    <img src="https://raw.githubusercontent.com/KevinArce98/frameable/main/assets/demo.png" alt="The frameable demo: a rotated image is being dragged on an artboard, and two red guides show what it snapped to. A note below it is warped in perspective, a board with sortable lists is next to the artboard, and a side panel has the options and the frame of the image." width="100%" />
+  </a>
+</p>
+
+The [live demo](https://kevinarce98.github.io/frameable/) puts all of it on one canvas. It is built with the React package, which calls these functions. Its source is in [`examples/demo`](https://github.com/KevinArce98/frameable/tree/main/examples/demo).
+
+## Made to be built on
+
+**Every function is pure.** It never changes its arguments or touches the DOM, so the same call works in a worker, on a server and in a test.
+
+**Snapping is a function.** It receives the candidate frame and returns a better one, with the guides to draw. Combine the built-in snappers or write your own:
+
+```ts
+const snapToBaseline: Snapper = (candidate, ctx) => {
+  if (ctx.kind !== 'move') return null;
+  const y = Math.round(candidate.y / 4) * 4;
+  return { frame: { ...candidate, y }, guides: [{ axis: 'y', position: y }] };
+};
+
+runSnappers(candidate, [snapToFrames(others), snapToBaseline], { kind: 'move', threshold: 4 });
+```
+
+## API reference
+
+All functions, grouped by task. They take and return plain objects.
+
+### Frame
 
 All values are in surface units, never screen pixels.
 
@@ -41,7 +160,7 @@ type Frame = {
 
 `x` and `y` are the top-left corner before rotation. `rotation` is in degrees, clockwise, around the center. `skewX` and `skewY` are optional, in degrees, and apply before the rotation. `flipX` and `flipY` say that the content is mirrored: they do not change the box, `toStyle` ignores them and `toFlipTransform(frame)` returns the transform for the content.
 
-## Operations
+### Operations
 
 ```ts
 import { move, pinch, resize, rotate, rotationFromPointer } from 'frameable-core';
@@ -61,7 +180,7 @@ pinch(frame, [fingerA, fingerB], [movedA, movedB], { minWidth: 40, bounds });
 
 `rotate` also takes `bounds`: the frame turns around its center, is pushed back inside, and stops at the closest angle that fits. `pinch` applies the move, uniform scale and rotation of two fingers, within the same `Constraints` as the hooks.
 
-## Skew and warp
+### Skew and warp
 
 ```ts
 import { moveCorner, skew, toWarpedStyle, warpedBounds, warpedCorners } from 'frameable-core';
@@ -76,7 +195,7 @@ toWarpedStyle(frame, warp);
 
 `skew` slants the frame from one edge and keeps the opposite edge in place. A `Warp` holds how far each corner is from the frame, as a fraction of its size, so it stays valid when the frame changes. `moveCorner` stops before the shape folds. `toWarpedStyle` adds a `matrix3d` to the transform of `toStyle`.
 
-## Sorting
+### Sorting
 
 ```ts
 import { arrangeFrames, moveItem, sortPositionAt, sortTargets } from 'frameable-core';
@@ -90,7 +209,7 @@ arrangeFrames(sizes, { x: 0, y: 0, columns: 3, gap: 8 });
 
 A position is `{ list, index }`. `sortTargets` takes a snapshot of the lists and `sortPositionAt` finds the position for a point in it. `nextSortPosition` does the same for an arrow key. `arrangeFrames` lays out sizes in a column, a grid, or a row with `columns: Infinity`.
 
-## Inertia
+### Inertia
 
 ```ts
 import { addSample, glideFrom, glideOffset, velocityAt } from 'frameable-core';
@@ -102,17 +221,7 @@ const offset = glide && glideOffset(glide, elapsedMilliseconds);
 
 `glideFrom` returns `null` when the pointer was too slow. Otherwise `glide.offset` is the distance to the resting point and `glide.duration` the time to get there.
 
-## Coordinate systems
-
-```ts
-import { fromViewport, multiply, screenToSurface, screenDeltaToSurface } from 'frameable-core';
-
-const matrix = fromViewport({ zoom: 2, pan: { x: 100, y: 40 } });
-screenToSurface({ x: 300, y: 140 }, matrix);
-screenDeltaToSurface({ x: 10, y: 10 }, matrix);
-```
-
-Matrices compose with `multiply`, so an outer CSS scale and an inner viewport resolve through one call.
+### Viewport
 
 ```ts
 import {
@@ -131,7 +240,7 @@ interpolateViewport(from, to, 0.5);
 
 `zoomAround` changes the zoom and keeps the content under one point in place. `fitViewport` centers one frame or several, and returns `null` when there are none. `clampViewport` keeps the view inside a frame, and `interpolateViewport` returns the steps of an animation. The point and the size are in pixels of the element that holds the viewport.
 
-## Snapping and constraints
+### Snapping and constraints
 
 ```ts
 import { runSnappers, snapToGrid, applyBounds } from 'frameable-core';
@@ -150,7 +259,7 @@ applyBounds(frame, { x: 0, y: 0, width: 1200, height: 800, rotation: 0 });
 
 `guideToStyle(guide, { thickness, bounds })` turns any guide into an absolute-position style.
 
-## Align and distribute
+### Align and distribute
 
 ```ts
 import { alignFrames, distributeFrames } from 'frameable-core';
@@ -163,7 +272,7 @@ distributeFrames(frames, 'y', 24);
 
 Both return the new frames in the same order. Without a gap, `distributeFrames` keeps the outermost frames in place.
 
-## Groups and selection
+### Groups and selection
 
 ```ts
 import {
@@ -187,10 +296,20 @@ const selected = combineSelection(
 );
 ```
 
-## Geometry helpers
+### Geometry helpers
 
 `center`, `corners`, `aabb`, `handlePosition`, `localToSurface`, `surfaceToLocal`, `pointerAngle`, `normalizeAngle`, `frameDelta`, `handleCursor`, `mirroredHandle`, `toStyle`, `toFlipTransform`, `toSVGTransform`.
 
+## Where it is going
+
+`0.4` adds skew, warp, sorting, inertia, flipping, the viewport functions, `snapToLines` and `snapToRotation`, and `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed.
+
+The design started from the open issues of `react-moveable`, `react-rnd` and `@use-gesture/react`. [RFC 001](https://github.com/KevinArce98/frameable/blob/main/RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
+
+## Contributing
+
+Issues and pull requests are welcome. The [repository README](https://github.com/KevinArce98/frameable/blob/main/README.md#contributing) explains how to set up the project.
+
 ## License
 
-MIT
+[MIT](https://github.com/KevinArce98/frameable/blob/main/LICENSE) © [Kevin Arias](https://github.com/KevinArce98)

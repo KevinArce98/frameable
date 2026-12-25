@@ -11,10 +11,17 @@ const assets = join(root, 'assets');
 const demoPublic = join(root, 'examples/demo/public');
 const { chromium } = createRequire(join(root, 'examples/demo/package.json'))('@playwright/test');
 
+const vue = { name: 'frameable-vue', squeeze: { x: -340, y: -20 } };
+const core = { name: 'frameable-core', squeeze: { x: -340, y: -20 } };
+
 const drawings = {
   'logo.svg': renderLogo(),
   'hero.svg': renderHero({ animated: true }),
   'hero-still.svg': renderHero({ animated: false }),
+  'hero-vue.svg': renderHero({ animated: true, ...vue }),
+  'hero-vue-still.svg': renderHero({ animated: false, ...vue }),
+  'hero-core.svg': renderHero({ animated: true, ...core }),
+  'hero-core-still.svg': renderHero({ animated: false, ...core }),
   'zoom.svg': renderZoom({ animated: true }),
   'zoom-still.svg': renderZoom({ animated: false }),
 };

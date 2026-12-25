@@ -39,7 +39,7 @@ const between = (from, to, progress) => ({
 
 const rotateHandle = frame => localToSurface(frame, { x: 0, y: -frame.height / 2 - ROTATE_OFFSET });
 
-function createScript() {
+function createScript(squeeze) {
   const steps = [];
   let frame = HOME;
   let pointer = OUTSIDE;
@@ -115,7 +115,7 @@ function createScript() {
   wait(1.2);
   reach(0.9, handlePosition(frame, 'se'));
   wait(0.15, { active: 'se' });
-  dragHandle(1.5, 'se', { x: -340, y: 30 });
+  dragHandle(1.5, 'se', squeeze);
   wait(0.3);
   reach(0.6, rotateHandle(frame));
   wait(0.1, { active: 'rotate' });
@@ -123,7 +123,7 @@ function createScript() {
   wait(0.3);
   reach(0.6, handlePosition(frame, 'se'));
   wait(0.1, { active: 'se' });
-  dragHandle(1.6, 'se', { x: 340, y: -30 });
+  dragHandle(1.6, 'se', { x: -squeeze.x, y: -squeeze.y });
   wait(0.3);
   reach(0.6, rotateHandle(frame));
   wait(0.1, { active: 'rotate' });
@@ -190,8 +190,8 @@ function rulers(animator, home) {
   ].join('');
 }
 
-function selection(animator, home) {
-  const fitted = createFittedText('frameable', 800);
+function selection(animator, home, name) {
+  const fitted = createFittedText(name, 800);
   const wordmark = ({ frame }) =>
     fitted({ width: frame.width - 2 * PADDING, height: frame.height - 2 * PADDING });
   const { width, height } = home.frame;
@@ -243,20 +243,20 @@ function cursor(animator, home) {
   return `<g transform="translate(${position(home).join(' ')})">${animator.transform('translate', position)}${cursorShape}</g>`;
 }
 
-export function renderHero({ animated }) {
-  const timeline = sampleTimeline(createScript());
+export function renderHero({ animated, name = 'frameable', squeeze = { x: -340, y: 30 } }) {
+  const timeline = sampleTimeline(createScript(squeeze));
   const home = timeline.samples[0].state;
   const animator = createAnimator(timeline, { animated });
   const { width, height } = CANVAS;
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="frameable">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${name}">`,
     `<clipPath id="plate"><rect width="${width}" height="${height}" rx="18"/></clipPath>`,
     `<g clip-path="url(#plate)">`,
     `<rect width="${width}" height="${height}" fill="${COLORS.stage}"/>`,
     `<rect y="${height - READOUT}" width="${width}" height="${READOUT}" fill="${COLORS.strip}"/>`,
     `<g transform="translate(${RULER} ${RULER})">`,
     rulers(animator, home),
-    selection(animator, home),
+    selection(animator, home, name),
     guides(animator),
     `</g>`,
     readout(animator),
