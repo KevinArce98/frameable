@@ -27,8 +27,15 @@ async function titlesIn(editor: Editor, list: ListId): Promise<string[]> {
     .map(({ title }) => title);
 }
 
-const expectTitles = (editor: Editor, list: ListId, titles: string[]) =>
-  expect.poll(() => titlesIn(editor, list)).toEqual(titles);
+const slidingCards = (editor: Editor) =>
+  editor.page
+    .locator('.board__card')
+    .evaluateAll(cards => cards.filter(element => element.getAnimations().length > 0).length);
+
+async function expectTitles(editor: Editor, list: ListId, titles: string[]) {
+  await expect.poll(() => titlesIn(editor, list)).toEqual(titles);
+  await expect.poll(() => slidingCards(editor)).toBe(0);
+}
 
 test.beforeEach(async ({ editor }) => {
   await editor.turnOn('Sortable board');
