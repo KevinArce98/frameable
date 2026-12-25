@@ -280,7 +280,7 @@ describe('usePinch taking over a group drag', () => {
     expect(onUpdates).not.toHaveBeenCalled();
     fireEvent.pointerUp(grip, finger(2, 200, 150));
     expect(onUpdates).not.toHaveBeenCalled();
-    expect(onTransaction.mock.lastCall?.[0]).toMatchObject({ phase: 'end', delta: {} });
+    expect(onTransaction).not.toHaveBeenCalled();
   });
 
   it('does not reuse the members of an older canceled drag', async () => {
@@ -382,9 +382,9 @@ describe('usePinch contacts while it cannot start', () => {
     fireEvent.pointerDown(grip, finger(1, 410, 420));
     expect(screen.getByTestId('ids').textContent).toBe('c');
     fireEvent.pointerDown(grip, finger(2, 430, 420));
-    expect(phases()).toContain('pinch start');
     fireEvent.pointerMove(grip, finger(2, 450, 420));
     await nextFrame();
+    expect(phases()).toContain('pinch start');
     expectClose(latest().items[2]?.frame, { x: 390, y: 380, width: 80, height: 80, rotation: 0 });
   });
 
@@ -422,11 +422,14 @@ describe('usePinch contacts while it cannot start', () => {
     fireEvent.pointerDown(grip, finger(2, 700, 700));
     update({ disabled: false });
     fireEvent.pointerDown(grip, finger(3, 200, 150));
-    expect(phases()).toEqual(['pinch start']);
+    expect(phases()).toEqual([]);
     fireEvent.pointerMove(grip, finger(2, 900, 900));
     fireEvent.pointerUp(grip, finger(2, 900, 900));
     await nextFrame();
-    expect(phases()).toEqual(['pinch start']);
+    expect(phases()).toEqual([]);
+    fireEvent.pointerMove(grip, finger(3, 220, 150));
+    await nextFrame();
+    expect(phases()).toEqual(['pinch start', 'pinch update']);
     expect(latest().isPinching).toBe(true);
   });
 });

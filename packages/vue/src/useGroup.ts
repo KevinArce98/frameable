@@ -19,7 +19,7 @@ import type {
 } from 'frameable-interactions';
 import { computed, shallowRef, toValue, watch } from 'vue';
 import type { ComputedRef, MaybeRefOrGetter } from 'vue';
-import { useFrame } from './useFrame';
+import { useFrameWithPress } from './useFrame';
 import type { FrameController, UseFrameOptions } from './useFrame';
 import type { PinchController } from './usePinch';
 
@@ -88,18 +88,24 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
   const disabled = computed(() => Boolean(toValue(options.disabled)) || frame.value === null);
   const ids = computed(() => memberIds(members.value));
   let transformedIds = '';
-  const result = useFrame({
-    ...options,
-    constraints,
-    frame: requiredFrame,
-    disabled,
-    onChange: own.change,
-    onTransaction: transaction => {
-      if (transaction.phase === 'start') transformedIds = ids.value;
-      own.transact(transaction);
+  const rememberIds = () => {
+    transformedIds = ids.value;
+  };
+  const result = useFrameWithPress(
+    {
+      ...options,
+      constraints,
+      frame: requiredFrame,
+      disabled,
+      onChange: own.change,
+      onTransaction: transaction => {
+        if (transaction.phase === 'start') rememberIds();
+        own.transact(transaction);
+      },
+      onDuplicate: options.onDuplicate && own.duplicate,
     },
-    onDuplicate: options.onDuplicate && own.duplicate,
-  });
+    rememberIds
+  );
   const { cancel, transaction } = result;
   watch(ids, currentIds => {
     if (currentIds !== transformedIds) cancel();

@@ -14,7 +14,7 @@ Headless Vue 3 composables that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable-vue?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![29.5 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-29.5%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![30.3 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-30.3%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
 [![types included](https://img.shields.io/npm/types/frameable-vue?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![MIT license](https://img.shields.io/npm/l/frameable-vue?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable-vue
 ```
 
-Needs Vue 3.3 or newer. The whole package is 29.5 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
+Needs Vue 3.3 or newer. The whole package is 30.3 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
 
 ## Quick start
 
@@ -388,7 +388,7 @@ Renders one element per guide and no wrapper. `class`, `style` and other attribu
 
 ## Where it is going
 
-`0.4` adds `useViewport`, `useDraw`, `useSortable`, `useWarp`, skew, inertia, flipping, duplicating and changes from code, and `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed.
+`0.4` adds `useViewport`, `useDraw`, `useSortable`, `useWarp`, skew, inertia, flipping, duplicating and changes from code, and `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
 
 The design started from the open issues of `react-moveable`, `react-rnd` and `@use-gesture/react`. [RFC 001](https://github.com/KevinArce98/frameable/blob/main/RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
 

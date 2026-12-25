@@ -2,34 +2,50 @@
 
 Everything exported by `frameable` for React. [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) has the same features as composables, with the differences listed in its README. [`frameable-core`](https://www.npmjs.com/package/frameable-core) is the math on its own.
 
-- One element: [`useFrame`](#useframeoptions), [constraints](#constraints), [flipping](#flipping), [modifiers](#modifiers), [keyboard](#keyboard), [duplicating](#duplicating), [changes from code](#changes-from-code), [inertia](#inertia), [skew](#skew), [`useWarp`](#usewarpoptions)
+- One element: [`useFrame`](#useframeoptions), [transactions](#transactions), [constraints](#constraints), [flipping](#flipping), [modifiers](#modifiers), [keyboard](#keyboard), [duplicating](#duplicating), [changes from code](#changes-from-code), [inertia](#inertia), [skew](#skew), [`useWarp`](#usewarpoptions)
 - Snapping: [snappers](#snapping), [`Guides`](#guides)
 - Several elements: [`useSelection`](#useselectionoptions), [`useGroup` and `Transformer`](#usegroupoptions-and-transformer), [`useDraw`](#usedrawoptions), [align and distribute](#align-and-distribute), [`useSortable`](#usesortableoptions)
 - The canvas: [`Surface`](#surface), [zoomed canvases](#zoomed-canvases), [`useViewport`](#useviewportoptions), [`usePinch`](#usepinchoptions), [`useAnnouncer`](#useannounceroptions)
 
 ## `useFrame(options)`
 
-| Option                | Type                   | Description                                                                                                                        |
-| --------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `frame`               | `Frame`                | Controlled value: `{ x, y, width, height, rotation }` in surface units, and `flipX` and `flipY` once it is mirrored                |
-| `onChange`            | `(frame) => void`      | Called on every animation frame during an interaction and once at the end                                                          |
-| `onTransaction`       | `(t) => void`          | Full lifecycle: `start`, `update`, `end`, `cancel` with `initial`, `frame`, `delta`, `modifiers`, `source`                         |
-| `onDuplicate`         | `(t) => void`          | Turns on `Alt` + drag to copy, see [duplicating](#duplicating)                                                                     |
-| `constraints`         | `Constraints`          | `minWidth`, `minHeight`, `maxWidth`, `maxHeight`, `aspectRatio`, `bounds`, `operations`, `rotationStep`, `axis`, `flip`, see below |
-| `snap`                | `Snapper \| Snapper[]` | Composable snapping, see below                                                                                                     |
-| `snapThreshold`       | `number`               | Snap distance in screen pixels. Default `4`                                                                                        |
-| `dragThreshold`       | `number`               | Screen pixels the pointer must travel before the frame changes. Default `3`. `0` reacts to the first pixel                         |
-| `disabled`            | `boolean`              | Handlers stay attached but do nothing. Turning it on mid-interaction cancels the live transaction                                  |
-| `interactiveSelector` | `string \| false`      | Elements inside the frame, not its ancestors, that should receive pointer events instead of starting a drag                        |
-| `modifiers`           | `boolean`              | Set to `false` to turn off the modifiers below, also for the keyboard                                                              |
-| `keyboardSteps`       | `KeyboardSteps`        | `{ distance: 1, largeDistance: 10, angle: 1, largeAngle: 15 }` by default. Pass only the ones you change                           |
-| `inertia`             | `boolean \| object`    | Lets a thrown frame keep going and slow down. Off by default, see [inertia](#inertia)                                              |
-| `label`               | `string`               | Accessible name for the frame                                                                                                      |
-| `surface`             | `RefObject`            | The `Surface` ref. Only needed when the hook is called in the component that renders `Surface`, or above it                        |
+| Option                | Type                   | Description                                                                                                                                   |
+| --------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frame`               | `Frame`                | Controlled value: `{ x, y, width, height, rotation }` in surface units, and `flipX` and `flipY` once it is mirrored                           |
+| `onChange`            | `(frame) => void`      | Called when the frame changes, at most once per animation frame                                                                               |
+| `onTransaction`       | `(t) => void`          | Full lifecycle: `start`, `update`, `end`, `cancel` with `initial`, `frame`, `delta`, `modifiers`, `source`, see [transactions](#transactions) |
+| `onDuplicate`         | `(t) => void`          | Turns on `Alt` + drag to copy, see [duplicating](#duplicating)                                                                                |
+| `constraints`         | `Constraints`          | `minWidth`, `minHeight`, `maxWidth`, `maxHeight`, `aspectRatio`, `bounds`, `operations`, `rotationStep`, `axis`, `flip`, see below            |
+| `snap`                | `Snapper \| Snapper[]` | Composable snapping, see below                                                                                                                |
+| `snapThreshold`       | `number`               | Snap distance in screen pixels. Default `4`                                                                                                   |
+| `dragThreshold`       | `number`               | Screen pixels the pointer must travel before the frame changes. Default `3`. `0` reacts to the first pixel                                    |
+| `disabled`            | `boolean`              | Handlers stay attached but do nothing. Turning it on mid-interaction cancels the live transaction                                             |
+| `interactiveSelector` | `string \| false`      | Elements inside the frame, not its ancestors, that should receive pointer events instead of starting a drag                                   |
+| `modifiers`           | `boolean`              | Set to `false` to turn off the modifiers below, also for the keyboard                                                                         |
+| `keyboardSteps`       | `KeyboardSteps`        | `{ distance: 1, largeDistance: 10, angle: 1, largeAngle: 15 }` by default. Pass only the ones you change                                      |
+| `inertia`             | `boolean \| object`    | Lets a thrown frame keep going and slow down. Off by default, see [inertia](#inertia)                                                         |
+| `label`               | `string`               | Accessible name for the frame                                                                                                                 |
+| `surface`             | `RefObject`            | The `Surface` ref. Only needed when the hook is called in the component that renders `Surface`, or above it                                   |
 
 Returns `{ frame, isActive, transaction, guides, operations, transform, cancel, getDragProps, getHandleProps, getRotateProps, getSkewProps, getKeyboardProps }`. Spread the prop getters on your elements. `operations` lists the allowed operations, so you can skip the handles you do not need. Handles are named `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`.
 
-A click never changes the frame, even with snapping on and a slightly shaky pointer. Once the pointer passes `dragThreshold`, the frame follows it from the point where it was pressed. Unmounting mid-interaction emits `cancel`. The default `interactiveSelector` does not treat `contenteditable="false"` as editable.
+A click never changes the frame, even with snapping on and a slightly shaky pointer, and sends nothing: `isActive` turns on and the transaction starts when the pointer passes `dragThreshold`. Once the pointer passes `dragThreshold`, the frame follows it from the point where it was pressed. Unmounting mid-interaction emits `cancel`. The default `interactiveSelector` does not treat `contenteditable="false"` as editable.
+
+## Transactions
+
+Every hook reports its changes the same way. `AnyTransaction` is the union of all of them, and `kind` tells them apart:
+
+| `kind`                                        | Type                   | Before and after        |
+| --------------------------------------------- | ---------------------- | ----------------------- |
+| `move`, `resize`, `rotate`, `skew` or `pinch` | `Transaction`          | `initial`, `frame`      |
+| The same, from `useGroup`                     | `GroupTransaction`     | The same, and `members` |
+| `select`                                      | `SelectionTransaction` | `initial`, `selected`   |
+| `sort`                                        | `SortTransaction<T>`   | `initial`, `lists`      |
+| `warp`                                        | `WarpTransaction`      | `initial`, `warp`       |
+
+- All of them have `id`, `kind`, `phase`, `modifiers` and `source`. There is one `start` and one `end` or `cancel`, with the same `id`, and `update` only when something changed.
+- A press that never moves sends nothing. A keyboard mode opened with `Enter` and closed without a change still sends `start` and `end`, with an empty `delta`.
+- An `id` has a random part, so ids from other page loads or clients do not clash.
 
 ## Constraints
 
@@ -75,7 +91,7 @@ Same semantics as Figma, on by default. Pressing or releasing a modifier mid-dra
 | `Enter`                | Start a keyboard transaction, `Enter` again confirms it                     |
 | `Escape`               | Cancel the keyboard transaction and restore the initial frame               |
 
-`keyboardSteps` changes the distances and angles. Without `Enter`, every key press is its own transaction. After `Enter`, all keys belong to one transaction until it is confirmed, cancelled or the element loses focus, so undo sees a single step. `getKeyboardProps()` returns `onKeyDown` and `onBlur`: if you add your own, call these too.
+`keyboardSteps` changes the distances and angles. Without `Enter`, every key press is its own transaction, from the press to the release, so holding an arrow is one step of undo. After `Enter`, all keys belong to one transaction until it is confirmed, cancelled or the element loses focus, so undo sees a single step. `getKeyboardProps()` returns `onKeyDown` and `onBlur`: if you add your own, call these too.
 
 It also returns the role, the label and `aria-roledescription`, in English. To translate one, write it after the spread: `{...box.getKeyboardProps()} aria-roledescription="marco móvil"`. The same works for the items of `useSortable`, the corners of `useWarp` and the attributes of `Transformer`. While `disabled` is on, the element has `aria-disabled` and touches scroll the page as usual.
 
@@ -175,7 +191,7 @@ type Warp = Partial<Record<Corner, { x: number; y: number }>>;
 
 Each entry is how far that corner is from the corner of the frame, as a fraction of its width and height. `{ ne: { x: -0.2, y: 0 } }` pulls the top right corner in by a fifth of the width. Because of that, the warp follows when the frame moves, resizes, rotates or skews. A flip mirrors the content and leaves the warp as it is.
 
-It takes `frame`, `warp`, `onChange`, `onTransaction`, `dragThreshold`, `disabled` and `surface`, and returns `{ corners, isActive, transaction, cancel, getCornerProps }`. `corners` are the four points in surface units, in the order of `CORNERS`: `nw`, `ne`, `se`, `sw`. Transactions have the kind `warp`, with `corner`, `initial` and `warp`. Arrows move a focused corner by 1, or by 10 with `Shift`, and each press is its own transaction. To announce the result, use `const text = describeWarp(transaction); if (text) announce(text);`. `Escape` cancels a drag.
+It takes `frame`, `warp`, `onChange`, `onTransaction`, `dragThreshold`, `disabled` and `surface`, and returns `{ corners, isActive, transaction, cancel, getCornerProps }`. `corners` are the four points in surface units, in the order of `CORNERS`: `nw`, `ne`, `se`, `sw`. Transactions have the kind `warp`, with `corner`, `initial` and `warp`. Arrows move a focused corner by 1, or by 10 with `Shift`, and each press is its own transaction. To announce the result, pass `onTransaction` of [`useAnnouncer`](#useannounceroptions). `Escape` cancels a drag.
 
 `toWarpedStyle(frame, warp)` is `toStyle` plus a `matrix3d`, so the content of the element is projected too. Draw the corner handles outside of that element, or they are distorted with it. On canvas or SVG, draw the polygon of `warpedCorners(frame, warp)`.
 
@@ -252,13 +268,13 @@ const sel = useSelection({
 </Surface>;
 ```
 
-| Option                | Description                                                                                             |
-| --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `mode`                | `'intersect'` (default) or `'contain'`                                                                  |
-| `getId`               | Required unless items have a string `id`                                                                |
-| `surface`, `viewport` | Resolve the marquee through the `Surface` zoom and pan. Pass the `Surface` ref, or `viewport` alone     |
-| `onTransaction`       | `select` lifecycle (`start`, `update`, `end`, `cancel`) so history can coalesce a marquee into one step |
-| `interactiveSelector` | Presses on matching elements never start a marquee. Same default as `useFrame`                          |
+| Option                | Description                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `mode`                | `'intersect'` (default) or `'contain'`                                                              |
+| `getId`               | Required unless items have a string `id`                                                            |
+| `surface`, `viewport` | Resolve the marquee through the `Surface` zoom and pan. Pass the `Surface` ref, or `viewport` alone |
+| `onTransaction`       | `select` lifecycle with `initial`, `selected` and `marquee`, for every change of the selection      |
+| `interactiveSelector` | Presses on matching elements never start a marquee. Same default as `useFrame`                      |
 
 `Shift` + click toggles, and takes a selected item out on release, so `Shift` + drag moves the whole selection along one axis. On the background, `Shift` + drag adds, `Alt` + drag subtracts, `Escape` during a marquee restores the previous selection. Pressing a member of a multi-selection keeps the selection so you can drag the group. Releasing without dragging selects only that member, also when a draggable `Transformer` covers it. `selectAll()` and `clear()` change the selection from code, and `cancel()` drops a live marquee. `getSurfaceProps(userProps)` and `getItemProps(id, userProps)` compose with your own handlers and `style`. A selected item gets `aria-description`, `'selected'` by default: translate it with `selectedDescription`.
 
@@ -269,7 +285,7 @@ const sel = useSelection({
 | `Cmd`/`Ctrl` + `A` | Select every item                                     |
 | `Escape`           | Clear the selection, unless it cancels an interaction |
 
-The keys work while the focus is inside the surface, which takes it when you press on an empty part of it. An item needs a `tabIndex` to be focused: `getKeyboardProps()` adds one. `Space` selects when it is released, so holding it to pan the canvas selects nothing. Like clicks, keys call `onChange` and emit no transaction.
+The keys work while the focus is inside the surface, which takes it when you press on an empty part of it. An item needs a `tabIndex` to be focused: `getKeyboardProps()` adds one. `Space` selects when it is released, so holding it to pan the canvas selects nothing. A marquee is one transaction from its first movement to its release. A click, a key, `selectAll()` and `clear()` send `start`, `update` and `end` at once, with the source `'pointer'`, `'keyboard'` or `'programmatic'`, and nothing when the selection stays the same.
 
 ## `useGroup(options)` and `Transformer`
 
@@ -404,7 +420,7 @@ The list closest to the center of the dragged item receives it. A list without `
 - `onChange` starts from your current `lists`, so items that somebody else adds during a drag are kept.
 - Spread `getItemProps` on a grip inside the item to drag only from there.
 - An idle item announces `Enter` through `aria-keyshortcuts`.
-- To announce the moves, pass them to [`useAnnouncer`](#useannounceroptions): `const text = describeSort(transaction); if (text) announce(text);`.
+- To announce the moves, pass `onTransaction` of [`useAnnouncer`](#useannounceroptions).
 - Moving an element in the document restarts its CSS transitions. To avoid it, render the items in the order of `transaction.initial` while a transaction is live.
 - It is not a drop zone: it does not take files or elements that are not items.
 
@@ -438,7 +454,7 @@ useFrame({ frame, onChange, onTransaction: announcer.onTransaction });
 <div {...announcer.getLiveRegionProps()} />;
 ```
 
-By default it announces the keyboard mode, the position, size or angle after every key, and the result of pointer interactions, in English. Changes from code are not read. Pass `format(transaction)` to translate or change the text, and return `null` to stay silent. Call `describeTransaction(transaction)` in it to keep the default for the rest. `announce(message)` reads anything else. Pass the `usePinch` transactions to the same announcer, so that a pinch taking over a drag is not read as a cancellation.
+By default it announces the keyboard mode, the position, size or angle after every key, and the result of pointer interactions, in English. Frames changed from code are not read. It takes the transactions of every hook. Pass `format(transaction)` to translate or change the text, and return `null` to stay silent. Call `describeTransaction(transaction)` in it to keep the default for the rest. `announce(message)` reads anything else. Pass the `usePinch` transactions to the same announcer, so that a pinch taking over a drag is not read as a cancellation.
 
 ## `useViewport(options)`
 

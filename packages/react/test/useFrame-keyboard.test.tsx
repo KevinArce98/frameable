@@ -67,7 +67,7 @@ describe('keyboard with modifiers turned off', () => {
     const { state, press, transactions } = setup({ modifiers: false });
     press('ArrowRight', { shiftKey: true });
     expect(state.result.frame.x).toBe(11);
-    expect(transactions().map(({ modifiers }) => modifiers.shift)).toEqual([true, true, true]);
+    expect(transactions().map(({ modifiers }) => modifiers.shift)).toEqual([true, true]);
   });
 
   it('still resizes with Alt, by 1 with Shift', () => {
@@ -153,6 +153,7 @@ describe('keyboard mode', () => {
     press('Enter');
     press('Enter');
     press('ArrowRight');
+    fireEvent.keyUp(window, { key: 'ArrowRight' });
     expect(phases()).toEqual(['start', 'end', 'start', 'update', 'end']);
   });
 
@@ -293,6 +294,7 @@ describe('keyboard mode', () => {
     press('ArrowRight');
     expect(state.result.isActive).toBe(true);
     fireEvent.pointerDown(box, pointer(0, 0));
+    fireEvent.pointerMove(box, pointer(9, 0));
     const all = transactions();
     expect(all.map(({ phase, source }) => [phase, source])).toEqual([
       ['start', 'keyboard'],

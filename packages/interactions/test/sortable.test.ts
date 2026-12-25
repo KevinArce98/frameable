@@ -76,8 +76,9 @@ describe('sorting with the pointer', () => {
   it('reorders while dragging, in the units of the surface', async () => {
     const { element, order, transaction, phases } = setup({}, 2);
     pointer(element('a'), 'down', 0, 0);
-    expect(transaction()).toMatchObject({ kind: 'sort', phase: 'start', itemId: 'a', frame: null });
+    expect(transaction()).toBeNull();
     pointer(element('a'), 'move', 0, 60);
+    expect(transaction()).toMatchObject({ kind: 'sort', phase: 'start', itemId: 'a', frame: null });
     await nextFrame();
     expect(order()).toBe('bac|d');
     expect(transaction()?.frame).toMatchObject({ x: 0, y: 30 });
@@ -177,7 +178,7 @@ describe('sorting with the pointer', () => {
     pointer(element('a'), 'down', 0, 0);
     pointer(element('a'), 'up', 1, 1);
     expect(onChange).not.toHaveBeenCalled();
-    expect(onTransaction.mock.lastCall?.[0]).toMatchObject({ phase: 'end', frame: null });
+    expect(onTransaction).not.toHaveBeenCalled();
   });
 
   it('ignores interactive content, other buttons and everything while disabled', () => {
@@ -272,6 +273,7 @@ describe('sorting with the keyboard', () => {
     element('a').focus();
     press(element('a'), 'Enter');
     pointer(element('b'), 'down', 0, 0);
+    pointer(element('b'), 'move', 0, 9);
     expect(phases()).toEqual(['start', 'end', 'start']);
   });
 
@@ -312,14 +314,10 @@ describe('describeSort', () => {
     pointer(element('a'), 'move', 0, 50);
     await nextFrame();
     pointer(element('a'), 'up', 0, 50);
-    pointer(element('b'), 'down', 0, 0);
-    pointer(element('b'), 'up', 0, 0);
     expect(onTransaction.mock.calls.map(([transaction]) => describeSort(transaction))).toEqual([
       null,
       null,
       'a dropped, position 2 of 3 in To do',
-      null,
-      null,
     ]);
   });
 });

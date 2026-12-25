@@ -11,17 +11,18 @@ const members: GroupMember[] = [
 const group = boundsOfMembers(members, 0) as Frame;
 const moved: Frame = { ...group, x: group.x + 33.3 };
 
-const transaction = (overrides: Partial<Transaction>): Transaction => ({
-  id: 't',
-  kind: 'move',
-  phase: 'start',
-  initial: group,
-  frame: group,
-  delta: {},
-  modifiers: { shift: false, alt: false, meta: false, ctrl: false },
-  source: 'pointer',
-  ...overrides,
-});
+const transaction = (overrides: Partial<Transaction>) =>
+  ({
+    id: 't',
+    kind: 'move',
+    phase: 'start',
+    initial: group,
+    frame: group,
+    delta: {},
+    modifiers: { shift: false, alt: false, meta: false, ctrl: false },
+    source: 'pointer',
+    ...overrides,
+  }) as Transaction;
 
 function setup({ disabled = false } = {}) {
   let current = members;

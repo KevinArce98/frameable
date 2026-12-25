@@ -1,4 +1,4 @@
-import { frameDelta, pinch, screenToSurface } from 'frameable-core';
+import { frameDelta, framesEqual, pinch, screenToSurface } from 'frameable-core';
 import type {
   Constraints,
   Frame,
@@ -12,6 +12,7 @@ import type {
 import { clientPoint, readModifiers, startsOutside, tryCapture } from './events';
 import type { PointerInput } from './events';
 import type { Host } from './surface';
+import { nextTransactionId } from './transactionId';
 import { claimTouches, releaseTouches } from './touches';
 
 export type InterruptedController = {
@@ -48,12 +49,12 @@ type Session = {
   matrix: Matrix;
   start: PointPair;
   moved: boolean;
+  isOpen: boolean;
+  written: Frame;
   modifiers: Modifiers;
   raf: number;
   unsubscribe: () => void;
 };
-
-let pinchCounter = 0;
 
 function locate([first, second]: ContactPair, matrix: Matrix): PointPair {
   return [screenToSurface(first.client, matrix), screenToSurface(second.client, matrix)];
@@ -83,13 +84,23 @@ export function createPinchController({
   const compute = (s: Session): Frame =>
     s.moved ? pinch(s.base, s.start, locate(s.contacts, s.matrix), options().constraints) : s.base;
 
+  const begin = (s: Session) => {
+    s.isOpen = true;
+    setIsActive(true);
+    emit(s, 'start', s.base);
+  };
+
   const flush = () => {
     const s = session;
     if (!s) return;
     s.raf = 0;
     const frame = compute(s);
+    if (framesEqual(frame, s.written)) return;
+    if (!s.isOpen) begin(s);
+    if (session !== s) return;
+    s.written = frame;
     options().onChange(frame);
-    emit(s, 'update', frame);
+    if (session === s) emit(s, 'update', frame);
   };
 
   const schedule = (s: Session) => {
@@ -107,7 +118,9 @@ export function createPinchController({
     session = null;
     for (const contact of s.contacts) contact.ignored = true;
     const frame = phase === 'cancel' ? s.initial : compute(s);
-    options().onChange(frame);
+    if (!s.isOpen && framesEqual(frame, s.written)) return;
+    if (!s.isOpen) begin(s);
+    if (!framesEqual(frame, s.written)) options().onChange(frame);
     setIsActive(false);
     emit(s, phase, frame);
   };
@@ -132,13 +145,15 @@ export function createPinchController({
     const matrix = currentSurface.getMatrix();
     window.addEventListener('keydown', onWindowKey);
     const s: Session = {
-      id: `p${(pinchCounter += 1)}`,
+      id: nextTransactionId(),
       contacts: pair,
       initial: interrupted?.initial ?? base,
       base,
       matrix,
       start: locate(pair, matrix),
       moved: false,
+      isOpen: false,
+      written: base,
       modifiers: readModifiers(event),
       raf: 0,
       unsubscribe: currentSurface.subscribe(() => {
@@ -148,8 +163,7 @@ export function createPinchController({
     };
     session = s;
     claimTouches(pair);
-    setIsActive(true);
-    emit(s, 'start', base);
+    if (interrupted) begin(s);
   };
 
   const forgetLostContacts = (pointerType: string) => {

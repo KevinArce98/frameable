@@ -14,7 +14,7 @@ Headless React hooks that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![29.4 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-29.4%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
+[![30.2 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-30.2%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
 [![types included](https://img.shields.io/npm/types/frameable?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![MIT license](https://img.shields.io/npm/l/frameable?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -176,10 +176,10 @@ useFrame({
 | Keyboard                    | Move, resize, rotate and select | No                       | No                             | Arrow keys drag       |
 | Drag under a scaled parent  | Follows the pointer             | Follows the pointer      | Follows it if you pass `scale` | You convert the delta |
 | Drag under a rotated parent | Follows the pointer             | Follows the pointer      | Drifts                         | You convert the delta |
-| Size, min+gzip              | 29.4 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
+| Size, min+gzip              | 30.2 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
 | Last release                | Dec 2026                        | Dec 2023                 | Dec 2026                       | Mar 2024              |
 
-Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 10.1 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
+Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 10.5 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
 
 Pick something else when it fits better:
 
@@ -189,7 +189,7 @@ Pick something else when it fits better:
 
 ## Where it is going
 
-`0.4` adds `useViewport`, `useDraw`, `useSortable`, `useWarp`, skew, inertia, flipping, duplicating and changes from code, and `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed.
+`0.4` adds `useViewport`, `useDraw`, `useSortable`, `useWarp`, skew, inertia, flipping, duplicating and changes from code, and `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
 
 The design started from the open issues of the libraries above. [RFC 001](https://github.com/KevinArce98/frameable/blob/main/RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
 

@@ -1,11 +1,11 @@
-import type { Transaction } from 'frameable-core';
+import type { AnyTransaction } from 'frameable-core';
 import { VISUALLY_HIDDEN, describeTransaction, distinctFrom } from 'frameable-interactions';
 import { shallowRef, watch } from 'vue';
 import type { CSSProperties } from 'vue';
 import { withPixels } from './style';
 
 export type UseAnnouncerOptions = {
-  format?: ((transaction: Transaction) => string | null) | undefined;
+  format?: ((transaction: AnyTransaction) => string | null) | undefined;
 };
 
 export type LiveRegionProps = {
@@ -18,7 +18,7 @@ export type LiveRegionProps = {
 
 export type UseAnnouncerResult = {
   announce: (message: string) => void;
-  onTransaction: (transaction: Transaction) => void;
+  onTransaction: (transaction: AnyTransaction) => void;
   getLiveRegionProps: () => LiveRegionProps;
 };
 

@@ -90,6 +90,7 @@ describe('useFrame', () => {
   it('keeps following the pointer when the pressed handle unmounts', async () => {
     const element = setup();
     fireEvent.pointerDown(screen.getByTestId('handle'), mouse(50, 30));
+    fireEvent.pointerMove(document.body, mouse(60, 30));
     expect(screen.queryByTestId('handle')).toBeNull();
     fireEvent.pointerMove(document.body, mouse(80, 30));
     await nextFrame();
@@ -115,9 +116,10 @@ describe('useFrame', () => {
   it('starts again after a touch whose release was lost', () => {
     const element = setup();
     fireEvent.pointerDown(element, mouse(20, 20, { pointerType: 'touch', pointerId: 7 }));
+    fireEvent.pointerMove(element, mouse(24, 20, { pointerType: 'touch', pointerId: 7 }));
     fireEvent.pointerDown(element, mouse(20, 20, { pointerType: 'touch', pointerId: 8 }));
     fireEvent.pointerUp(element, mouse(40, 20, { pointerType: 'touch', pointerId: 8 }));
-    expect(live.x).toBe(30);
+    expect(live.x).toBe(34);
     expect(phases).toEqual(['move:start', 'move:end', 'move:start', 'move:end']);
   });
 

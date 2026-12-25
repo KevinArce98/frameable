@@ -72,8 +72,9 @@ describe('useFrame with a pointer', () => {
     const { frame, element, result, onTransaction } = setup();
     const box = element('box');
     pointer(box, 'down', 0, 0);
-    expect(result.isActive.value).toBe(true);
+    expect(result.isActive.value).toBe(false);
     pointer(box, 'move', 30, 5);
+    expect(result.isActive.value).toBe(true);
     await nextFrame();
     expect(frame.value).toEqual({ ...start, x: 40, y: 15 });
     expect(box.style.left).toBe('40px');
@@ -121,7 +122,7 @@ describe('useFrame with a pointer', () => {
     expect(onChange).not.toHaveBeenCalled();
     pointer(box, 'up', 9, 0);
     expect(frame.value).toEqual(start);
-    expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
+    expect(phasesOf(onTransaction)).toEqual([]);
     dragThreshold.value = 5;
     pointer(box, 'down', 0, 0);
     pointer(box, 'up', 9, 0);
@@ -156,6 +157,7 @@ describe('useFrame with the keyboard', () => {
     key(element('box'), 'ArrowDown', { shiftKey: true });
     key(element('box'), 'ArrowRight', { altKey: true });
     key(element('box'), ']', { ctrlKey: true });
+    key(element('box'), ']', { type: 'keyup' });
     expect(frame.value).toEqual({ ...start, x: 11, y: 20, width: 101, rotation: 1 });
     expect(phasesOf(onTransaction).slice(0, 3)).toEqual(['start', 'update', 'end']);
     expect(onTransaction).toHaveBeenCalledTimes(12);
@@ -281,12 +283,14 @@ describe('useFrame interrupted', () => {
       defineComponent(() => () => h(KeepAlive, () => (visible.value ? h(Box) : null)))
     );
     pointer(find(wrapper, 'box'), 'down', 0, 0);
+    pointer(find(wrapper, 'box'), 'move', 9, 0);
     visible.value = false;
     await nextTick();
     expect(phasesOf(onTransaction)).toEqual(['start', 'cancel']);
     visible.value = true;
     await nextTick();
     pointer(find(wrapper, 'box'), 'down', 0, 0);
+    pointer(find(wrapper, 'box'), 'move', 9, 0);
     expect(phasesOf(onTransaction)).toEqual(['start', 'cancel', 'start']);
   });
 
@@ -306,7 +310,9 @@ describe('useFrame interrupted', () => {
     );
     const element = document.createElement('div');
     element.addEventListener('pointerdown', event => props?.onPointerdown(event));
+    element.addEventListener('pointermove', event => props?.onPointermove(event));
     pointer(element, 'down', 0, 0);
+    pointer(element, 'move', 9, 0);
     scope.stop();
     expect(phasesOf(onTransaction)).toEqual(['start', 'cancel']);
     expect(warn).not.toHaveBeenCalled();

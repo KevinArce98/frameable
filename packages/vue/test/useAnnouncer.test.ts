@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import { useAnnouncer, useFrame } from '../src';
-import type { Transaction, UseAnnouncerOptions, UseAnnouncerResult } from '../src';
+import type { AnyTransaction, Transaction, UseAnnouncerOptions, UseAnnouncerResult } from '../src';
 import { attach, find, key, start } from './helpers';
 
 function setup(options?: UseAnnouncerOptions) {
@@ -17,17 +17,18 @@ function setup(options?: UseAnnouncerOptions) {
   return { region: wrapper.element as HTMLElement, announcer: announcer as UseAnnouncerResult };
 }
 
-const transaction = (overrides: Partial<Transaction>): Transaction => ({
-  id: 't1',
-  kind: 'move',
-  phase: 'end',
-  initial: start,
-  frame: { ...start, x: 20 },
-  delta: { x: 10 },
-  modifiers: { shift: false, alt: false, meta: false, ctrl: false },
-  source: 'pointer',
-  ...overrides,
-});
+const transaction = (overrides: Partial<Transaction>): Transaction =>
+  ({
+    id: 't1',
+    kind: 'move',
+    phase: 'end',
+    initial: start,
+    frame: { ...start, x: 20 },
+    delta: { x: 10 },
+    modifiers: { shift: false, alt: false, meta: false, ctrl: false },
+    source: 'pointer',
+    ...overrides,
+  }) as Transaction;
 
 describe('useAnnouncer', () => {
   it('renders an empty, polite and visually hidden region', () => {
@@ -94,7 +95,7 @@ describe('useAnnouncer', () => {
   });
 
   it('uses a custom format and treats null as silence', async () => {
-    const format = vi.fn(({ phase }: Transaction) => (phase === 'end' ? 'Listo' : null));
+    const format = vi.fn(({ phase }: AnyTransaction) => (phase === 'end' ? 'Listo' : null));
     const { region, announcer } = setup({ format });
     announcer.onTransaction(transaction({}));
     announcer.onTransaction(transaction({ phase: 'cancel' }));
@@ -121,6 +122,7 @@ describe('useAnnouncer', () => {
       })
     );
     key(find(wrapper, 'box'), 'ArrowRight');
+    key(find(wrapper, 'box'), 'ArrowRight', { type: 'keyup' });
     await nextTick();
     expect(find(wrapper, 'region').textContent).toBe('Moved to 11, 10');
   });

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import {
   Transformer,
   describeTransaction,
@@ -11,7 +11,7 @@ import {
   useSortable,
   useWarp,
 } from '../src';
-import type { Frame, Transaction, WarpTransaction } from '../src';
+import type { Frame, WarpTransaction } from '../src';
 
 const frame: Frame = { x: 0, y: 0, width: 100, height: 100, rotation: 0 };
 const items = [{ id: 'a', frame }];
@@ -104,13 +104,17 @@ it('describes warps and survives them in the announcer', () => {
   expect(describeWarp({ ...transaction, phase: 'cancel' })).toBe(
     'Top left corner is back where it was'
   );
-  const untyped = transaction as unknown as Transaction;
-  expect(describeTransaction(untyped)).toBeNull();
-  const failed = vi.fn();
+  expect(describeTransaction(transaction)).toBe(describeWarp(transaction));
   function Announcer() {
-    const { onTransaction } = useAnnouncer();
-    return <button onClick={() => onTransaction(untyped)} onError={failed} />;
+    const { onTransaction, getLiveRegionProps } = useAnnouncer();
+    return (
+      <>
+        <button onClick={() => onTransaction(transaction)} />
+        <div {...getLiveRegionProps()} />
+      </>
+    );
   }
   render(<Announcer />);
-  expect(() => fireEvent.click(screen.getByRole('button'))).not.toThrow();
+  fireEvent.click(screen.getByRole('button'));
+  expect(screen.getByRole('status').textContent).toBe('Top left corner moved, x 20%, y -5%');
 });

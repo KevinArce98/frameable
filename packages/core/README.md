@@ -302,7 +302,7 @@ const selected = combineSelection(
 
 ## Where it is going
 
-`0.4` adds skew, warp, sorting, inertia, flipping, the viewport functions, `snapToLines` and `snapToRotation`, and `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed.
+`0.4` adds skew, warp, sorting, inertia, flipping, the viewport functions, `snapToLines` and `snapToRotation`, and `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
 
 The design started from the open issues of `react-moveable`, `react-rnd` and `@use-gesture/react`. [RFC 001](https://github.com/KevinArce98/frameable/blob/main/RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
 

@@ -58,6 +58,7 @@ describe('useWarp', () => {
     const corner = screen.getByTestId('se');
     expect(current.result.corners[2]).toEqual({ x: 110, y: 70 });
     fireEvent.pointerDown(corner, pointer(0, 0));
+    fireEvent.pointerMove(corner, pointer(9, 0));
     expect(current.result.isActive).toBe(true);
     fireEvent.pointerUp(corner, pointer(40, 20));
     expect(current.warp).toEqual({ se: { x: 0.2, y: 0.2 } });
@@ -82,6 +83,7 @@ describe('useWarp', () => {
   it('cancels a drag on unmount', () => {
     const { onTransaction, unmount } = setup();
     fireEvent.pointerDown(screen.getByTestId('nw'), pointer(0, 0));
+    fireEvent.pointerMove(screen.getByTestId('nw'), pointer(9, 0));
     unmount();
     expect(onTransaction.mock.lastCall?.[0].phase).toBe('cancel');
   });

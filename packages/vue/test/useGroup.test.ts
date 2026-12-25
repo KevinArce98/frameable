@@ -91,6 +91,7 @@ describe('useGroup', () => {
     const { group, root, items } = setup();
     const pivot = center(group.frame.value as Frame);
     for (let step = 0; step < 3; step += 1) rotate(root);
+    key(root, ']', { type: 'keyup' });
     expect(group.frame.value?.rotation).toBeCloseTo(45, 6);
     expect(center(group.frame.value as Frame).x).toBeCloseTo(pivot.x, 6);
     items.value = [

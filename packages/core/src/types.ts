@@ -20,7 +20,7 @@ export type Viewport = { zoom?: number; pan?: Point };
 
 export type Operation = 'move' | 'resize' | 'rotate' | 'skew';
 
-export type TransactionKind = Operation | 'select' | 'pinch';
+export type TransactionKind = Operation | 'pinch';
 
 export type TransactionPhase = 'start' | 'update' | 'end' | 'cancel';
 
@@ -29,19 +29,6 @@ export type Axis = 'x' | 'y';
 export type TransactionSource = 'pointer' | 'keyboard' | 'programmatic';
 
 export type Modifiers = { shift: boolean; alt: boolean; meta: boolean; ctrl: boolean };
-
-export type Transaction = {
-  id: string;
-  kind: TransactionKind;
-  phase: TransactionPhase;
-  handle?: Handle;
-  initial: Frame;
-  frame: Frame;
-  delta: Partial<Frame>;
-  modifiers: Modifiers;
-  source: TransactionSource;
-  duplicate?: true;
-};
 
 export type Constraints = {
   minWidth?: number;
@@ -65,7 +52,7 @@ export type Guide = {
 };
 
 export type SnapContext = {
-  kind: TransactionKind;
+  kind: Operation;
   handle?: Handle;
   threshold: number;
   source?: TransactionSource;

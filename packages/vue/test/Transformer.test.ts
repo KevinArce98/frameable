@@ -127,10 +127,9 @@ describe('Transformer', () => {
     const onTransaction = vi.fn<(transaction: Transaction) => void>();
     const { frame, root, wrapper } = setup({ onTransaction });
     pointer(root(), 'down', 0, 0);
-    await nextTick();
-    expect(root().dataset['active']).toBe('');
     pointer(root(), 'move', 30, 0);
     await nextFrame();
+    expect(root().dataset['active']).toBe('');
     expect(frame.value?.x).toBe(40);
     wrapper.unmount();
     expect(frame.value).toEqual(start);

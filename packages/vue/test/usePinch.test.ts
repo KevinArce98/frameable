@@ -89,9 +89,9 @@ describe('usePinch', () => {
   it('scales around the fingers and captures both', async () => {
     const { box, frame, pinch, onPinch } = setup();
     spread(box);
-    expect(pinch.isActive.value).toBe(true);
     expect(capture.setPointerCapture.mock.calls.slice(-2)).toEqual([[1], [2]]);
     await nextFrame();
+    expect(pinch.isActive.value).toBe(true);
     expectClose(frame.value, { x: 50, y: 50, width: 200, height: 200, rotation: 0 });
     pointer(box, 'up', 250, 150, finger(2));
     expect(pinch.isActive.value).toBe(false);
@@ -342,8 +342,8 @@ describe('usePinch with the options of a group', () => {
     expect(selected.value).toEqual(['c']);
     await nextTick();
     pointer(grip, 'down', 430, 420, finger(2));
-    expect(phases()).toContain('pinch start');
     pointer(grip, 'up', 450, 420, finger(2));
+    expect(phases()).toContain('pinch start');
     expect(items.value[2]?.frame.width).toBeCloseTo(80, 6);
   });
 

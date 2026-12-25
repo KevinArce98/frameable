@@ -227,9 +227,9 @@ test('a second finger turns the drag of a sortable card into a pinch of the sele
   await expect(card).toHaveAttribute('data-frameable-sorting');
   await fingers.press(shifted(from, 100, 60));
   await expect(card).not.toHaveAttribute('data-frameable-sorting');
-  await expect(editor.log.nth(0)).toContainText(/pinch\s*start/);
-  await expect(editor.log.nth(1)).toContainText(/sort\s*cancel/);
+  await expect(editor.log.nth(0)).toContainText(/sort\s*cancel/);
   await fingers.glideTo(shifted(from, 0, 60), shifted(from, 200, 60));
+  await expect(editor.log.nth(0)).toContainText(/pinch\s*start/);
   await expect.poll(async () => (await editor.frame('image')).width / width).toBeCloseTo(2, 1);
   await fingers.lift();
   await expect(editor.log.first()).toContainText(/pinch\s*end/);
@@ -264,10 +264,10 @@ test('a second finger turns the drag of a corner into a pinch', async ({ editor,
   await fingers.glideTo(shifted(from, 40, 20));
   await expect.poll(() => editor.centerOf(corner)).toEqual(shifted(from, 40, 20));
   await fingers.press(shifted(from, 140, 20));
-  await expect(editor.log.nth(0)).toContainText(/pinch\s*start/);
-  await expect(editor.log.nth(1)).toContainText(/warp\s*cancel/);
+  await expect(editor.log.nth(0)).toContainText(/warp\s*cancel/);
   await expect.poll(() => editor.centerOf(corner)).toEqual(from);
   await fingers.glideTo(shifted(from, 40, 20), shifted(from, 190, 20));
+  await expect(editor.log.nth(0)).toContainText(/pinch\s*start/);
   await expect.poll(async () => (await editor.frame('card')).width / width).toBeCloseTo(1.5, 1);
   await fingers.lift();
   await expect(editor.log).toHaveCount(4);

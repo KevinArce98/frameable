@@ -1,5 +1,13 @@
 import { center, frameDelta, framesEqual } from 'frameable-core';
-import type { Frame, Transaction, TransactionKind } from 'frameable-core';
+import type {
+  AnyTransaction,
+  Frame,
+  SelectionTransaction,
+  Transaction,
+  TransactionKind,
+} from 'frameable-core';
+import { describeSort } from './sortable';
+import { describeWarp } from './warp';
 
 export const VISUALLY_HIDDEN = {
   position: 'absolute',
@@ -66,9 +74,23 @@ const KEYBOARD_START: Partial<Record<TransactionKind, string>> = {
     'Rotating. Use Command or Control and the bracket keys, Enter to confirm, Escape to cancel.',
 };
 
-export function describeTransaction(transaction: Transaction): string | null {
+function describeSelection({ phase, initial, selected }: SelectionTransaction): string | null {
+  const isUnchanged =
+    initial.length === selected.length && initial.every((id, index) => id === selected[index]);
+  if (phase !== 'end' || isUnchanged) return null;
+  return selected.length === 0 ? 'Nothing selected' : `${selected.length} selected`;
+}
+
+export function describeTransaction(transaction: AnyTransaction): string | null {
+  if (transaction.kind === 'sort') return describeSort(transaction);
+  if (transaction.kind === 'warp') return describeWarp(transaction);
+  if (transaction.kind === 'select') return describeSelection(transaction);
+  return describeFrame(transaction);
+}
+
+function describeFrame(transaction: Transaction): string | null {
   const { kind, phase, source, initial, frame } = transaction;
-  if (source === 'programmatic' || !frame) return null;
+  if (source === 'programmatic') return null;
   if (phase === 'cancel') return 'Canceled';
   if (phase === 'end' && framesEqual(initial, frame))
     return source === 'keyboard' ? 'No change' : null;

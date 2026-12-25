@@ -1,9 +1,7 @@
-import type { Transaction } from 'frameable-core';
-import type { SortTransaction, WarpTransaction } from 'frameable';
+import type { AnyTransaction } from 'frameable';
 
-export type LogEntry = Pick<Transaction, 'id' | 'phase' | 'source'> & {
-  kind: Transaction['kind'] | WarpTransaction['kind'] | SortTransaction<unknown>['kind'];
-  handle?: string;
+export type LogEntry = Pick<AnyTransaction, 'id' | 'kind' | 'phase' | 'source'> & {
+  handle?: string | undefined;
 };
 
 export function TransactionLog({ transactions }: { transactions: readonly LogEntry[] }) {

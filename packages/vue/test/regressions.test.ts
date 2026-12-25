@@ -23,6 +23,7 @@ describe('a lost release', () => {
     });
     const wrapper = attach(defineComponent(() => () => h(Surface, () => h(Box))));
     pointer(wrapper.get('#handle').element, 'down', 50, 30);
+    pointer(document.body, 'move', 60, 30);
     await nextTick();
     expect(wrapper.find('#handle').exists()).toBe(false);
     pointer(document.body, 'up', 80, 30);

@@ -3,17 +3,18 @@ import type { Transaction } from 'frameable-core';
 import { describeTransaction, distinctFrom } from '../src';
 import { start } from './helpers';
 
-const transaction = (overrides: Partial<Transaction>): Transaction => ({
-  id: 't',
-  kind: 'move',
-  phase: 'start',
-  initial: start,
-  frame: start,
-  delta: {},
-  modifiers: { shift: false, alt: false, meta: false, ctrl: false },
-  source: 'pointer',
-  ...overrides,
-});
+const transaction = (overrides: Partial<Transaction>) =>
+  ({
+    id: 't',
+    kind: 'move',
+    phase: 'start',
+    initial: start,
+    frame: start,
+    delta: {},
+    modifiers: { shift: false, alt: false, meta: false, ctrl: false },
+    source: 'pointer',
+    ...overrides,
+  }) as Transaction;
 
 describe('describeTransaction', () => {
   it.each<[string, Partial<Transaction>, string | null]>([

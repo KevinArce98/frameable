@@ -53,9 +53,10 @@ it('pinches with two native touch pointers', async () => {
   const { element, frame, isActive, onTransaction } = setup();
   pointer(element, 'down', 10, 35, finger(1));
   pointer(element, 'down', 110, 35, finger(2));
-  expect(isActive()).toBe(true);
+  expect(isActive()).toBe(false);
   pointer(element, 'move', 210, 35, finger(2));
   await nextFrame();
+  expect(isActive()).toBe(true);
   expect(frame()).toMatchObject({ width: 200, height: 100 });
   pointer(element, 'up', 210, 35, finger(2));
   expect(isActive()).toBe(false);
@@ -70,7 +71,8 @@ it('keeps a contact while it is disabled, even if it is canceled on every toggle
   settings.disabled = false;
   controller.cancel();
   pointer(element, 'down', 110, 35, finger(2));
-  expect(phasesOf(onTransaction)).toEqual(['start']);
+  pointer(element, 'up', 210, 35, finger(2));
+  expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
 });
 
 it('cancels every other controller before it starts', () => {

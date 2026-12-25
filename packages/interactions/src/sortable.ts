@@ -1,10 +1,18 @@
-import { center, moveItem, nextSortPosition, sortPositionAt, sortTargets } from 'frameable-core';
+import {
+  center,
+  framesEqual,
+  moveItem,
+  nextSortPosition,
+  sortPositionAt,
+  sortTargets,
+} from 'frameable-core';
 import type {
   Frame,
   Modifiers,
   Point,
   SortPosition,
   SortTarget,
+  SortTransaction,
   SortableList,
   TransactionPhase,
 } from 'frameable-core';
@@ -20,21 +28,7 @@ import {
 import type { FocusInput, KeyInput, PointerInput } from './events';
 import { idOf } from './identity';
 import type { Host } from './surface';
-
-export type SortTransaction<T> = {
-  id: string;
-  kind: 'sort';
-  phase: TransactionPhase;
-  itemId: string;
-  label: string;
-  from: SortPosition;
-  to: SortPosition;
-  initial: readonly SortableList<T>[];
-  lists: readonly SortableList<T>[];
-  frame: Frame | null;
-  modifiers: Modifiers;
-  source: 'pointer' | 'keyboard';
-};
+import { nextTransactionId } from './transactionId';
 
 export type SortableOptions<T> = {
   lists: readonly SortableList<T>[];
@@ -64,6 +58,7 @@ type Session<T> = Pick<
   root: Document | ShadowRoot;
   namesakes: readonly Element[];
   modifiers: Modifiers;
+  written: Frame | null;
 };
 
 const ITEM = 'data-frameable-sortable';
@@ -74,8 +69,6 @@ const ARROWS: Record<string, Point> = {
   ArrowUp: { x: 0, y: -1 },
   ArrowDown: { x: 0, y: 1 },
 };
-
-let sortCounter = 0;
 
 function elementsOf(root: Document | ShadowRoot, itemId: string): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(`[${ITEM}]`)].filter(
@@ -91,9 +84,8 @@ export function labelOf<T>(
 }
 
 export function describeSort<T>(transaction: SortTransaction<T>): string | null {
-  const { phase, source, label, from, to, lists, frame } = transaction;
-  if (phase === 'cancel')
-    return source === 'pointer' && frame === null ? null : `${label} is back where it was`;
+  const { phase, source, label, from, to, lists } = transaction;
+  if (phase === 'cancel') return `${label} is back where it was`;
   const list = lists.find(({ id }) => id === to.list);
   const name = lists.length > 1 && list ? ` in ${list.label ?? list.id}` : '';
   const place = `position ${to.index + 1} of ${list?.items.length ?? 0}${name}`;
@@ -135,7 +127,7 @@ export function createSortableController<T>({
     const element = event.currentTarget as Element;
     const root = element.getRootNode() as Document | ShadowRoot;
     return {
-      id: `o${(sortCounter += 1)}`,
+      id: nextTransactionId(),
       itemId,
       label: labelOf(item, options()),
       from,
@@ -147,6 +139,7 @@ export function createSortableController<T>({
       root,
       namesakes: elementsOf(root, itemId).filter(namesake => namesake !== element),
       modifiers: readModifiers(event),
+      written: null,
     };
   };
 
@@ -215,10 +208,18 @@ export function createSortableController<T>({
   const drag = createDrag({
     surface,
     dragThreshold: () => options().dragThreshold,
+    begin: ({ modifiers }: DragState) => {
+      const s = session;
+      if (!s) return;
+      s.modifiers = modifiers;
+      emit(s, 'start', s.initial, null);
+    },
     update: ({ delta, modifiers }: DragState) => {
       const s = session;
       const frame = s && draggedFrame(s, delta);
       if (!s || !frame) return;
+      if (s.written && framesEqual(frame, s.written)) return;
+      s.written = frame;
       s.modifiers = modifiers;
       const lists = place(s, sortPositionAt(center(frame), s.targets, s.from));
       if (session === s) emit(s, 'update', lists, frame);
@@ -227,6 +228,7 @@ export function createSortableController<T>({
       const s = session;
       if (!s) return;
       session = null;
+      if (!delta) return;
       s.modifiers = modifiers;
       const frame = draggedFrame(s, delta);
       const isDropped = phase === 'end' && frame !== null;
@@ -278,7 +280,6 @@ export function createSortableController<T>({
     if (target instanceof HTMLElement) target.focus({ preventScroll: true });
     session = s;
     drag.start(event);
-    emit(s, 'start', s.initial, null);
   };
 
   const keyDown = (item: T, event: KeyInput) => {

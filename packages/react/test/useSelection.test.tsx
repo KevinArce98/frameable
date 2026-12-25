@@ -140,6 +140,7 @@ describe('useSelection marquee', () => {
     expect(selectedIds()).toBe('a,b');
 
     fireEvent.pointerDown(surface, pointer(0, 0));
+    fireEvent.pointerMove(surface, pointer(40, 20));
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.pointerUp(surface, pointer(120, 60));
     expect(selectedIds()).toBe('a,b');
@@ -163,6 +164,7 @@ describe('useSelection marquee', () => {
     const onTransaction = vi.fn();
     render(<Harness onTransaction={onTransaction} />, { container });
     fireEvent.pointerDown(screen.getByTestId('marquee'), pointer(0, 0));
+    fireEvent.pointerMove(screen.getByTestId('marquee'), pointer(9, 0));
     expect(phasesOf(onTransaction)).toEqual(['start']);
   });
 
@@ -172,6 +174,7 @@ describe('useSelection marquee', () => {
     const child = screen.getByTestId('marquee');
     child.setAttribute('contenteditable', 'false');
     fireEvent.pointerDown(child, pointer(0, 0));
+    fireEvent.pointerMove(child, pointer(9, 0));
     expect(phasesOf(onTransaction)).toEqual(['start']);
   });
 
@@ -227,7 +230,7 @@ describe('useSelection marquee', () => {
     fireEvent.pointerDown(screen.getByTestId('surface'), pointer(0, 0));
     fireEvent.keyDown(window, { key: 'Shift', shiftKey: true });
     await nextFrame();
-    expect(phasesOf(onTransaction)).toEqual(['start']);
+    expect(phasesOf(onTransaction)).toEqual([]);
     expect(selectedIds()).toBe('c');
   });
 
@@ -235,6 +238,7 @@ describe('useSelection marquee', () => {
     const onTransaction = vi.fn();
     render(<Harness onTransaction={onTransaction} />);
     fireEvent.pointerDown(screen.getByTestId('surface'), pointer(0, 0));
+    fireEvent.pointerMove(screen.getByTestId('surface'), pointer(9, 0));
     fireEvent.keyUp(window, { key: 'Escape' });
     expect(phasesOf(onTransaction)).toEqual(['start']);
   });

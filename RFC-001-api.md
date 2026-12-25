@@ -22,6 +22,7 @@ Also added for 0.4, and listed as non-goals in the first version of this RFC: sk
 
 Where the shipped API differs from the sections below:
 
+- **Transactions** start when the pointer passes `dragThreshold`, so a click sends none. `update` is sent at most once per animation frame, and only when something changed. A held key is one transaction. `AnyTransaction` is the union of the transactions of every hook, narrowed by `kind`.
 - **`useGroup`** takes `items`, `getFrame` and `getId` instead of `frames`, calls `onChange` with `{ id, frame }[]`, and adds `nonUniformScale`. It calls `useFrame` internally and returns its prop getters. The group transaction carries per-member `members`.
 - **`Transformer`** accepts a `controller` (the result of `useGroup`) besides `frame` and `onChange`, and takes a `zoom` prop. Its CSS ships as `frameable/transformer.css`.
 - **`useSelection`** takes `items`, `getFrame` and `getId`, and adds `surface`, `viewport`, `onTransaction` and `interactiveSelector`.

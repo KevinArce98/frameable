@@ -41,8 +41,9 @@ describe('createFrameController', () => {
   it('drags with native events and reports its state', async () => {
     const { element, frame, state, onTransaction } = setup({}, 2);
     pointer(element, 'down', 0, 0);
-    expect(state().transaction).toMatchObject({ phase: 'start', initial: start });
+    expect(state().transaction).toBeNull();
     pointer(element, 'move', 40, 20);
+    expect(state().transaction).toMatchObject({ phase: 'start', initial: start });
     await nextFrame();
     expect(frame()).toEqual({ ...start, x: 30, y: 20 });
     pointer(element, 'up', 60, 20);
@@ -73,6 +74,7 @@ describe('createFrameController', () => {
       stopPropagation: () => undefined,
     };
     controller.pointerDown('move', press);
+    controller.pointerMove({ ...press, clientX: 9 });
     expect(state().transaction?.phase).toBe('start');
     controller.cancel();
     expect(state().transaction).toBeNull();
@@ -239,7 +241,7 @@ describe('transform', () => {
     pointer(element, 'down', 0, 0);
     controller.transform({ x: 90 });
     pointer(element, 'up', 0, 0);
-    expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
+    expect(onTransaction).not.toHaveBeenCalled();
     const locked = setup({ disabled: true });
     locked.controller.transform({ x: 90 });
     expect(locked.frame()).toEqual(start);
@@ -289,7 +291,7 @@ describe('duplicating', () => {
     pointer(element, 'move', x, 0, init);
     pointer(element, end, x, 0, init);
     expect(onDuplicate).not.toHaveBeenCalled();
-    expect(onTransaction.mock.lastCall?.[0]).not.toHaveProperty('duplicate');
+    expect(onTransaction.mock.calls.some(([{ duplicate }]) => duplicate)).toBe(false);
   });
 
   it('is not reported to an app that does not handle it', () => {

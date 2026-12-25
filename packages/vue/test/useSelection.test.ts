@@ -363,7 +363,7 @@ describe('useSelection click through a move overlay', () => {
     click(box, 140, 30);
     await nextTick();
     expect(selected.value).toEqual(['b']);
-    expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
+    expect(onTransaction).not.toHaveBeenCalled();
   });
 });
 

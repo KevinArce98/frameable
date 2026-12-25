@@ -10,6 +10,7 @@ export type DragState = { delta: Point | null; modifiers: Modifiers };
 export type DragHost = {
   surface: () => SurfaceHandle;
   dragThreshold: () => number | undefined;
+  begin: (state: DragState) => void;
   update: (state: DragState) => void;
   finish: (phase: 'end' | 'cancel', state: DragState) => void;
 };
@@ -44,7 +45,7 @@ function stateOf({ isMoving, lastScreen, matrix, start, modifiers }: Session): D
   return { delta: { x: x - start.x, y: y - start.y }, modifiers };
 }
 
-export function createDrag({ surface, dragThreshold, update, finish }: DragHost): Drag {
+export function createDrag({ surface, dragThreshold, begin, update, finish }: DragHost): Drag {
   let session: Session | null = null;
 
   const flush = () => {
@@ -75,8 +76,9 @@ export function createDrag({ surface, dragThreshold, update, finish }: DragHost)
     if (s.isMoving) return;
     const traveled = distance(s.startScreen, s.lastScreen);
     s.isMoving = traveled > 0 && traveled >= (dragThreshold() ?? DEFAULT_DRAG_THRESHOLD);
-    if (s.isMoving)
-      s.stopEdgePan = startEdgePan(s.surface, { start: s.startScreen, client: () => s.lastScreen });
+    if (!s.isMoving) return;
+    s.stopEdgePan = startEdgePan(s.surface, { start: s.startScreen, client: () => s.lastScreen });
+    begin(stateOf(s));
   };
 
   const onPointer = (event: PointerEvent) => {

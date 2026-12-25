@@ -1,21 +1,19 @@
-import { moveCorner } from 'frameable-core';
-import type { Corner, Frame, Modifiers, Point, TransactionPhase, Warp } from 'frameable-core';
+import { CORNERS, moveCorner } from 'frameable-core';
+import type {
+  Corner,
+  Frame,
+  Modifiers,
+  Point,
+  TransactionPhase,
+  Warp,
+  WarpTransaction,
+} from 'frameable-core';
 import { createDrag } from './drag';
 import type { DragState } from './drag';
 import { hasCommandKey, isMainPress, readModifiers, startsOutside } from './events';
 import type { KeyInput, PointerInput } from './events';
 import type { Host } from './surface';
-
-export type WarpTransaction = {
-  id: string;
-  kind: 'warp';
-  phase: TransactionPhase;
-  corner: Corner;
-  initial: Warp;
-  warp: Warp;
-  modifiers: Modifiers;
-  source: 'pointer' | 'keyboard';
-};
+import { nextTransactionId } from './transactionId';
 
 export type WarpOptions = {
   frame: Frame;
@@ -32,7 +30,7 @@ export type WarpInteractions = {
   cancel: () => void;
 };
 
-type Session = Pick<WarpTransaction, 'id' | 'corner' | 'initial' | 'source'>;
+type Session = Pick<WarpTransaction, 'id' | 'corner' | 'initial' | 'source'> & { written: Warp };
 
 export const CORNER_LABELS: Record<Corner, string> = {
   nw: 'Top left corner',
@@ -59,7 +57,13 @@ const ARROWS: Record<string, Point> = {
   ArrowDown: { x: 0, y: 1 },
 };
 
-let warpCounter = 0;
+function sameWarp(a: Warp, b: Warp): boolean {
+  return CORNERS.every(corner => {
+    const { x = 0, y = 0 } = a[corner] ?? {};
+    const other = b[corner] ?? { x: 0, y: 0 };
+    return Math.abs(x - other.x) < 1e-9 && Math.abs(y - other.y) < 1e-9;
+  });
+}
 
 export function createWarpController({
   options,
@@ -69,14 +73,25 @@ export function createWarpController({
   let session: Session | null = null;
 
   const open = (corner: Corner, source: Session['source']): Session => ({
-    id: `w${(warpCounter += 1)}`,
+    id: nextTransactionId(),
     corner,
     initial: options().warp ?? NO_WARP,
+    written: options().warp ?? NO_WARP,
     source,
   });
 
   const emit = (s: Session, phase: TransactionPhase, warp: Warp, modifiers: Modifiers) => {
-    const transaction: WarpTransaction = { ...s, kind: 'warp', phase, warp, modifiers };
+    const { id, corner, initial, source } = s;
+    const transaction: WarpTransaction = {
+      id,
+      corner,
+      initial,
+      source,
+      kind: 'warp',
+      phase,
+      warp,
+      modifiers,
+    };
     if (s.source === 'pointer') setTransaction(session === s ? transaction : null);
     options().onTransaction?.(transaction);
   };
@@ -87,10 +102,15 @@ export function createWarpController({
   const drag = createDrag({
     surface,
     dragThreshold: () => options().dragThreshold,
+    begin: ({ modifiers }: DragState) => {
+      if (session) emit(session, 'start', session.initial, modifiers);
+    },
     update: ({ delta, modifiers }: DragState) => {
       const s = session;
       if (!s) return;
       const warp = warpAt(s, delta);
+      if (sameWarp(warp, s.written)) return;
+      s.written = warp;
       options().onChange(warp);
       if (session === s) emit(s, 'update', warp, modifiers);
     },
@@ -98,8 +118,9 @@ export function createWarpController({
       const s = session;
       if (!s) return;
       session = null;
+      if (!delta) return;
       const warp = phase === 'end' ? warpAt(s, delta) : s.initial;
-      if (delta) options().onChange(warp);
+      if (!sameWarp(warp, s.written)) options().onChange(warp);
       emit(s, phase, warp, modifiers);
     },
   });
@@ -113,7 +134,6 @@ export function createWarpController({
     if (target instanceof HTMLElement) target.focus({ preventScroll: true });
     session = open(corner, 'pointer');
     drag.start(event);
-    emit(session, 'start', session.initial, readModifiers(event));
   };
 
   const keyDown = (corner: Corner, event: KeyInput) => {
@@ -124,6 +144,7 @@ export function createWarpController({
     const amount = modifiers.shift ? 10 : 1;
     const s = open(corner, 'keyboard');
     const warp = warpAt(s, { x: arrow.x * amount, y: arrow.y * amount });
+    if (sameWarp(warp, s.initial)) return;
     emit(s, 'start', s.initial, modifiers);
     options().onChange(warp);
     emit(s, 'update', warp, modifiers);

@@ -46,6 +46,7 @@ describe('useWarp', () => {
   it('moves a corner under zoom and follows the frame', () => {
     const { corner, frame, warp, result } = setup();
     pointer(corner('se'), 'down', 0, 0);
+    pointer(corner('se'), 'move', 9, 0);
     expect(result.isActive.value).toBe(true);
     pointer(corner('se'), 'up', 40, 20);
     expect(warp.value).toEqual({ se: { x: 0.2, y: 0.2 } });
@@ -80,6 +81,7 @@ describe('useWarp', () => {
   it('cancels on unmount', () => {
     const { corner, onTransaction, wrapper } = setup();
     pointer(corner('ne'), 'down', 0, 0);
+    pointer(corner('ne'), 'move', 9, 0);
     wrapper.unmount();
     expect(phasesOf(onTransaction)).toEqual(['start', 'cancel']);
   });

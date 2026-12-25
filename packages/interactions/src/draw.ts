@@ -46,26 +46,25 @@ export function createDrawController({
 }: Host<DrawOptions, DrawState>): DrawInteractions {
   let corner = EMPTY_FRAME;
   let drawn: Frame | null = null;
-  let isDrawing = false;
 
-  const { pointerDown, pointerMove, pointerUp, pointerCancel, cancel } = createFrameController({
-    options: () => ({
-      ...options(),
-      constraints: { ...options().constraints, flip: true },
-      frame: corner,
-      onChange: ({ x, y, width, height }) => {
-        drawn = width > 0 && height > 0 ? { x, y, width, height, rotation: 0 } : null;
+  const { pointerDown, pointerMove, pointerUp, pointerCancel, cancel, isLive } =
+    createFrameController({
+      options: () => ({
+        ...options(),
+        constraints: { ...options().constraints, flip: true },
+        frame: corner,
+        onChange: ({ x, y, width, height }) => {
+          drawn = width > 0 && height > 0 ? { x, y, width, height, rotation: 0 } : null;
+        },
+        onTransaction: ({ phase }) => {
+          if (phase === 'end' && drawn) options().onDraw(drawn);
+        },
+      }),
+      surface,
+      setState: ({ transaction, guides }) => {
+        setState({ frame: transaction ? drawn : null, guides });
       },
-      onTransaction: ({ phase }) => {
-        if (phase === 'end' && drawn) options().onDraw(drawn);
-      },
-    }),
-    surface,
-    setState: ({ transaction, guides }) => {
-      isDrawing = transaction !== null;
-      setState({ frame: isDrawing ? drawn : null, guides });
-    },
-  });
+    });
 
   const cornerAt = (event: PointerInput): Frame => {
     const { constraints, snap, snapThreshold = 4, modifiers: modifiersEnabled } = options();
@@ -85,7 +84,7 @@ export function createDrawController({
 
   const pointerDownCapture = (event: PointerInput) => {
     if (event.defaultPrevented || options().disabled) return;
-    if (isDrawing && !event.isPrimary) return event.stopPropagation();
+    if (isLive() && !event.isPrimary) return event.stopPropagation();
     if (!isMainPress(event) || startsOutside(event)) return;
     if (isOnControl(event, options().interactiveSelector)) return;
     cancel();

@@ -1,4 +1,5 @@
 export type * from './types';
+export type * from './transaction';
 export {
   HANDLES,
   HANDLE_DIRECTION,

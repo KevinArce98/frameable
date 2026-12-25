@@ -1,12 +1,12 @@
 'use client';
-import type { Transaction } from 'frameable-core';
+import type { AnyTransaction } from 'frameable-core';
 import { VISUALLY_HIDDEN, describeTransaction, distinctFrom } from 'frameable-interactions';
 import { useCallback, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useLatest } from './useLatest';
 
 export type UseAnnouncerOptions = {
-  format?: (transaction: Transaction) => string | null;
+  format?: (transaction: AnyTransaction) => string | null;
 };
 
 export type LiveRegionProps = {
@@ -19,7 +19,7 @@ export type LiveRegionProps = {
 
 export type UseAnnouncerResult = {
   announce: (message: string) => void;
-  onTransaction: (transaction: Transaction) => void;
+  onTransaction: (transaction: AnyTransaction) => void;
   getLiveRegionProps: () => LiveRegionProps;
 };
 
@@ -34,7 +34,7 @@ export function useAnnouncer(options: UseAnnouncerOptions = {}): UseAnnouncerRes
   );
 
   const onTransaction = useCallback(
-    (transaction: Transaction) => {
+    (transaction: AnyTransaction) => {
       const message = latestFormat.current(transaction);
       if (message !== null) announce(message);
     },

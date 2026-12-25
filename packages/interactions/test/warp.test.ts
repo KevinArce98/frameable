@@ -53,8 +53,9 @@ describe('createWarpController', () => {
     const { handle, warp, transaction, phases } = setup({}, 2);
     const corner = handle('ne');
     pointer(corner, 'down', 0, 0);
-    expect(transaction()).toMatchObject({ kind: 'warp', phase: 'start', corner: 'ne' });
+    expect(transaction()).toBeNull();
     pointer(corner, 'move', 20, 10);
+    expect(transaction()).toMatchObject({ kind: 'warp', phase: 'start', corner: 'ne' });
     await nextFrame();
     expect(warp()).toEqual({ ne: { x: 0.1, y: 0.1 } });
     pointer(corner, 'up', 40, 10);
@@ -88,7 +89,7 @@ describe('createWarpController', () => {
     pointer(corner, 'down', 0, 0);
     pointer(corner, 'up', 1, 0);
     expect(onChange).not.toHaveBeenCalled();
-    expect(phases()).toEqual(['start', 'end']);
+    expect(phases()).toEqual([]);
   });
 
   it('moves a corner with the arrow keys, each press on its own', () => {
@@ -108,6 +109,7 @@ describe('createWarpController', () => {
     pointer(corner, 'down', 0, 0, { button: 2 });
     expect(transaction()).toBeNull();
     pointer(corner, 'down', 0, 0);
+    pointer(corner, 'move', 9, 0);
     pointer(corner, 'up', 50, 50, { pointerId: 9 });
     expect(phases()).toEqual(['start']);
 

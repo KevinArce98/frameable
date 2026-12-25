@@ -143,7 +143,7 @@ describe('surface changes during an interaction', () => {
     offset.left = -50;
     act(() => handle.invalidate());
     await nextFrame();
-    expect(phases()).toEqual(['start']);
+    expect(phases()).toEqual([]);
     expect(onFrame).not.toHaveBeenCalled();
     fireEvent.pointerMove(box, pointer(5, 0));
     await nextFrame();
@@ -156,7 +156,7 @@ describe('surface changes during an interaction', () => {
     offset.left = -50;
     act(() => handle.invalidate());
     fireEvent.pointerUp(box, pointer(0, 0));
-    expect(onFrame.mock.calls).toEqual([[start]]);
+    expect(onFrame).not.toHaveBeenCalled();
   });
 
   it('measures the drag threshold in screen pixels', async () => {

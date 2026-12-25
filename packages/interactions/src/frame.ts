@@ -55,6 +55,7 @@ import type { Inertia } from './inertia';
 import { createPendingWrite } from './pendingWrite';
 import { followStrayPointer } from './strayPointer';
 import type { Host, SurfaceHandle } from './surface';
+import { nextTransactionId } from './transactionId';
 
 export type KeyboardSteps = {
   distance?: number | undefined;
@@ -90,6 +91,7 @@ export type FrameInteractions = {
   blur: (event: FocusInput) => void;
   transform: (changes: Partial<Frame>) => void;
   cancel: () => void;
+  isLive: () => boolean;
 };
 
 type SessionBase = {
@@ -100,30 +102,36 @@ type SessionBase = {
   modifiers: Modifiers;
 };
 
-type PointerSession = SessionBase & {
-  source: 'pointer';
-  pointerId: number;
-  target: Element;
-  surface: SurfaceHandle;
-  matrix: Matrix;
-  startScreen: Point;
-  lastScreen: Point;
-  start: Point;
-  startAngle: number;
-  point: Point | null;
-  raf: number;
-  samples: PointSample[];
-  stopGlide: (() => void) | null;
-  stopEdgePan: () => void;
-  stopFollowing: () => void;
-  unsubscribe: () => void;
-};
+type SessionProgress = { isOpen: boolean; written: Frame };
 
-type KeyboardSession = SessionBase & {
-  source: 'keyboard';
-  frame: Frame;
-  renderedFrame: Frame;
-};
+type PointerSession = SessionBase &
+  SessionProgress & {
+    source: 'pointer';
+    pointerId: number;
+    target: Element;
+    surface: SurfaceHandle;
+    matrix: Matrix;
+    startScreen: Point;
+    lastScreen: Point;
+    start: Point;
+    startAngle: number;
+    point: Point | null;
+    isDuplicating: boolean;
+    raf: number;
+    samples: PointSample[];
+    stopGlide: (() => void) | null;
+    stopEdgePan: () => void;
+    stopFollowing: () => void;
+    unsubscribe: () => void;
+  };
+
+type KeyboardSession = SessionBase &
+  SessionProgress & {
+    heldKey: string | null;
+    source: 'keyboard';
+    frame: Frame;
+    renderedFrame: Frame;
+  };
 
 type Session = PointerSession | KeyboardSession;
 
@@ -134,13 +142,6 @@ export const IDLE_FRAME: FrameState = { transaction: null, guides: [] };
 const ROTATION_KEYS: Record<string, 1 | -1> = { '[': -1, '{': -1, ']': 1, '}': 1 };
 
 const ALL_OPERATIONS: readonly Operation[] = ['move', 'resize', 'rotate', 'skew'];
-
-let transactionCounter = 0;
-
-export function nextId(): string {
-  transactionCounter += 1;
-  return `t${transactionCounter}`;
-}
 
 const UNSKEWED = { skewX: 0, skewY: 0 };
 const UNFLIPPED = { flipX: false, flipY: false };
@@ -159,15 +160,23 @@ function startingFrame(kind: Operation, frame: Frame, constraints: Constraints |
   return kind === 'resize' && constraints?.flip ? { ...UNFLIPPED, ...frame } : frame;
 }
 
-function keyboardSession(kind: Operation, frame: Frame, modifiers: Modifiers): KeyboardSession {
+function keyboardSession(
+  kind: Operation,
+  frame: Frame,
+  modifiers: Modifiers,
+  heldKey: string | null = null
+): KeyboardSession {
   return {
-    id: nextId(),
+    id: nextTransactionId(),
     kind,
     source: 'keyboard',
     initial: frame,
     frame,
     renderedFrame: frame,
     modifiers,
+    heldKey,
+    isOpen: false,
+    written: frame,
   };
 }
 
@@ -194,7 +203,7 @@ function transactionOf(
     delta: frameDelta(s.initial, frame),
     modifiers: s.modifiers,
     source: s.source,
-  };
+  } as Transaction;
 }
 
 function lockedRatioFor(
@@ -283,6 +292,22 @@ export function allowedOperations(
   return allowList === undefined
     ? ALL_OPERATIONS
     : ALL_OPERATIONS.filter(operation => allowList.includes(operation));
+}
+
+function sameGuides(a: readonly Guide[], b: readonly Guide[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(({ axis, position, from, to, kind }, index) => {
+      const other = b[index];
+      return (
+        axis === other?.axis &&
+        position === other.position &&
+        from === other.from &&
+        to === other.to &&
+        kind === other.kind
+      );
+    })
+  );
 }
 
 function dominantAxis({ x, y }: Point): Axis {
@@ -383,13 +408,22 @@ export function createFrameController({
     return { ...transactionOf(s, phase, frame), ...(duplicates ? { duplicate: true } : {}) };
   };
 
-  const open = (s: Session) => {
+  const listen = (s: Session) => {
     session = s;
     window.addEventListener('keydown', onWindowKey);
     window.addEventListener('keyup', onWindowKey);
+  };
+
+  const begin = (s: Session) => {
+    s.isOpen = true;
     const transaction = transactionOf(s, 'start', s.initial);
     report(transaction);
     emit(transaction);
+  };
+
+  const open = (s: KeyboardSession) => {
+    listen(s);
+    begin(s);
   };
 
   const flush = () => {
@@ -398,7 +432,14 @@ export function createFrameController({
     s.raf = 0;
     const result = resultAt(s, s.point, options());
     const transaction = pointerTransaction(s, 'update', result.frame);
-    write(result.frame);
+    const isDuplicating = transaction.duplicate === true;
+    const hasMoved = !framesEqual(result.frame, s.written);
+    const hasNews =
+      hasMoved || isDuplicating !== s.isDuplicating || !sameGuides(result.guides, guides);
+    if (!hasNews) return;
+    s.isDuplicating = isDuplicating;
+    s.written = result.frame;
+    if (hasMoved) write(result.frame);
     if (session !== s) return;
     report(transaction, result.guides);
     emit(transaction);
@@ -422,13 +463,12 @@ export function createFrameController({
       s.unsubscribe();
       tryRelease(s.target, s.pointerId);
     }
+    if (!s.isOpen) return;
     let frame = s.initial;
     if (phase === 'end' && s.source === 'keyboard') frame = s.frame;
-    else {
-      if (phase === 'end' && s.source === 'pointer' && s.point)
-        frame = resultAt(s, s.point, options()).frame;
-      write(frame);
-    }
+    if (phase === 'end' && s.source === 'pointer' && s.point)
+      frame = resultAt(s, s.point, options()).frame;
+    if (!framesEqual(frame, s.written)) write(frame);
     report(null, []);
     const transaction =
       s.source === 'pointer' ? pointerTransaction(s, phase, frame) : transactionOf(s, phase, frame);
@@ -438,7 +478,9 @@ export function createFrameController({
 
   const isGliding = () => session?.source === 'pointer' && session.stopGlide !== null;
 
-  const cancel = () => finish(isGliding() ? 'end' : 'cancel');
+  const isHoldingKey = () => session?.source === 'keyboard' && session.heldKey !== null;
+
+  const cancel = () => finish(isGliding() || isHoldingKey() ? 'end' : 'cancel');
 
   const glide = (s: PointerSession): boolean => {
     const { point } = s;
@@ -468,6 +510,7 @@ export function createFrameController({
       event.preventDefault();
       return finish('cancel');
     }
+    if (event.type === 'keyup' && isHoldingKey()) return finish('end');
     if (isGliding()) return;
     const modifiers = readModifiers(event);
     if (
@@ -517,8 +560,8 @@ export function createFrameController({
       kind === 'move' ? target : target.closest(`[${KEYS_ATTRIBUTE}], [data-frameable="move"]`);
     if (focusTarget instanceof HTMLElement && focusTarget.tabIndex >= 0)
       focusTarget.focus({ preventScroll: true });
-    open({
-      id: nextId(),
+    listen({
+      id: nextTransactionId(),
       kind,
       source: 'pointer',
       ...(handle ? { handle } : {}),
@@ -532,6 +575,9 @@ export function createFrameController({
       start,
       startAngle: pointerAngle(center(initial), start),
       point: null,
+      isDuplicating: false,
+      isOpen: false,
+      written: initial,
       modifiers: readModifiers(event),
       raf: 0,
       samples: [{ ...startScreen, time: performance.now() }],
@@ -557,9 +603,11 @@ export function createFrameController({
     const wasIdle = s.point === null;
     if (!wasIdle || (traveled > 0 && traveled >= dragThreshold))
       s.point = screenToSurface(s.lastScreen, s.matrix);
-    if (wasIdle && s.point && s.kind !== 'rotate')
+    if (!wasIdle || !s.point) return s;
+    if (s.kind !== 'rotate')
       s.stopEdgePan = startEdgePan(s.surface, { start: s.startScreen, client: () => s.lastScreen });
-    return s;
+    begin(s);
+    return session === s ? s : null;
   };
 
   const pointerMove = (event: PointerInput) => {
@@ -599,15 +647,25 @@ export function createFrameController({
     if (live) finish('end');
     const kind = kindOfChange(frameDelta(initial, frame));
     changeAtOnce(
-      { id: nextId(), kind, source: 'programmatic', initial, modifiers: NO_MODIFIERS },
+      { id: nextTransactionId(), kind, source: 'programmatic', initial, modifiers: NO_MODIFIERS },
       frame
     );
   };
 
-  const changeFromKeyboard = (kind: Operation, next: Frame, modifiers: Modifiers) => {
-    const live = session?.source === 'keyboard' ? session : null;
-    if (!live) return changeAtOnce(keyboardSession(kind, latestFrame(), modifiers), next);
-    const s = { ...live, kind, modifiers, frame: next, renderedFrame: options().frame };
+  const changeFromKeyboard = (key: string, kind: Operation, next: Frame, modifiers: Modifiers) => {
+    const current = latestFrame();
+    if (framesEqual(current, next)) return;
+    if (!session) open(keyboardSession(kind, current, modifiers, key));
+    const live = session;
+    if (live?.source !== 'keyboard') return;
+    const s = {
+      ...live,
+      kind,
+      modifiers,
+      frame: next,
+      written: next,
+      renderedFrame: options().frame,
+    };
     session = s;
     write(next);
     if (session !== s) return;
@@ -624,8 +682,11 @@ export function createFrameController({
       modifiers: modifiersEnabled = true,
       keyboardSteps: { distance: step = 1, largeDistance = 10, angle = 1, largeAngle = 15 } = {},
     } = options();
+    if (disabled || session?.source === 'pointer') return;
+    const repeatsHeldKey =
+      event.repeat && session?.source === 'keyboard' && session.heldKey === event.key;
+    if (isHoldingKey() && !repeatsHeldKey && event.key !== 'Escape') finish('end');
     const live = session;
-    if (disabled || live?.source === 'pointer') return;
     const modifiers = readModifiers(event);
     if (event.key === 'Enter') {
       const kind = live?.kind ?? allowedOperations(constraints?.operations)[0];
@@ -640,7 +701,7 @@ export function createFrameController({
     }
     if (live && event.key === 'Escape') {
       event.preventDefault();
-      cancel();
+      finish('cancel');
       return;
     }
     const frame = latestFrame();
@@ -666,7 +727,7 @@ export function createFrameController({
             NO_MODIFIERS
           )
         : applyBounds(move(frame, arrow, { axis: constraints?.axis }), constraints?.bounds);
-      changeFromKeyboard(kind, next, modifiers);
+      changeFromKeyboard(event.key, kind, next, modifiers);
       return;
     }
     const direction = ROTATION_KEYS[event.key];
@@ -678,7 +739,12 @@ export function createFrameController({
         rotationStep > 0
           ? nextMultiple(frame.rotation, rotationStep, direction)
           : frame.rotation + direction * (largeStep ? largeAngle : angle);
-      changeFromKeyboard('rotate', rotateWithin(frame, to, constraints, rotationStep), modifiers);
+      changeFromKeyboard(
+        event.key,
+        'rotate',
+        rotateWithin(frame, to, constraints, rotationStep),
+        modifiers
+      );
     }
   };
 
@@ -686,5 +752,15 @@ export function createFrameController({
     if (event.target === event.currentTarget && session?.source === 'keyboard') finish('end');
   };
 
-  return { pointerDown, pointerMove, pointerUp, pointerCancel, keyDown, blur, transform, cancel };
+  return {
+    pointerDown,
+    pointerMove,
+    pointerUp,
+    pointerCancel,
+    keyDown,
+    blur,
+    transform,
+    cancel,
+    isLive: () => session !== null,
+  };
 }

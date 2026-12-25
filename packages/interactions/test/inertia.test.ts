@@ -187,6 +187,8 @@ describe('inertia', () => {
     fling();
     vi.advanceTimersByTime(100);
     pointer(element, 'down', 0, 0);
+    expect(phasesOf(onTransaction).at(-1)).toBe('end');
+    pointer(element, 'move', 9, 0);
     expect(phasesOf(onTransaction).slice(-2)).toEqual(['end', 'start']);
   });
 

@@ -76,6 +76,10 @@ export type FrameController = Omit<UseFrameResult, 'frame'> & {
 };
 
 export function useFrame(options: UseFrameOptions): UseFrameResult {
+  return useFrameWithPress(options, () => undefined);
+}
+
+export function useFrameWithPress(options: UseFrameOptions, onPress: () => void): UseFrameResult {
   const frame = computed(() => ({ ...toValue(options.frame) }));
   const state = shallowRef(IDLE_FRAME);
   const { pointerDown, pointerMove, pointerUp, pointerCancel, keyDown, blur, transform, cancel } =
@@ -104,7 +108,10 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
   cancelWhenInterrupted(isDisabled, cancel);
 
   const pointerProps = (kind: Operation, handle?: Handle): PointerProps => ({
-    onPointerdown: event => pointerDown(kind, event, handle),
+    onPointerdown: event => {
+      onPress();
+      pointerDown(kind, event, handle);
+    },
     onPointermove: pointerMove,
     onPointerup: pointerUp,
     onPointercancel: pointerCancel,

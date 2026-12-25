@@ -144,7 +144,7 @@ describe('useFrame', () => {
       const target = screen.getByTestId(testId);
       fireEvent.pointerDown(target, pointer(60, 5));
       fireEvent.pointerUp(target, pointer(60, 5));
-      expect(onFrame.mock.calls).toEqual([[turned]]);
+      expect(onFrame).not.toHaveBeenCalled();
     });
 
     it.each(cases)('ignores a $kind event without displacement', async ({ testId }) => {
@@ -163,7 +163,7 @@ describe('useFrame', () => {
       await nextFrame();
       expect(onFrame).not.toHaveBeenCalled();
       fireEvent.pointerUp(target, pointer(60, 5));
-      expect(onFrame.mock.calls).toEqual([[turned]]);
+      expect(onFrame).not.toHaveBeenCalled();
     });
 
     it('computes normally once the pointer moved and came back', () => {
@@ -216,11 +216,10 @@ describe('useFrame', () => {
       fireEvent.keyDown(window, { key: 'Shift', shiftKey: true });
       await nextFrame();
       expect(onFrame).not.toHaveBeenCalled();
-      expect(phasesOf(onTransaction)).toEqual(['start']);
+      expect(phasesOf(onTransaction)).toEqual([]);
       releaseAt(62, 7);
-      expect(onFrame.mock.calls).toEqual([[start]]);
-      expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
-      expect(onTransaction.mock.lastCall?.[0].delta).toEqual({});
+      expect(onFrame).not.toHaveBeenCalled();
+      expect(onTransaction).not.toHaveBeenCalled();
     });
 
     it('measures from the press point once it is crossed', async () => {
@@ -312,6 +311,7 @@ describe('useFrame', () => {
         </Harness>
       );
       fireEvent.pointerDown(screen.getByTestId('child'), pointer(0, 0));
+      fireEvent.pointerMove(screen.getByTestId('child'), pointer(9, 0));
       expect(phasesOf(onTransaction)).toEqual(['start']);
     });
 
@@ -360,6 +360,7 @@ describe('useFrame', () => {
         wrapper: StrictMode,
       });
       fireEvent.pointerDown(screen.getByTestId('box'), pointer(0, 0));
+      fireEvent.pointerMove(screen.getByTestId('box'), pointer(9, 0));
       expect(phasesOf(onTransaction)).toEqual(['start']);
       unmount();
       expect(phasesOf(onTransaction)).toEqual(['start', 'cancel']);
@@ -407,6 +408,7 @@ describe('useFrame', () => {
       const onTransaction = vi.fn();
       const { rerender } = render(<Harness onTransaction={onTransaction} />);
       fireEvent.pointerDown(screen.getByTestId('box'), pointer(0, 0));
+      fireEvent.pointerMove(screen.getByTestId('box'), pointer(9, 0));
       rerender(<Harness onTransaction={onTransaction} disabled={false} />);
       expect(phasesOf(onTransaction)).toEqual(['start']);
     });

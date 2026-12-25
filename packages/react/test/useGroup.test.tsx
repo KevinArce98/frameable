@@ -104,6 +104,7 @@ describe('useGroup', () => {
     const onTransaction = vi.fn();
     const { state, root } = setup({ onTransaction });
     fireEvent.keyDown(root, { key: 'ArrowRight' });
+    fireEvent.keyUp(root, { key: 'ArrowRight' });
     expect(state.items.map(item => item.frame.x)).toEqual([1, 201]);
     const phases = onTransaction.mock.calls.map(([t]) => t.phase);
     expect(phases).toEqual(['start', 'update', 'end']);
@@ -135,6 +136,7 @@ describe('useGroup', () => {
     const mixed: Item[] = [initial[0]!, { id: 'b', frame: { ...initial[1]!.frame, rotation: 20 } }];
     const { state, root } = setup({ start: mixed });
     fireEvent.keyDown(root, { key: ']', ctrlKey: true, shiftKey: true });
+    fireEvent.keyUp(root, { key: ']' });
     expect(state.group.frame!.rotation).toBeCloseTo(15, 6);
     act(() => {
       state.setItems(

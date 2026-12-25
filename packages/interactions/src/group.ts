@@ -6,19 +6,23 @@ import {
   groupScaleIsExact,
   sharedRotation,
 } from 'frameable-core';
-import type { Constraints, Frame, Transaction, TransactionPhase } from 'frameable-core';
+import type {
+  Constraints,
+  Frame,
+  GroupMemberChange,
+  GroupTransaction,
+  Transaction,
+  TransactionPhase,
+} from 'frameable-core';
 import { NO_MODIFIERS } from './events';
-import { kindOfChange, nextId, withOptionalFieldsOf } from './frame';
+import { kindOfChange, withOptionalFieldsOf } from './frame';
 import { idOf } from './identity';
 import { createPendingWrite } from './pendingWrite';
+import { nextTransactionId } from './transactionId';
 
 export type GroupUpdate = { id: string; frame: Frame };
 
 export type GroupMember = GroupUpdate;
-
-export type GroupMemberChange = { id: string; initial: Frame; frame: Frame };
-
-export type GroupTransaction = Transaction & { members: GroupMemberChange[] };
 
 export type NonUniformScale = 'lock' | 'approximate';
 
@@ -261,7 +265,7 @@ export function createGroupController({
     }));
     const changes = changesBetween(before, after);
     if (changes.every(change => framesEqual(change.initial, change.frame))) return;
-    const id = nextId();
+    const id = nextTransactionId();
     const kind = kindOfChange(
       Object.assign({}, ...changes.map(change => frameDelta(change.initial, change.frame)))
     );
@@ -277,7 +281,7 @@ export function createGroupController({
         modifiers: NO_MODIFIERS,
         source: 'programmatic',
         members: changesBetween(before, current),
-      });
+      } as GroupTransaction);
     emit('start', initial, before);
     write(after, arranged);
     emit('update', arranged, after);

@@ -3,7 +3,13 @@ import { createRef, useImperativeHandle, useState } from 'react';
 import type { RefObject } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { frameDelta, useAnnouncer, useFrame, useGroup } from '../src';
-import type { Frame, Transaction, UseAnnouncerOptions, UseAnnouncerResult } from '../src';
+import type {
+  AnyTransaction,
+  Frame,
+  Transaction,
+  UseAnnouncerOptions,
+  UseAnnouncerResult,
+} from '../src';
 
 const initial: Frame = { x: 0, y: 0, width: 80, height: 40, rotation: 0 };
 
@@ -22,7 +28,7 @@ function transaction(
     modifiers: { shift: false, alt: false, meta: false, ctrl: false },
     source: 'keyboard',
     ...overrides,
-  };
+  } as Transaction;
 }
 
 function Announcer({
@@ -162,7 +168,7 @@ describe('useAnnouncer default messages', () => {
 
 describe('useAnnouncer format', () => {
   it('replaces the default messages and treats null as silence', () => {
-    const format = vi.fn(({ phase }: Transaction) => (phase === 'end' ? 'Listo' : null));
+    const format = vi.fn(({ phase }: AnyTransaction) => (phase === 'end' ? 'Listo' : null));
     const { run } = setup({ format });
     run(({ onTransaction }) => onTransaction(transaction({ phase: 'start' })));
     expect(region().textContent).toBe('');
@@ -184,6 +190,7 @@ describe('useAnnouncer format', () => {
     }
     render(<Box />);
     fireEvent.keyDown(screen.getByTestId('box'), { key: 'ArrowRight' });
+    fireEvent.keyUp(screen.getByTestId('box'), { key: 'ArrowRight' });
     expect(spoken()).toBe('Moved to 1, 0');
   });
 
@@ -209,6 +216,7 @@ describe('useAnnouncer format', () => {
     }
     render(<Group />);
     fireEvent.keyDown(screen.getByTestId('group'), { key: 'ArrowDown' });
+    fireEvent.keyUp(screen.getByTestId('group'), { key: 'ArrowDown' });
     expect(spoken()).toBe('Moved to 0, 1');
   });
 });
