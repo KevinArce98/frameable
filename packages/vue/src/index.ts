@@ -21,6 +21,7 @@ export type {
   SelectionTransaction,
   SortTransaction,
   SurfaceHandle,
+  TransformOptions,
   WarpTransaction,
 } from 'frameable-interactions';
 export { Surface } from './Surface';
@@ -63,5 +64,7 @@ export type {
 } from './useSortable';
 export { useWarp } from './useWarp';
 export type { CornerProps, UseWarpOptions, UseWarpResult } from './useWarp';
+export { useHistory } from './useHistory';
+export type { UseHistoryOptions, UseHistoryResult } from './useHistory';
 export { usePinch } from './usePinch';
 export type { PinchController, PinchProps, UsePinchOptions, UsePinchResult } from './usePinch';

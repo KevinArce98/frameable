@@ -1,0 +1,85 @@
+import { groupBounds, runSnappers } from 'frameable-core';
+import { satisfiesConstraints } from 'frameable-core/internal';
+import type {
+  Axis,
+  Constraints,
+  Frame,
+  Guide,
+  Matrix,
+  Operation,
+  SnapContext,
+  Snapper,
+  SnapResult,
+} from 'frameable-core';
+
+const DEFAULT_THRESHOLD = 4;
+
+function withoutSnapOn(axis: Axis, snapped: SnapResult, unsnapped: Frame): SnapResult {
+  return {
+    frame: { ...snapped.frame, [axis]: unsnapped[axis] },
+    guides: snapped.guides.filter(guide => guide.axis !== axis),
+  };
+}
+
+function keepAllowedSnap(
+  snapped: SnapResult,
+  unsnapped: Frame,
+  kind: Operation,
+  constraints: Constraints | undefined,
+  lockedRatio: number | undefined
+): SnapResult {
+  const { bounds, ...sizeLimits } = constraints ?? {};
+  const reach = bounds && groupBounds([{ ...bounds, rotation: 0 }, unsnapped]);
+  const limits = { ...(kind === 'resize' ? sizeLimits : {}), ...(reach ? { bounds: reach } : {}) };
+  const candidates = [snapped];
+  if (kind === 'move')
+    candidates.push(withoutSnapOn('x', snapped, unsnapped), withoutSnapOn('y', snapped, unsnapped));
+  return (
+    candidates.find(({ frame }) => satisfiesConstraints(frame, limits, lockedRatio)) ?? {
+      frame: unsnapped,
+      guides: [],
+    }
+  );
+}
+
+export function sameGuides(a: readonly Guide[], b: readonly Guide[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(({ axis, position, from, to, kind }, index) => {
+      const other = b[index];
+      return (
+        axis === other?.axis &&
+        position === other.position &&
+        from === other.from &&
+        to === other.to &&
+        kind === other.kind
+      );
+    })
+  );
+}
+
+export function crossAxisOf(axis: Axis | undefined): Axis | undefined {
+  return axis && (axis === 'x' ? 'y' : 'x');
+}
+
+export function thresholdIn({ a, b }: Matrix, screenPixels = DEFAULT_THRESHOLD): number {
+  return screenPixels / (Math.hypot(a, b) || 1);
+}
+
+type SnapOptions = {
+  snap: Snapper | Snapper[] | undefined;
+  constraints: Constraints | undefined;
+  lockedAxis?: Axis | undefined;
+  ctx: SnapContext;
+};
+
+export function snapWithin(
+  frame: Frame,
+  { snap, constraints, lockedAxis, ctx }: SnapOptions
+): SnapResult {
+  if (ctx.modifiers?.meta || ctx.modifiers?.ctrl) return { frame, guides: [] };
+  const result = runSnappers(frame, snap, ctx);
+  if (result.frame === frame) return result;
+  const snapped = lockedAxis ? withoutSnapOn(lockedAxis, result, frame) : result;
+  return keepAllowedSnap(snapped, frame, ctx.kind, constraints, ctx.aspectRatio);
+}

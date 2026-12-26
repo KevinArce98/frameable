@@ -14,7 +14,7 @@ Headless Vue 3 composables that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable-vue?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![30.5 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-30.5%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![32.3 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-32.3%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
 [![types included](https://img.shields.io/npm/types/frameable-vue?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![MIT license](https://img.shields.io/npm/l/frameable-vue?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable-vue
 ```
 
-Needs Vue 3.3 or newer. The whole package is 30.5 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
+Needs Vue 3.3 or newer. The whole package is 32.3 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
 
 ## Quick start
 
@@ -119,6 +119,8 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 | Align and distribute a selection                       | [`group.arrange`, `alignFrames`, `distributeFrames`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#align-and-distribute) |
 | Zoom, pan and fit the canvas                           | [`useViewport`](#useviewport)                                                                                                             |
 | Scale and rotate with two fingers                      | [`usePinch`](#usepinch)                                                                                                                   |
+| Undo and redo                                          | [`useHistory`](#usehistory)                                                                                                               |
+| Find the elements under a point                        | [`hitTest`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#hit-testing)                                                   |
 | Read changes to a screen reader                        | [`useAnnouncer`](#useannouncer)                                                                                                           |
 | Compute layouts on a server or in another framework    | [`frameable-core`](https://www.npmjs.com/package/frameable-core), pure functions with no DOM and no dependencies                          |
 
@@ -128,7 +130,7 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
   </a>
 </p>
 
-The [live demo](https://kevinarce98.github.io/frameable/) puts all of it on one canvas. It is built with the React package, which runs the same interaction code. Its source is in [`examples/demo`](https://github.com/KevinArce98/frameable/tree/main/examples/demo).
+The [live demo](https://kevinarce98.github.io/frameable/) puts all of it on one canvas. It is built with the React package, which runs the same interaction code. Its source is in [`examples/demo`](https://github.com/KevinArce98/frameable/tree/main/examples/demo). [`examples/vue`](https://github.com/KevinArce98/frameable/tree/main/examples/vue) has the smallest working example of each composable, one file per composable.
 
 ## Made to be built on
 
@@ -148,16 +150,13 @@ useFrame({
 });
 ```
 
-**Undo has one place to live.** Every interaction is a transaction that knows the frame before and after it, and so is every change you make with `transform` or `arrange`:
+**Undo has one place to live.** Every interaction is a transaction that knows the frame before and after it, and so is every change you make with `transform` or `arrange`. [`useHistory`](#usehistory) turns them into steps:
 
 ```ts
-useFrame({
-  frame,
-  onChange,
-  onTransaction: t => {
-    if (t.phase === 'end') history.push({ undo: t.initial, redo: t.frame });
-  },
-});
+const history = useHistory({ value: frame, onChange });
+useFrame({ frame, onChange, onTransaction: history.onTransaction });
+
+history.undo();
 ```
 
 **The keyboard works.** Arrows move, `Alt` + arrows resize, `Cmd` or `Ctrl` + `[` `]` rotate, `Escape` restores the frame, `Space` selects. `Shift` and `Alt` do what they do in Figma, and holding `Cmd` or `Ctrl` turns snapping off. [All keys and modifiers](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#keyboard).
@@ -362,6 +361,26 @@ const pinch = usePinch({
 Call `getPinchOptions()` once in `setup`. Its `frame` and `disabled` are refs, so they stay current. `onChange` and `onTransaction` of the group receive the pinch, with its `members`.
 
 `useSelection` listens to the same events, so merge the props: `v-bind="mergeProps(getSurfaceProps(), pinch.getPinchProps())"`.
+
+To snap, pass `snap`, a value or a ref. The alignment lines are in `pinch.guides`.
+
+### `useHistory`
+
+```vue
+<script setup lang="ts">
+const { canUndo, canRedo, undo, redo, record, onTransaction } = useHistory({
+  value: items,
+  onChange: next => (items.value = next),
+});
+</script>
+
+<template>
+  <button :disabled="!canUndo" @click="undo">Undo</button>
+  <button :disabled="!canRedo" @click="redo">Redo</button>
+</template>
+```
+
+Pass `onTransaction` to the other composables. A step keeps the value itself, not a copy, so replace your items instead of mutating them. If you mutate them in place, pass a getter that copies them: `value: () => items.value.map(item => ({ ...item }))`.
 
 ### `useAnnouncer`
 

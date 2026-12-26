@@ -48,6 +48,8 @@ export {
   type Warp,
 } from './warp';
 export { applyBounds } from './constraints';
+export { constrain } from './constrain';
+export { containsPoint, hitTest, type HitTestOptions } from './hit';
 export {
   runSnappers,
   snapToGrid,

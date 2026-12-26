@@ -14,7 +14,7 @@ Pure functions with no framework, no DOM and no dependencies.
 
 [![npm version](https://img.shields.io/npm/v/frameable-core?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-core)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![11.1 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-11.1%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![11.9 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-11.9%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
 [![types included](https://img.shields.io/npm/types/frameable-core?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-core)
 [![MIT license](https://img.shields.io/npm/l/frameable-core?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable-core
 ```
 
-Runs in browsers, workers and Node. The whole package is 11.1 kB min+gzip and tree-shakeable. For ready-made hooks and handles, install [`frameable`](https://www.npmjs.com/package/frameable) for React or [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) for Vue 3.
+Runs in browsers, workers and Node. The whole package is 11.9 kB min+gzip and tree-shakeable. For ready-made hooks and handles, install [`frameable`](https://www.npmjs.com/package/frameable) for React or [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) for Vue 3.
 
 ## Quick start
 
@@ -97,6 +97,7 @@ The point is `{ x: 100, y: 50 }` on the canvas and the delta is `{ x: 5, y: 5 }`
 | Move, resize and rotate a frame                       | [`move`, `resize`, `rotate`](#operations)                                                                                                  |
 | Move, scale and rotate with two fingers               | [`pinch`](#operations)                                                                                                                     |
 | Keep a frame inside a container                       | [`applyBounds`](#snapping-and-constraints)                                                                                                 |
+| Change a frame within its limits                      | [`constrain`](#snapping-and-constraints)                                                                                                   |
 | Skew a frame                                          | [`skew`](#skew-and-warp)                                                                                                                   |
 | Move the four corners of a frame                      | [`moveCorner`, `toWarpedStyle`](#skew-and-warp)                                                                                            |
 | Let a thrown frame slow down and stop                 | [`glideFrom`, `glideOffset`](#inertia)                                                                                                     |
@@ -107,6 +108,7 @@ The point is `{ x: 100, y: 50 }` on the canvas and the delta is `{ x: 5, y: 5 }`
 | Align and distribute frames                           | [`alignFrames`, `distributeFrames`](#align-and-distribute)                                                                                 |
 | Transform many frames as one                          | [`groupBounds`, `applyToGroup`](#groups-and-selection)                                                                                     |
 | Select with a marquee                                 | [`marqueeFrame`, `selectInMarquee`](#groups-and-selection)                                                                                 |
+| Find the frames under a point                         | [`hitTest`, `containsPoint`](#groups-and-selection)                                                                                        |
 | Convert screen pixels to canvas units                 | [`fromViewport`, `screenToSurface`](#the-zoom-bug-fixed-once)                                                                              |
 | Zoom, pan and fit the canvas                          | [`zoomAround`, `clampViewport`, `fitViewport`](#viewport)                                                                                  |
 | Draw a frame with CSS or SVG                          | [`toStyle`, `toSVGTransform`](#geometry-helpers)                                                                                           |
@@ -257,6 +259,8 @@ applyBounds(frame, { x: 0, y: 0, width: 1200, height: 800, rotation: 0 });
 - `snapToRotation(references, { threshold })` turns to the angle of other frames, or to a quarter turn from it.
 - `snapToSpacing(frames)` makes the gaps between neighbors equal when moving and resizing. Its guides have `kind: 'gap'`: `axis` is the direction of the gap, `from` and `to` its ends, and `position` where to draw it on the other axis.
 
+`constrain(frame, changes, constraints)` applies changes such as the ones of a number field and returns the closest frame that the `Constraints` allow. With a locked ratio, a new width also sets the height.
+
 `guideToStyle(guide, { thickness, bounds })` turns any guide into an absolute-position style.
 
 ### Align and distribute
@@ -295,6 +299,8 @@ const selected = combineSelection(
   { shift: true }
 );
 ```
+
+`hitTest(items, point, getFrame, { margin })` returns the items under a point, the last one of the list first, because it is the one drawn on top. `containsPoint(frame, point, margin)` checks a single frame. Both follow the rotation and the skew.
 
 ### Geometry helpers
 

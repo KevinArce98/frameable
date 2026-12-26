@@ -9,7 +9,7 @@ import type {
   Transaction,
 } from 'frameable-core';
 import { IDLE_FRAME, allowedOperations, createFrameController } from 'frameable-interactions';
-import type { Inertia, KeyboardSteps } from 'frameable-interactions';
+import type { Inertia, KeyboardSteps, Transform } from 'frameable-interactions';
 import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
 import { cancelWhenInterrupted } from './lifecycle';
@@ -62,7 +62,7 @@ export type UseFrameResult = {
   transaction: ComputedRef<Transaction | null>;
   guides: ComputedRef<Guide[]>;
   operations: ComputedRef<readonly Operation[]>;
-  transform: (changes: Partial<Frame>) => void;
+  transform: Transform;
   cancel: () => void;
   getDragProps: () => PointerProps;
   getHandleProps: (handle: Handle) => PointerProps;

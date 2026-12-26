@@ -14,7 +14,7 @@ Headless hooks for React and Vue that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![30.4 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-30.4%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
+[![32.1 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-32.1%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
 [![types included](https://img.shields.io/npm/types/frameable?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![MIT license](https://img.shields.io/npm/l/frameable?color=2454ff&labelColor=0b1020)](LICENSE)
 
@@ -122,6 +122,8 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 | Align and distribute a selection                       | [`group.arrange`, `alignFrames`, `distributeFrames`](docs/api.md#align-and-distribute)                           |
 | Zoom, pan and fit the canvas                           | [`useViewport`](docs/api.md#useviewportoptions)                                                                  |
 | Scale and rotate with two fingers                      | [`usePinch`](docs/api.md#usepinchoptions)                                                                        |
+| Undo and redo                                          | [`useHistory`](docs/api.md#usehistoryoptions)                                                                    |
+| Find the elements under a point                        | [`hitTest`](docs/api.md#hit-testing)                                                                             |
 | Read changes to a screen reader                        | [`useAnnouncer`](docs/api.md#useannounceroptions)                                                                |
 | Compute layouts on a server or in another framework    | [`frameable-core`](https://www.npmjs.com/package/frameable-core), pure functions with no DOM and no dependencies |
 
@@ -131,7 +133,7 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
   </a>
 </p>
 
-The [live demo](https://kevinarce98.github.io/frameable/) puts all of it on one canvas. Its source is in [`examples/demo`](examples/demo).
+The [live demo](https://kevinarce98.github.io/frameable/) puts all of it on one canvas. Its source is in [`examples/demo`](examples/demo). [`examples/react`](examples/react) has the smallest working example of each hook, one file per hook, and [`examples/vue`](examples/vue) the same for Vue.
 
 ## Made to be built on
 
@@ -147,16 +149,13 @@ const snapToBaseline: Snapper = (candidate, ctx) => {
 useFrame({ frame, onChange, snap: [snapToFrames(others), snapToBaseline] });
 ```
 
-**Undo has one place to live.** Every interaction is a transaction that knows the frame before and after it, and so is every change you make with `transform` or `arrange`:
+**Undo has one place to live.** Every interaction is a transaction that knows the frame before and after it, and so is every change you make with `transform` or `arrange`. [`useHistory`](docs/api.md#usehistoryoptions) turns them into steps:
 
 ```ts
-useFrame({
-  frame,
-  onChange,
-  onTransaction: t => {
-    if (t.phase === 'end') history.push({ undo: t.initial, redo: t.frame });
-  },
-});
+const history = useHistory({ value: frame, onChange: setFrame });
+useFrame({ frame, onChange: setFrame, onTransaction: history.onTransaction });
+
+history.undo();
 ```
 
 **The keyboard works.** Arrows move, `Alt` + arrows resize, `Cmd` or `Ctrl` + `[` `]` rotate, `Escape` restores the frame, `Space` selects. `Shift` and `Alt` do what they do in Figma, and holding `Cmd` or `Ctrl` turns snapping off. [All keys and modifiers](docs/api.md#keyboard).
@@ -176,10 +175,10 @@ useFrame({
 | Keyboard                    | Move, resize, rotate and select | No                       | No                             | Arrow keys drag       |
 | Drag under a scaled parent  | Follows the pointer             | Follows the pointer      | Follows it if you pass `scale` | You convert the delta |
 | Drag under a rotated parent | Follows the pointer             | Follows the pointer      | Drifts                         | You convert the delta |
-| Size, min+gzip              | 30.4 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
+| Size, min+gzip              | 32.1 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
 | Last release                | Dec 2026                        | Dec 2023                 | Dec 2026                       | Mar 2024              |
 
-Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 10.7 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
+Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 11.5 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
 
 Pick something else when it fits better:
 
@@ -202,7 +201,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` starts the demo. Before you open a pull request, run `pnpm lint`, `pnpm format:check`, `pnpm typecheck` and `pnpm test:run`.
+`pnpm dev` starts the demo, and `pnpm --filter example-react dev` the small examples. The Vue examples are outside the workspace and use the published `frameable-vue`: run `npm install` and `npm run dev` in `examples/vue`. Before you open a pull request, run `pnpm lint`, `pnpm format:check`, `pnpm typecheck` and `pnpm test:run`.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), because the release reads them. Until `1.0`, a breaking change (`feat!:`) publishes a new minor version.
 

@@ -1,0 +1,90 @@
+body {
+  margin: 0;
+  font:
+    14px system-ui,
+    sans-serif;
+}
+
+#root {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  height: 100vh;
+}
+
+nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-right: 1px solid #ddd;
+}
+
+nav a {
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: #333;
+  text-decoration: none;
+}
+
+nav a[aria-current] {
+  background: #2454ff;
+  color: #fff;
+}
+
+main {
+  position: relative;
+  overflow: hidden;
+}
+
+.canvas {
+  height: 100%;
+}
+
+.toolbar {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.box {
+  box-sizing: border-box;
+  border: 1px solid #2454ff;
+  background: #e8edff;
+  user-select: none;
+}
+
+.box[data-selected='true'] {
+  background: #b9c8ff;
+}
+
+.handle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: #2454ff;
+}
+
+.handle--resize {
+  right: -7px;
+  bottom: -7px;
+  cursor: nwse-resize;
+}
+
+.handle--rotate {
+  top: -30px;
+  left: calc(50% - 7px);
+  border-radius: 50%;
+  cursor: grab;
+}
+
+.handle--corner {
+  margin: -7px;
+}
+
+.marquee {
+  border: 1px dashed #2454ff;
+  background: rgb(36 84 255 / 10%);
+}

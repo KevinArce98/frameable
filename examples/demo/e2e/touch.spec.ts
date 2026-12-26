@@ -69,6 +69,21 @@ test('a pinch scales and rotates the selected layer', async ({ editor, fingers }
   await expect(editor.log.first()).toContainText('pinchend');
 });
 
+test('a pinch snaps to other layers and is one step of undo', async ({ editor, fingers }) => {
+  await editor.turnOn('Snap to layers');
+  const before = await editor.frame('card');
+  const middle = shifted(await editor.centerOf(editor.layer('card')), 0, 25);
+  await fingers.press(...around(middle, 60));
+  await fingers.glideTo(...around(shifted(middle, -46, 0), 60));
+  await expect.poll(async () => (await editor.frame('card')).x).toBeCloseTo(48, 1);
+  await expect(editor.guides).not.toHaveCount(0);
+  await fingers.lift();
+  await expect(editor.guides).toHaveCount(0);
+  await editor.button('Undo').click();
+  await expect.poll(() => editor.frame('card')).toEqual(before);
+  await expect(editor.button('Undo')).toBeDisabled();
+});
+
 test('Escape cancels a pinch', async ({ editor, fingers, page }) => {
   const before = await editor.frame('card');
   const middle = shifted(await editor.centerOf(editor.layer('card')), 0, 25);

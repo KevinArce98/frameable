@@ -5,7 +5,7 @@ Everything exported by `frameable` for React. [`frameable-vue`](https://www.npmj
 - One element: [`useFrame`](#useframeoptions), [prop getters](#prop-getters), [transactions](#transactions), [constraints](#constraints), [flipping](#flipping), [modifiers](#modifiers), [keyboard](#keyboard), [duplicating](#duplicating), [changes from code](#changes-from-code), [inertia](#inertia), [skew](#skew), [`useWarp`](#usewarpoptions)
 - Snapping: [snappers](#snapping), [`Guides`](#guides)
 - Several elements: [`useSelection`](#useselectionoptions), [`useGroup` and `Transformer`](#usegroupoptions-and-transformer), [`useDraw`](#usedrawoptions), [align and distribute](#align-and-distribute), [`useSortable`](#usesortableoptions)
-- The canvas: [server components](#server-components), [`Surface`](#surface), [zoomed canvases](#zoomed-canvases), [`useViewport`](#useviewportoptions), [`usePinch`](#usepinchoptions), [`useAnnouncer`](#useannounceroptions)
+- The canvas: [server components](#server-components), [`Surface`](#surface), [zoomed canvases](#zoomed-canvases), [`useViewport`](#useviewportoptions), [`usePinch`](#usepinchoptions), [`useAnnouncer`](#useannounceroptions), [`useHistory`](#usehistoryoptions), [hit testing](#hit-testing)
 
 ## `useFrame(options)`
 
@@ -131,7 +131,21 @@ const box = useFrame({ frame, onChange, onTransaction });
 box.transform({ x: 120, rotation: 0 });
 ```
 
-`transform(changes)` emits one transaction with the source `'programmatic'`. Its kind is `resize` when the size or a flip changes. If not, it is `rotate` when the rotation changes, `skew` when the skew does, and `move` otherwise. Pass everything that changes in one call. It applies the values as they are, without constraints or snapping, and does nothing while the frame is disabled, a pointer is dragging it, it is gliding or nothing would change. `useAnnouncer` does not read these transactions.
+`transform(changes)` emits one transaction with the source `'programmatic'`. Its kind is `resize` when the size or a flip changes. If not, it is `rotate` when the rotation changes, `skew` when the skew does, and `move` otherwise. Pass everything that changes in one call. It applies the values as they are, without constraints or snapping. It does nothing while the frame is disabled, a pointer is dragging it, it is gliding or nothing would change. `useAnnouncer` does not read these transactions.
+
+Pass `{ constrain: true }` to respect the [constraints](#constraints) of the frame, for example in a number field:
+
+```tsx
+box.transform({ width: 5000 }, { constrain: true });
+```
+
+- Sizes stop at their minimum and maximum, and at `bounds`. The position is then pushed inside.
+- With a locked aspect ratio, a new width also sets the height, and a new height the width. If you pass both, the width wins.
+- The rotation goes to the closest multiple of `rotationStep`, and to the closest angle that fits in `bounds`.
+- What `operations` and `axis` do not allow is left out. A flip only needs `resize`.
+- Only what you change is limited: a frame that was already too small can still be moved.
+
+The same function is exported as `constrain(frame, changes, constraints)`.
 
 For a group, `transform` changes the group box, and [`arrange`](#align-and-distribute) changes each member.
 
@@ -453,6 +467,7 @@ const pinch = usePinch({ frame, onChange, constraints, surface });
 - `controller` is optional. It takes anything with a `cancel()`, or a list of them, to stop as well: your own gestures, for example. Pass the result of a `useFrame` there if your `onChange` changes the frame by a unit or more, so that the pinch still recognizes the drag it continues.
 - Transactions have the kind `pinch`. `initial` is the frame before the first finger moved it, so undo restores everything in one step.
 - To pinch a group, spread its options: `usePinch({ ...group.getPinchOptions(), surface })`. Every member follows, and transactions carry `members` as in any other group interaction.
+- `snap` and `snapThreshold` work as in `useFrame`, and `pinch.guides` has the lines to draw. Snappers are asked about each part of the gesture, with the kinds `rotate`, `resize` and `move`, and no `handle`. `snapToFrames`, `snapToBounds`, `snapToLines` and `snapToSpacing` align the position and leave the scale to the fingers. `snapToRotation` sets the angle and `snapToGrid` the size and the position. `getPinchOptions()` does not include the `snap` of the group: pass it to `usePinch` too.
 - `constraints` work as in `useFrame`. Scaling is always uniform. `operations` turns off moving, scaling or rotating.
 - The handlers are capture-phase pointer props. `useSelection` also uses `onPointerDownCapture`, so compose them: `sel.getSurfaceProps(pinch.getPinchProps())`.
 
@@ -469,6 +484,62 @@ useFrame({ frame, onChange, onTransaction: announcer.onTransaction });
 ```
 
 By default it announces the keyboard mode, the position, size or angle after every key, and the result of pointer interactions, in English. Frames changed from code are not read. It takes the transactions of every hook. Pass `format(transaction)` to translate or change the text, and return `null` to stay silent. Call `describeTransaction(transaction)` in it to keep the default for the rest. `announce(message)` reads anything else. Pass the `usePinch` transactions to the same announcer, so that a pinch taking over a drag is not read as a cancellation.
+
+## `useHistory(options)`
+
+Undo and redo for any value in your state. It keeps one step per transaction.
+
+```tsx
+const [items, setItems] = useState(initialItems);
+const history = useHistory({ value: items, onChange: setItems });
+
+useGroup({ items, getFrame, onChange: update, onTransaction: history.onTransaction });
+
+<button onClick={history.undo} disabled={!history.canUndo}>
+  Undo
+</button>;
+```
+
+| Option     | Description                                                                           |
+| ---------- | ------------------------------------------------------------------------------------- |
+| `value`    | Everything that a step restores: one frame, the items, or the items and the selection |
+| `onChange` | Receives the value to restore                                                         |
+| `limit`    | How many steps it keeps. Default `100`                                                |
+
+Returns `{ canUndo, canRedo, undo, redo, record, clear, onTransaction }`. The functions never change, so they are safe in effects.
+
+- Pass `onTransaction` to every hook that changes `value`. Canceled transactions, and the ones that end where they started, leave no step. A drag that becomes a pinch is one step, and so are transactions that overlap.
+- Call `record()` right before a change that has no transaction, such as adding, deleting or coloring an item, and in `onDraw` of `useDraw`.
+- `undo` and `redo` do nothing while a transaction is live.
+- `clear()` forgets every step. Call it when you load another document.
+- A step is the value itself, not a copy, so replace your items instead of mutating them.
+- Restoring a step replaces the whole value, including what other people changed in the meantime. For shared documents, use the undo of your sync library, or store `initial` and `frame` of each transaction.
+- There are no keys attached. To add them:
+
+```ts
+useEffect(() => {
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
+    if (event.target instanceof HTMLInputElement) return;
+    event.preventDefault();
+    if (event.shiftKey) redo();
+    else undo();
+  };
+  window.addEventListener('keydown', onKeyDown);
+  return () => window.removeEventListener('keydown', onKeyDown);
+}, [undo, redo]);
+```
+
+## Hit testing
+
+`hitTest(items, point, getFrame, { margin })` returns the items under a point in surface units. The last one of the list comes first, because it is the one drawn on top. It reads the frames, not the DOM, and follows their rotation and skew.
+
+```tsx
+const point = screenToSurface({ x: event.clientX, y: event.clientY }, surface.current.getMatrix());
+const [top] = hitTest(items, point, item => item.frame);
+```
+
+`margin` widens every frame, in surface units. For a margin in screen pixels, divide it by the zoom. `containsPoint(frame, point, margin)` checks a single frame.
 
 ## `useViewport(options)`
 
@@ -548,4 +619,4 @@ Everything in `frameable` can be imported from a Server Component. The hooks and
 npm i frameable-core
 ```
 
-Everything above is built on pure functions with no React and no DOM: `move`, `resize`, `rotate`, `pinch`, `applyBounds`, `runSnappers`, `alignFrames`, `groupBounds`, `applyToGroup`, `selectInMarquee`, `combineSelection`, `zoomAround`, `fitViewport`, `skew`, `moveCorner`, `moveItem`, `arrangeFrames`, viewport matrices and style helpers. Use it to build bindings for other frameworks or to precompute layouts on the server.
+Everything above is built on pure functions with no React and no DOM: `move`, `resize`, `rotate`, `pinch`, `applyBounds`, `constrain`, `hitTest`, `runSnappers`, `alignFrames`, `groupBounds`, `applyToGroup`, `selectInMarquee`, `combineSelection`, `zoomAround`, `fitViewport`, `skew`, `moveCorner`, `moveItem`, `arrangeFrames`, viewport matrices and style helpers. Use it to build bindings for other frameworks or to precompute layouts on the server.

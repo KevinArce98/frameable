@@ -20,6 +20,8 @@ Added for 0.4:
 
 Also added for 0.4, and listed as non-goals in the first version of this RFC: skew (`skewX` and `skewY` on `Frame`, `getSkewProps`, `skew`), warp (`useWarp`, `moveCorner`, `warpedCorners`, `warpedBounds`, `toWarpedStyle`), sortable lists (`useSortable`, `moveItem`, `arrangeFrames`, `describeSort`) and `inertia` for moves. They keep the model of the RFC: controlled values, one transaction per interaction, coordinates through `Surface`. With them, all of `frameable-core` is 11.0 kB, over the 8 kB of goal 6. It is still tree-shakeable.
 
+Added after 0.4: `useHistory`, which was a non-goal, `hitTest`, `constrain` with the `constrain` option of `transform`, and snapping in `usePinch`.
+
 Where the shipped API differs from the sections below:
 
 - **Prop getters** take the props of the app as their last argument and merge them, in React. In Vue, use its `mergeProps`.
@@ -83,7 +85,7 @@ Secondary motivation: the incumbents have no keyboard story, no React 19 or Stri
 
 - Drop zones and lists that are measured from the DOM. Use `@dnd-kit/react` or `pragmatic-drag-and-drop`. Sorting items whose frames the app owns is covered by `useSortable`.
 - Rendering. Frameable does not draw anything. It works with DOM, SVG, Canvas or WebGL through the same props.
-- Undo/redo, persistence, collaboration. The transaction model makes them easy to add on top.
+- Persistence and collaboration. The transaction model makes them easy to add on top.
 - Clip paths, bezier editing. Possible later as plugins.
 - Multi-touch pinch and rotate gestures. Planned for v1.1 once the pointer model is stable.
 - Physics and spring animations beyond the `inertia` of a move. Compose with `motion` or `react-spring` on the resulting `Frame`.

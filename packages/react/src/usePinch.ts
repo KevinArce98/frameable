@@ -1,6 +1,6 @@
 'use client';
-import type { Constraints, Frame, Transaction } from 'frameable-core';
-import { createPinchController } from 'frameable-interactions';
+import type { Constraints, Frame, Guide, Snapper, Transaction } from 'frameable-core';
+import { IDLE_PINCH, createPinchController } from 'frameable-interactions';
 import type { SurfaceHandle } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, PointerEvent, RefObject } from 'react';
@@ -16,6 +16,8 @@ export type UsePinchOptions = {
   onChange: (frame: Frame) => void;
   onTransaction?: (transaction: Transaction) => void;
   constraints?: Constraints;
+  snap?: Snapper | Snapper[];
+  snapThreshold?: number;
   disabled?: boolean;
   controller?: PinchController | readonly PinchController[];
   surface?: RefObject<SurfaceHandle | null>;
@@ -31,6 +33,7 @@ export type PinchProps = {
 
 export type UsePinchResult = {
   isActive: boolean;
+  guides: Guide[];
   cancel: () => void;
   getPinchProps: <P extends UserProps>(userProps?: P) => MergedProps<P, PinchProps>;
 };
@@ -38,7 +41,7 @@ export type UsePinchResult = {
 export function usePinch(options: UsePinchOptions): UsePinchResult {
   const contextSurface = useSurface();
   const latest = useLatest(options);
-  const [isActive, setIsActive] = useState(false);
+  const [{ isActive, guides }, setState] = useState(IDLE_PINCH);
   const [controller] = useState(() =>
     createPinchController({
       options: () => ({
@@ -46,7 +49,7 @@ export function usePinch(options: UsePinchOptions): UsePinchResult {
         controllers: [latest.current.controller ?? []].flat(),
       }),
       surface: () => latest.current.surface?.current ?? contextSurface,
-      setState: setIsActive,
+      setState,
     })
   );
   const { cancel } = controller;
@@ -66,5 +69,8 @@ export function usePinch(options: UsePinchOptions): UsePinchResult {
     [controller]
   );
 
-  return useMemo(() => ({ isActive, cancel, getPinchProps }), [isActive, cancel, getPinchProps]);
+  return useMemo(
+    () => ({ isActive, guides, cancel, getPinchProps }),
+    [isActive, guides, cancel, getPinchProps]
+  );
 }

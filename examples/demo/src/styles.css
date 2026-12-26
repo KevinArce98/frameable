@@ -240,6 +240,7 @@ kbd {
   min-width: 0;
 }
 
+.zoom .btn:disabled,
 .arrange__group .btn:disabled {
   background: transparent;
   color: var(--fg-subtle);

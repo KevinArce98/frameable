@@ -247,6 +247,19 @@ describe('transform', () => {
     expect(locked.frame()).toEqual(start);
   });
 
+  it('applies the constraints when asked', () => {
+    const { controller, frame, onTransaction } = setup({
+      constraints: { maxWidth: 80, aspectRatio: 'preserve' },
+    });
+    controller.transform({ width: 200 }, { constrain: true });
+    expect(frame()).toEqual({ ...start, width: 80, height: 40 });
+    onTransaction.mockClear();
+    controller.transform({ width: 300 }, { constrain: true });
+    expect(onTransaction).not.toHaveBeenCalled();
+    controller.transform({ width: 200 });
+    expect(frame().width).toBe(200);
+  });
+
   it('confirms a live keyboard transaction first', () => {
     const { controller, element, frame, onTransaction } = setup();
     key(element, 'Enter');

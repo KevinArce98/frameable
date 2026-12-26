@@ -10,7 +10,7 @@ import type {
   Transaction,
 } from 'frameable-core';
 import { IDLE_FRAME, allowedOperations, createFrameController } from 'frameable-interactions';
-import type { Inertia, KeyboardSteps, SurfaceHandle } from 'frameable-interactions';
+import type { Inertia, KeyboardSteps, SurfaceHandle, Transform } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent, RefObject } from 'react';
 import { useSurface } from './Surface';
@@ -18,7 +18,7 @@ import { useLatest } from './useLatest';
 import { mergeProps } from './mergeProps';
 import type { MergedProps, UserProps } from './mergeProps';
 
-export type { KeyboardSteps } from 'frameable-interactions';
+export type { KeyboardSteps, TransformOptions } from 'frameable-interactions';
 
 export type UseFrameOptions = {
   frame: Frame;
@@ -66,7 +66,7 @@ export type UseFrameResult = {
   transaction: Transaction | null;
   guides: Guide[];
   operations: readonly Operation[];
-  transform: (changes: Partial<Frame>) => void;
+  transform: Transform;
   cancel: () => void;
   getDragProps: <P extends UserProps>(userProps?: P) => MergedProps<P, PointerProps>;
   getHandleProps: <P extends UserProps>(

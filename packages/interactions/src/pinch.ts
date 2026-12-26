@@ -3,16 +3,21 @@ import { framesEqual } from 'frameable-core/internal';
 import type {
   Constraints,
   Frame,
+  Guide,
   Matrix,
   Modifiers,
+  Operation,
   Point,
   PointPair,
+  Snapper,
+  SnapResult,
   Transaction,
   TransactionPhase,
 } from 'frameable-core';
 import { clientPoint, readModifiers, startsOutside, tryCapture } from './events';
 import type { PointerInput } from './events';
 import { claimPointer, interruptPointers } from './pointerClaims';
+import { crossAxisOf, sameGuides, snapWithin, thresholdIn } from './snapping';
 import type { Host } from './surface';
 import { nextTransactionId } from './transactionId';
 
@@ -26,9 +31,15 @@ export type PinchOptions = {
   onChange: (frame: Frame) => void;
   onTransaction?: ((transaction: Transaction) => void) | undefined;
   constraints?: Constraints | undefined;
+  snap?: Snapper | Snapper[] | undefined;
+  snapThreshold?: number | undefined;
   disabled?: boolean | undefined;
   controllers: readonly InterruptedController[];
 };
+
+export type PinchState = { isActive: boolean; guides: Guide[] };
+
+export const IDLE_PINCH: PinchState = { isActive: false, guides: [] };
 
 export type PinchInteractions = {
   pointerDownCapture: (event: PointerInput) => void;
@@ -64,13 +75,48 @@ function locate([first, second]: ContactPair, matrix: Matrix): PointPair {
 
 const SAME_FRAME_TOLERANCE = 1;
 
+function hasChanged(kind: Operation, { base }: Session, frame: Frame): boolean {
+  if (kind === 'move') return true;
+  return kind === 'rotate' ? frame.rotation !== base.rotation : frame.width !== base.width;
+}
+
+function snapPinched(s: Session, pinched: Frame, options: PinchOptions): SnapResult {
+  const { constraints, snap, snapThreshold } = options;
+  const { operations, axis } = constraints ?? {};
+  let result: SnapResult = { frame: pinched, guides: [] };
+  for (const kind of ['rotate', 'resize', 'move'] as const) {
+    const isAllowed = !operations || operations.includes(kind);
+    if (!isAllowed || !hasChanged(kind, s, pinched)) continue;
+    result = snapWithin(result.frame, {
+      snap,
+      constraints,
+      lockedAxis: kind === 'move' ? crossAxisOf(axis) : undefined,
+      ctx: {
+        kind,
+        threshold: thresholdIn(s.matrix, snapThreshold),
+        source: 'pointer',
+        modifiers: s.modifiers,
+        initial: s.initial,
+        ...(kind === 'resize' ? { aspectRatio: pinched.width / pinched.height } : {}),
+      },
+    });
+  }
+  return result;
+}
+
 export function createPinchController({
   options,
   surface,
-  setState: setIsActive,
-}: Host<PinchOptions, boolean>): PinchInteractions {
+  setState,
+}: Host<PinchOptions, PinchState>): PinchInteractions {
   const contacts = new Map<number, Contact>();
   let session: Session | null = null;
+  let { guides } = IDLE_PINCH;
+
+  const report = (state: PinchState) => {
+    guides = state.guides;
+    setState(state);
+  };
 
   const emit = (s: Session, phase: TransactionPhase, frame: Frame) => {
     options().onTransaction?.({
@@ -85,12 +131,16 @@ export function createPinchController({
     });
   };
 
-  const compute = (s: Session): Frame =>
-    s.moved ? pinch(s.base, s.start, locate(s.contacts, s.matrix), options().constraints) : s.base;
+  const compute = (s: Session): SnapResult => {
+    if (!s.moved) return { frame: s.base, guides: [] };
+    const current = options();
+    const pinched = pinch(s.base, s.start, locate(s.contacts, s.matrix), current.constraints);
+    return snapPinched(s, pinched, current);
+  };
 
   const begin = (s: Session) => {
     s.isOpen = true;
-    setIsActive(true);
+    report({ isActive: true, guides });
     emit(s, 'start', s.base);
   };
 
@@ -106,10 +156,13 @@ export function createPinchController({
     if (!s) return;
     s.raf = 0;
     if (!s.isOpen) startFromLatestFrame(s);
-    const frame = compute(s);
-    if (framesEqual(frame, s.written)) return;
+    const { frame, guides: nextGuides } = compute(s);
+    const hasMoved = !framesEqual(frame, s.written);
+    if (!hasMoved && (!s.isOpen || sameGuides(nextGuides, guides))) return;
     if (!s.isOpen) begin(s);
     if (session !== s) return;
+    report({ isActive: true, guides: nextGuides });
+    if (!hasMoved) return;
     s.written = frame;
     options().onChange(frame);
     if (session === s) emit(s, 'update', frame);
@@ -130,11 +183,11 @@ export function createPinchController({
     session = null;
     for (const contact of s.contacts) contact.ignored = true;
     if (!s.isOpen) startFromLatestFrame(s);
-    const frame = phase === 'cancel' ? s.initial : compute(s);
+    const frame = phase === 'cancel' ? s.initial : compute(s).frame;
     if (!s.isOpen && framesEqual(frame, s.written)) return;
     if (!s.isOpen) begin(s);
     if (!framesEqual(frame, s.written)) options().onChange(frame);
-    setIsActive(false);
+    report(IDLE_PINCH);
     emit(s, phase, frame);
   };
 

@@ -1,6 +1,7 @@
 packages:
   - packages/*
   - examples/*
+  - '!examples/vue'
   - compat/*
 allowBuilds:
   esbuild: true

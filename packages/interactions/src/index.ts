@@ -3,7 +3,14 @@ export { IDLE_DRAW, createDrawController } from './draw';
 export type { DrawConstraints, DrawInteractions, DrawOptions, DrawState } from './draw';
 export type { FocusInput, KeyInput, PointerInput } from './events';
 export { EMPTY_FRAME, IDLE_FRAME, allowedOperations, createFrameController } from './frame';
-export type { FrameInteractions, FrameOptions, FrameState, KeyboardSteps } from './frame';
+export type {
+  FrameInteractions,
+  FrameOptions,
+  FrameState,
+  KeyboardSteps,
+  Transform,
+  TransformOptions,
+} from './frame';
 export {
   IDLE_GROUP,
   boundsOfMembers,
@@ -23,6 +30,8 @@ export type {
   Rearrange,
 } from './group';
 export type { Inertia } from './inertia';
+export { createHistory, IDLE_HISTORY } from './history';
+export type { HistoryInteractions, HistoryOptions, HistoryState } from './history';
 export { labelGuides } from './guides';
 export { idOf } from './identity';
 export type { IdOption } from './identity';
@@ -35,8 +44,8 @@ export type {
   WarpTransaction,
 } from 'frameable-core';
 export { roomForHandles } from './handles';
-export { createPinchController } from './pinch';
-export type { InterruptedController, PinchInteractions, PinchOptions } from './pinch';
+export { IDLE_PINCH, createPinchController } from './pinch';
+export type { InterruptedController, PinchInteractions, PinchOptions, PinchState } from './pinch';
 export { createSelectionController } from './selection';
 export type { SelectionInteractions, SelectionOptions } from './selection';
 export {

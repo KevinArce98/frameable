@@ -1,5 +1,5 @@
-import type { Constraints, Frame, Transaction } from 'frameable-core';
-import { createPinchController } from 'frameable-interactions';
+import type { Constraints, Frame, Guide, Snapper, Transaction } from 'frameable-core';
+import { IDLE_PINCH, createPinchController } from 'frameable-interactions';
 import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
 import { cancelWhenInterrupted } from './lifecycle';
@@ -16,6 +16,8 @@ export type UsePinchOptions = {
   onChange: (frame: Frame) => void;
   onTransaction?: ((transaction: Transaction) => void) | undefined;
   constraints?: MaybeRefOrGetter<Constraints | undefined>;
+  snap?: MaybeRef<Snapper | Snapper[] | undefined>;
+  snapThreshold?: MaybeRefOrGetter<number | undefined>;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
   controller?: PinchController | readonly PinchController[] | undefined;
   surface?: SurfaceOption;
@@ -31,13 +33,14 @@ export type PinchProps = {
 
 export type UsePinchResult = {
   isActive: ComputedRef<boolean>;
+  guides: ComputedRef<Guide[]>;
   cancel: () => void;
   getPinchProps: () => PinchProps;
 };
 
 export function usePinch(options: UsePinchOptions): UsePinchResult {
   const frame = computed(() => ({ ...toValue(options.frame) }));
-  const isActive = shallowRef(false);
+  const state = shallowRef(IDLE_PINCH);
   const controllers = [options.controller ?? []].flat();
   const controller = createPinchController({
     options: () => ({
@@ -45,6 +48,8 @@ export function usePinch(options: UsePinchOptions): UsePinchResult {
       onChange: options.onChange,
       onTransaction: options.onTransaction,
       constraints: toValue(options.constraints),
+      snap: unref(options.snap),
+      snapThreshold: toValue(options.snapThreshold),
       disabled: toValue(options.disabled),
       controllers: controllers.map(({ cancel, transaction }) => ({
         cancel,
@@ -53,14 +58,15 @@ export function usePinch(options: UsePinchOptions): UsePinchResult {
     }),
     surface: useSurfaceGetter(options.surface),
     setState: next => {
-      isActive.value = next;
+      state.value = next;
     },
   });
   const { cancel } = controller;
   cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
 
   return {
-    isActive: computed(() => isActive.value),
+    isActive: computed(() => state.value.isActive),
+    guides: computed(() => state.value.guides),
     cancel,
     getPinchProps: () => ({
       onPointerdownCapture: controller.pointerDownCapture,

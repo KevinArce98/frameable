@@ -23,12 +23,13 @@ import {
   useAnnouncer,
   useDraw,
   useGroup,
+  useHistory,
   usePinch,
   useSelection,
   useViewport,
 } from 'frameable';
 import type { GroupUpdate, Rearrange, SurfaceHandle, WarpTransaction } from 'frameable';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { version } from '../../../packages/react/package.json';
 import { BOARD, Board } from './Board';
@@ -44,7 +45,9 @@ import {
   GithubIcon,
   MinusIcon,
   PlusIcon,
+  RedoIcon,
   ResetIcon,
+  UndoIcon,
 } from './icons';
 import {
   ARTBOARD,
@@ -67,6 +70,7 @@ const FIT = { padding: 64, duration: 240 };
 
 export function App() {
   const [items, setItems] = useState(initialItems);
+  const history = useHistory({ value: items, onChange: setItems });
   const [selected, setSelected] = useState<string[]>(['card']);
   const [viewport, setViewport] = useState(HOME);
   const [cssZoom, setCssZoom] = useState(false);
@@ -101,6 +105,19 @@ export function App() {
   });
   const { announce, onTransaction: announceTransaction, getLiveRegionProps } = useAnnouncer();
 
+  const { undo, redo, canUndo, canRedo, onTransaction: remember } = history;
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const isTyping = event.target instanceof HTMLInputElement;
+      if (isTyping || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
+      event.preventDefault();
+      if (event.shiftKey) redo();
+      else undo();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [undo, redo]);
+
   const record = useCallback((entry: LogEntry) => {
     if (entry.phase === 'update') return;
     setDragging(entry.phase === 'start' && entry.source === 'pointer');
@@ -111,18 +128,20 @@ export function App() {
     (t: Transaction) => {
       announceTransaction(t);
       if (t.kind === 'pinch') setLivePinch(t.phase === 'start' || t.phase === 'update' ? t : null);
+      remember(t);
       record(t);
     },
-    [announceTransaction, record]
+    [announceTransaction, remember, record]
   );
 
   const onWarpTransaction = useCallback(
     (t: WarpTransaction) => {
       const message = describeWarp(t);
       if (message) announce(message);
+      remember(t);
       record(t);
     },
-    [announce, record]
+    [announce, remember, record]
   );
 
   const onChange = useCallback((id: string, frame: Frame) => {
@@ -207,7 +226,7 @@ export function App() {
     if (current) onChange(current.id, frame);
   };
   const editCurrent = (changes: Partial<Frame>) => {
-    if (current) activities[current.id]?.transform(changes);
+    if (current) activities[current.id]?.transform(changes, { constrain: true });
   };
 
   const group = useGroup({
@@ -230,21 +249,13 @@ export function App() {
     surface,
     onDraw: frame => {
       const next = addShape(items, frame);
+      history.record();
       setItems(next);
       setSelected(next.slice(-1).map(({ id }) => id));
       setDrawing(false);
       announce('Shape added');
     },
   });
-
-  const guides = [
-    ...items.flatMap(item => activities[item.id]?.guides ?? []),
-    ...group.guides,
-    ...draw.guides,
-  ];
-  const copying = [group.transaction, ...items.map(({ id }) => activities[id]?.transaction)].find(
-    transaction => transaction?.duplicate
-  );
 
   const layerPinchOptions = {
     frame: current?.frame ?? EMPTY_FRAME,
@@ -253,13 +264,24 @@ export function App() {
     onTransaction,
     constraints,
   };
-  const pinch = usePinch({
+  const { guides: pinchGuides, getPinchProps } = usePinch({
     ...(multiple ? group.getPinchOptions() : layerPinchOptions),
+    snap: groupSnap,
     surface,
     ...(drawing ? { disabled: true } : {}),
   });
 
-  const surfaceProps = sel.getSurfaceProps(draw.getDrawProps(pinch.getPinchProps()));
+  const guides = [
+    ...items.flatMap(item => activities[item.id]?.guides ?? []),
+    ...group.guides,
+    ...draw.guides,
+    ...pinchGuides,
+  ];
+  const copying = [group.transaction, ...items.map(({ id }) => activities[id]?.transaction)].find(
+    transaction => transaction?.duplicate
+  );
+
+  const surfaceProps = sel.getSurfaceProps(draw.getDrawProps(getPinchProps()));
 
   const trackPointer = (event: PointerEvent<HTMLDivElement>) => {
     const matrix = surface.current?.getMatrix();
@@ -327,6 +349,26 @@ export function App() {
           >
             <DrawIcon />
           </button>
+          <div className="zoom" role="group" aria-label="History">
+            <button
+              type="button"
+              className="btn btn--icon"
+              onClick={undo}
+              disabled={!canUndo}
+              aria-label="Undo"
+            >
+              <UndoIcon />
+            </button>
+            <button
+              type="button"
+              className="btn btn--icon"
+              onClick={redo}
+              disabled={!canRedo}
+              aria-label="Redo"
+            >
+              <RedoIcon />
+            </button>
+          </div>
           <div className="zoom" role="group" aria-label="Viewport zoom">
             <button
               type="button"

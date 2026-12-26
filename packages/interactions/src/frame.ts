@@ -2,19 +2,18 @@ import {
   addSample,
   applyBounds,
   center,
+  constrain,
   frameDelta,
-  groupBounds,
   localToSurface,
   mirroredHandle,
   move,
   pointerAngle,
   resize,
   rotate,
-  runSnappers,
   screenToSurface,
   skew,
 } from 'frameable-core';
-import { framesEqual, satisfiesConstraints } from 'frameable-core/internal';
+import { framesEqual } from 'frameable-core/internal';
 import type {
   Axis,
   Constraints,
@@ -54,6 +53,7 @@ import type { Inertia } from './inertia';
 import { createPendingWrite } from './pendingWrite';
 import { claimPointer } from './pointerClaims';
 import { followStrayPointer } from './strayPointer';
+import { crossAxisOf, sameGuides, snapWithin, thresholdIn } from './snapping';
 import type { Host, SurfaceHandle } from './surface';
 import { nextTransactionId } from './transactionId';
 
@@ -80,6 +80,10 @@ export type FrameOptions = {
   inertia?: Inertia | undefined;
 };
 
+export type TransformOptions = { constrain?: boolean | undefined };
+
+export type Transform = (changes: Partial<Frame>, options?: TransformOptions) => void;
+
 export type FrameState = { transaction: Transaction | null; guides: Guide[] };
 
 export type FrameInteractions = {
@@ -89,7 +93,7 @@ export type FrameInteractions = {
   pointerCancel: (event: PointerInput) => void;
   keyDown: (event: KeyInput) => void;
   blur: (event: FocusInput) => void;
-  transform: (changes: Partial<Frame>) => void;
+  transform: Transform;
   cancel: () => void;
   isLive: () => boolean;
 };
@@ -249,34 +253,6 @@ function rotateWithin(
   });
 }
 
-function withoutSnapOn(axis: Axis, snapped: SnapResult, unsnapped: Frame): SnapResult {
-  return {
-    frame: { ...snapped.frame, [axis]: unsnapped[axis] },
-    guides: snapped.guides.filter(guide => guide.axis !== axis),
-  };
-}
-
-function keepAllowedSnap(
-  snapped: SnapResult,
-  unsnapped: Frame,
-  kind: Operation,
-  constraints: Constraints | undefined,
-  lockedRatio: number | undefined
-): SnapResult {
-  const { bounds, ...sizeLimits } = constraints ?? {};
-  const reach = bounds && groupBounds([{ ...bounds, rotation: 0 }, unsnapped]);
-  const limits = { ...(kind === 'resize' ? sizeLimits : {}), ...(reach ? { bounds: reach } : {}) };
-  const candidates = [snapped];
-  if (kind === 'move')
-    candidates.push(withoutSnapOn('x', snapped, unsnapped), withoutSnapOn('y', snapped, unsnapped));
-  return (
-    candidates.find(({ frame }) => satisfiesConstraints(frame, limits, lockedRatio)) ?? {
-      frame: unsnapped,
-      guides: [],
-    }
-  );
-}
-
 function nextMultiple(value: number, step: number, direction: number): number {
   const ratio = value / step;
   const noise = 1e-6;
@@ -295,22 +271,6 @@ export function allowedOperations(
     : ALL_OPERATIONS.filter(operation => allowList.includes(operation));
 }
 
-function sameGuides(a: readonly Guide[], b: readonly Guide[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every(({ axis, position, from, to, kind }, index) => {
-      const other = b[index];
-      return (
-        axis === other?.axis &&
-        position === other.position &&
-        from === other.from &&
-        to === other.to &&
-        kind === other.kind
-      );
-    })
-  );
-}
-
 function dominantAxis({ x, y }: Point): Axis {
   return Math.abs(x) >= Math.abs(y) ? 'x' : 'y';
 }
@@ -322,7 +282,7 @@ function alongSides(frame: Frame, local: Point): Point {
 }
 
 function resultAt(s: PointerSession, point: Point, options: FrameOptions): SnapResult {
-  const { constraints, snap, snapThreshold = 4, modifiers: modifiersEnabled = true } = options;
+  const { constraints, snap, snapThreshold, modifiers: modifiersEnabled = true } = options;
   const modifiers = modifiersEnabled ? s.modifiers : NO_MODIFIERS;
   const delta = { x: point.x - s.start.x, y: point.y - s.start.y };
   const moveAxis = constraints?.axis ?? (modifiers.shift ? dominantAxis(delta) : undefined);
@@ -347,21 +307,21 @@ function resultAt(s: PointerSession, point: Point, options: FrameOptions): SnapR
     const step = modifiers.shift ? 15 : constraints?.rotationStep;
     frame = rotateWithin(s.initial, to, constraints, step);
   }
-  if (modifiers.meta || modifiers.ctrl) return { frame, guides: [] };
-  const scale = Math.hypot(s.matrix.a, s.matrix.b) || 1;
-  const result = runSnappers(frame, snap, {
-    kind: s.kind,
-    ...(s.handle ? { handle: mirroredHandle(s.handle, s.initial, frame) } : {}),
-    threshold: snapThreshold / scale,
-    source: 'pointer',
-    modifiers,
-    initial: s.initial,
-    ...(lockedRatio === undefined ? {} : { aspectRatio: lockedRatio }),
+  const { handle, kind, initial } = s;
+  return snapWithin(frame, {
+    snap,
+    constraints,
+    lockedAxis: kind === 'move' ? crossAxisOf(moveAxis) : undefined,
+    ctx: {
+      kind,
+      ...(handle ? { handle: mirroredHandle(handle, initial, frame) } : {}),
+      threshold: thresholdIn(s.matrix, snapThreshold),
+      source: 'pointer',
+      modifiers,
+      initial,
+      ...(lockedRatio === undefined ? {} : { aspectRatio: lockedRatio }),
+    },
   });
-  if (result.frame === frame) return result;
-  const lockedAxis = moveAxis === 'x' ? 'y' : 'x';
-  const snapped = s.kind === 'move' && moveAxis ? withoutSnapOn(lockedAxis, result, frame) : result;
-  return keepAllowedSnap(snapped, frame, s.kind, constraints, lockedRatio);
 }
 
 export function createFrameController({
@@ -644,12 +604,15 @@ export function createFrameController({
     emit(transactionOf(s, 'end', frame));
   };
 
-  const transform = (changes: Partial<Frame>) => {
+  const transform: Transform = (changes, { constrain: isConstrained = false } = {}) => {
     const live = session;
-    if (options().disabled || live?.source === 'pointer') return;
+    const { disabled, constraints } = options();
+    if (disabled || live?.source === 'pointer') return;
     const current = latestFrame();
     const initial = withOptionalFieldsOf({ ...current, ...changes }, current);
-    const frame = { ...initial, ...changes };
+    const frame = isConstrained
+      ? constrain(initial, changes, constraints)
+      : { ...initial, ...changes };
     if (framesEqual(initial, frame)) return;
     if (live) finish('end');
     const kind = kindOfChange(frameDelta(initial, frame));

@@ -8,6 +8,7 @@ export type {
   UseFrameResult,
   FrameController,
   KeyboardSteps,
+  TransformOptions,
   PointerProps,
   KeyboardProps,
 } from './useFrame';
@@ -56,5 +57,7 @@ export type {
 export { describeSort, describeTransaction, describeWarp } from 'frameable-interactions';
 export { useWarp } from './useWarp';
 export type { CornerProps, UseWarpOptions, UseWarpResult, WarpTransaction } from './useWarp';
+export { useHistory } from './useHistory';
+export type { UseHistoryOptions, UseHistoryResult } from './useHistory';
 export { usePinch } from './usePinch';
 export type { UsePinchOptions, UsePinchResult, PinchController, PinchProps } from './usePinch';
