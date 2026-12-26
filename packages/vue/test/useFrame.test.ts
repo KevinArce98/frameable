@@ -264,6 +264,7 @@ describe('useFrame interrupted', () => {
     const removed = vi.spyOn(window, 'removeEventListener');
     const { box } = await dragging();
     pointer(box, 'up', 30, 0);
+    await new Promise(resolve => setTimeout(resolve));
     const signalOf = (options: unknown) => (options as AddEventListenerOptions | undefined)?.signal;
     const typesOf = (calls: unknown[][]) => calls.map(([type]) => type).sort();
     const withSignal = added.mock.calls.filter(([, , options]) => signalOf(options));
