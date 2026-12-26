@@ -173,6 +173,38 @@ it('starts a marquee on a frame that is disabled, not on one that is not', () =>
   ]);
 });
 
+it('does not take a press whose release got lost for a click', () => {
+  let selected = ['a'];
+  const controller = createSelectionController({
+    options: () => ({
+      items,
+      selected,
+      getFrame: item => item.frame,
+      onChange: ids => {
+        selected = ids;
+      },
+    }),
+    surface: () => screenSurface,
+    setState: () => undefined,
+  });
+  const canvas = document.body.appendChild(
+    elementWith({
+      pointerdown: controller.pointerDown,
+      pointerup: controller.pointerUp,
+      keydown: controller.keyDown,
+    })
+  );
+  const press = { pointerType: 'touch', isPrimary: true, buttons: 1 };
+  pointer(canvas, 'down', 300, 300, { ...press, pointerId: 1 });
+  pointer(canvas, 'down', 300, 300, { ...press, pointerId: 2, shiftKey: true });
+  expect(selected).toEqual(['a']);
+  expect(key(canvas, 'a', { ctrlKey: true }).defaultPrevented).toBe(false);
+  pointer(canvas, 'up', 300, 300, { ...press, pointerId: 2, shiftKey: true });
+  expect(selected).toEqual(['a']);
+  key(canvas, 'a', { ctrlKey: true });
+  expect(selected).toEqual(['a', 'b']);
+});
+
 describe('from the keyboard', () => {
   afterEach(() => document.body.replaceChildren());
 

@@ -12,8 +12,7 @@ import type {
 } from 'frameable-core';
 import { ARROWS } from './defaults';
 import { focusQuietly, viewOf } from './dom';
-import { createDrag } from './drag';
-import type { DragState } from './drag';
+import { createDrag, travelOf } from './drag';
 import { isOnPannedCanvas } from './edgePan';
 import { evenIfItThrows } from './evenIfItThrows';
 import {
@@ -27,6 +26,7 @@ import type { FocusInput, KeyInput, PointerInput } from './events';
 import { createHold, delayFor } from './hold';
 import type { Press } from './hold';
 import { idOf } from './identity';
+import { surfaceHolding } from './surface';
 import type { Host } from './surface';
 import { nextTransactionId } from './transactionId';
 
@@ -248,10 +248,9 @@ export function createSortableController<T>({
     delta && { ...start, x: start.x + delta.x, y: start.y + delta.y };
 
   const drag = createDrag({
-    surface,
     batch,
     dragThreshold: () => options().dragThreshold,
-    begin: ({ modifiers }: DragState) => {
+    begin: ({ modifiers }) => {
       const s = session;
       if (!s) return;
       const { lists, getFrame } = options();
@@ -261,26 +260,25 @@ export function createSortableController<T>({
       s.from = s.to = positionOf(s.itemId) ?? s.from;
       emit(s, 'start', s.initial, null);
     },
-    update: ({ delta, modifiers }: DragState) => {
+    update: state => {
       const s = session;
-      const frame = s && draggedFrame(s, delta);
+      const frame = s && draggedFrame(s, travelOf(state));
       if (!s || !frame) return;
       if (s.written && framesEqual(frame, s.written)) return;
       s.written = frame;
-      s.modifiers = modifiers;
+      s.modifiers = state.modifiers;
       const lists = place(s, droppedAt(s, frame));
       if (session === s) emit(s, 'update', lists, frame);
     },
-    finish: (phase, { delta, modifiers }) => {
+    finish: (phase, state) => {
       const s = session;
-      if (!s) return;
+      const frame = s && draggedFrame(s, travelOf(state));
       session = null;
-      if (!delta) return;
-      s.modifiers = modifiers;
-      const frame = draggedFrame(s, delta);
+      if (!s || !frame) return;
+      s.modifiers = state.modifiers;
       let { lists } = options();
       const settle = () => {
-        lists = place(s, phase === 'end' && frame ? droppedAt(s, frame) : s.from);
+        lists = place(s, phase === 'end' ? droppedAt(s, frame) : s.from);
       };
       evenIfItThrows(settle, () => {
         keepFocus(s);
@@ -319,18 +317,20 @@ export function createSortableController<T>({
 
   const lift = (item: T, event: Press, isHeld: boolean) => {
     hold.cancel();
+    drag.end();
     closeKeyboard('end');
     const s = open(item, 'pointer', event);
     if (!s) return;
     focusQuietly(event.currentTarget);
     session = s;
-    drag.start(event, isHeld);
+    const currentSurface = surfaceHolding(surface(), event.currentTarget as Element);
+    drag.start(event, { surface: currentSurface, isHeld });
   };
 
   const pointerDown = (item: T, event: PointerInput) => {
     const { disabled, interactiveSelector, pressDelay } = options();
-    if (disabled || drag.isLive() || !isMainPress(event) || startsOutside(event)) return;
-    if (hold.isWaiting() && !event.isPrimary) return;
+    if (disabled || !isMainPress(event) || startsOutside(event)) return;
+    if ((drag.isLive() || hold.isWaiting()) && !event.isPrimary) return;
     if (startsOnInteractive(event, interactiveSelector)) return;
     event.stopPropagation();
     const delay = delayFor(event, pressDelay);

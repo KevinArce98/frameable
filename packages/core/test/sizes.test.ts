@@ -21,8 +21,8 @@ describe('snapToSizes', () => {
   it('measures both frames, along the side that matches', () => {
     const { guides = [] } = snap(base, { ...resizing, handle: 'e' }) ?? {};
     expect(guides).toEqual([
-      { axis: 'x', position: 225, from: 0, to: 120, kind: 'size' },
-      { axis: 'x', position: 40, from: 300, to: 420, kind: 'size' },
+      { axis: 'x', position: 225, from: 0, to: 120, kind: 'size', frames: [card] },
+      { axis: 'x', position: 40, from: 300, to: 420, kind: 'size', frames: [card] },
     ]);
     expect(guides.map(guide => guideToStyle(guide))).toMatchObject([
       { left: 0, top: 224.5, width: 120, height: 1 },

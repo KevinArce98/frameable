@@ -33,6 +33,9 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
+      - name: Coverage
+        run: pnpm run coverage
+
       - name: Verify the examples of the documents
         run: pnpm run verify:docs
 

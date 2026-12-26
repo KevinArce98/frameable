@@ -22,6 +22,7 @@ function App() {
   return (
     <>
       <nav>
+        <h1>Examples</h1>
         {examples.map(({ name }) => (
           <a key={name} href={`#${name}`} aria-current={name === current ? 'page' : undefined}>
             {name}

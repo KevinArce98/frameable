@@ -129,7 +129,13 @@ export type SnapToFramesOptions = { edges?: boolean | undefined; centers?: boole
 
 type SideEnd = 0 | 1;
 
-export type Target = { position: number; from: number; to: number; side?: SideEnd };
+export type Target = {
+  position: number;
+  from: number;
+  to: number;
+  side?: SideEnd;
+  frame?: Frame;
+};
 
 export type Targets = Record<Axis, Target[]>;
 
@@ -151,8 +157,8 @@ function collectTargets(frames: readonly Frame[], options: SnapToFramesOptions):
       xs.push(box.x + box.width / 2);
       ys.push(box.y + box.height / 2);
     }
-    for (const position of xs) x.push({ position, from: box.y, to: box.y + box.height });
-    for (const position of ys) y.push({ position, from: box.x, to: box.x + box.width });
+    for (const position of xs) x.push({ position, from: box.y, to: box.y + box.height, frame });
+    for (const position of ys) y.push({ position, from: box.x, to: box.x + box.width, frame });
   }
   return { x, y };
 }
@@ -178,12 +184,14 @@ function guideFor(
 ): Guide {
   let from = Math.min(target.from, spanFrom);
   let to = Math.max(target.to, spanTo);
+  const frames = new Set<Frame>();
   for (const other of candidates) {
     if (Math.abs(other.position - target.position) > 1e-9) continue;
     from = Math.min(from, other.from);
     to = Math.max(to, other.to);
+    if (other.frame) frames.add(other.frame);
   }
-  return { axis, position: target.position, from, to };
+  return { axis, position: target.position, from, to, frames: [...frames] };
 }
 
 function guidesFor(

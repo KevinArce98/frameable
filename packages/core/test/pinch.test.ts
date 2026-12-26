@@ -3,6 +3,7 @@ import { aabb, center, normalizeAngle, pinch, surfaceToLocal } from '../src';
 import { framesEqual, rotatePoint } from '../src/geometry';
 import { satisfiesConstraints } from '../src/constraints';
 import type { Frame, PointPair } from '../src';
+import { seededRandom } from './random';
 
 const frame: Frame = { x: 100, y: 100, width: 100, height: 50, rotation: 0 };
 const middle = center(frame);
@@ -10,14 +11,6 @@ const middle = center(frame);
 function fingers(distance: number, angle = 0, x = middle.x, y = middle.y): PointPair {
   const place = (offset: number) => rotatePoint({ x: x + offset, y }, { x, y }, angle);
   return [place(-distance / 2), place(distance / 2)];
-}
-
-function seededRandom(seed: number): (min: number, max: number) => number {
-  let state = seed;
-  return (min, max) => {
-    state = (state * 48271) % 2147483647;
-    return min + (state / 2147483647) * (max - min);
-  };
 }
 
 function expectCenter(actual: Frame, x: number, y: number) {

@@ -6,7 +6,7 @@ import type { Axis, Frame, Guide, SnapContext, Snapper, SnapResult } from './typ
 
 type Span = readonly [start: number, end: number];
 
-type Box = Record<Axis, Span>;
+type Box = Record<Axis, Span> & { frame?: Frame };
 
 type Side = 'before' | 'after';
 
@@ -79,6 +79,7 @@ function neighborhoodOf(candidate: Box, boxes: Box[], axis: Axis) {
         from: previous[axis][1],
         to: current[axis][0],
         kind: 'gap',
+        frames: [previous, current].flatMap(({ frame }) => frame ?? []),
       });
     });
     return guides;
@@ -159,7 +160,7 @@ function snapResizeToSpacing(candidate: Frame, ctx: SnapContext, boxes: Box[]): 
 }
 
 export function snapToSpacing(frames: readonly Frame[]): Snapper {
-  const boxesOnce = once(() => frames.map(toBox));
+  const boxesOnce = once(() => frames.map((frame): Box => ({ ...toBox(frame), frame })));
   return (candidate, ctx) => {
     if ((ctx.source ?? 'pointer') !== 'pointer') return null;
     if (ctx.kind === 'resize') return snapResizeToSpacing(candidate, ctx, boxesOnce());

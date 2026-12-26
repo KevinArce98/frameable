@@ -44,6 +44,7 @@ describe('useWarp', () => {
     pointer(corner('se'), 'down', 0, 0);
     pointer(corner('se'), 'move', 9, 0);
     expect(result.isActive.value).toBe(true);
+    expect(result.transaction.value).toMatchObject({ phase: 'start', corner: 'se' });
     pointer(corner('se'), 'up', 40, 20);
     expect(warp.value).toEqual({ se: { x: 0.2, y: 0.2 } });
     expect(result.isActive.value).toBe(false);

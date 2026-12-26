@@ -66,11 +66,11 @@ export type { SurfaceHandle } from './surface';
 export { CORNER_LABELS, createWarpController, describeWarp } from './warp';
 export type { WarpInteractions, WarpOptions } from './warp';
 export { createViewportController, panStateFor } from './viewport';
+export type { ViewportInteractions } from './viewport';
 export type {
   AnimationOptions,
   PanOnDrag,
   PanState,
-  ViewportInteractions,
   ViewportOptions,
   WheelMode,
-} from './viewport';
+} from './viewportOptions';

@@ -2,7 +2,6 @@ import { combineSelection, marqueeFrame, screenToSurface, selectInMarquee } from
 import { framesEqual, toggleSelection } from 'frameable-core/internal';
 import type {
   Frame,
-  Matrix,
   Modifiers,
   Point,
   SelectionMode,
@@ -11,27 +10,22 @@ import type {
   TransactionSource,
   Viewport,
 } from 'frameable-core';
-import { onNextFrame } from './batch';
-import { swallowClickAfter } from './clicks';
 import { DRAG_THRESHOLD } from './defaults';
 import { elementsInside, focusQuietly, viewOf } from './dom';
-import { startEdgePan } from './edgePan';
+import { createDrag } from './drag';
+import type { DragState } from './drag';
 import {
   ITEM_ATTRIBUTE,
   NO_MODIFIERS,
   LIVE_CONTROL,
   clientPoint,
   distance,
-  isHovering,
   isMainPress,
   readModifiers,
   shortcutKey,
   startsOnInteractive,
   startsOutside,
-  tryCapture,
-  tryRelease,
 } from './events';
-import { followStrayPointer } from './strayPointer';
 import type { KeyInput, PointerInput } from './events';
 import { evenIfItThrows } from './evenIfItThrows';
 import { idOf } from './identity';
@@ -72,25 +66,11 @@ export type SelectionInteractions = {
   cancel: () => void;
 };
 
+type PressDetails = { isOnFrame: boolean; modifiers: Modifiers };
+
 type Session = {
   id: string;
-  pointerId: number;
-  target: Element;
-  surface: SurfaceHandle;
-  matrix: Matrix;
-  startScreen: Point;
-  start: Point;
-  client: Point;
   base: readonly string[];
-  active: boolean;
-  isOnFrame: boolean;
-  down: Modifiers;
-  latest: { point: Point; modifiers: Modifiers };
-  stopEdgePan: () => void;
-  stopFollowing: () => void;
-  releaseClaim: () => void;
-  unsubscribe: () => void;
-  raf: number;
   written: { ids: readonly string[]; marquee: Frame | null };
 };
 
@@ -122,6 +102,7 @@ export function createSelectionController<T>({
   batch,
 }: Host<SelectionOptions<T>, Frame | null>): SelectionInteractions {
   let session: Session | null = null;
+  let lastPress: PressDetails | null = null;
   let pendingPress: AbortController | null = null;
   const pendingWrite = createPendingWrite<readonly string[], readonly string[]>();
 
@@ -143,10 +124,10 @@ export function createSelectionController<T>({
     marquee: Frame | null
   ) => options().onTransaction?.({ ...details, kind: 'select', phase, selected, marquee });
 
-  const changeOf = ({ id, base, latest }: Session): Change => ({
+  const changeOf = ({ id, base }: Session, { modifiers }: DragState): Change => ({
     id,
     initial: base,
-    modifiers: latest.modifiers,
+    modifiers,
     source: 'pointer',
   });
 
@@ -166,12 +147,14 @@ export function createSelectionController<T>({
 
   const adds = (shift: boolean): boolean => shift || Boolean(options().additive);
 
-  const resolve = (s: Session): { ids: string[]; frame: Frame } => {
+  const resolve = (
+    { base }: Session,
+    { start, point, modifiers: { shift, alt } }: DragState
+  ): { ids: string[]; frame: Frame } => {
     const { items, getFrame, getId, mode } = options();
-    const frame = marqueeFrame(s.start, s.latest.point);
+    const frame = marqueeFrame(start, point ?? start);
     const hits = selectInMarquee(items, frame, getFrame, mode).map(item => idOf(item, getId));
-    const { shift, alt } = s.latest.modifiers;
-    return { ids: combineSelection(s.base, hits, { shift: adds(shift), alt }), frame };
+    return { ids: combineSelection(base, hits, { shift: adds(shift), alt }), frame };
   };
 
   const surfaceAround = (element: Element): SurfaceHandle => {
@@ -195,165 +178,75 @@ export function createSelectionController<T>({
     if (!sameIds(ids, previous)) change(ids);
   };
 
-  const flush = () => {
+  const begin = (state: DragState) => {
+    const base = currentSelection();
+    session = { id: nextTransactionId(), base, written: { ids: base, marquee: null } };
+    emit(changeOf(session, state), 'start', base, null);
+  };
+
+  const update = (state: DragState) => {
     const s = session;
     if (!s) return;
-    if (s.raf) viewOf(s.target).cancelAnimationFrame(s.raf);
-    s.raf = 0;
-    const { ids, frame } = resolve(s);
+    const { ids, frame } = resolve(s, state);
     const { ids: previousIds, marquee } = s.written;
     if (marquee && framesEqual(marquee, frame) && sameIds(ids, previousIds)) return;
     setMarquee(frame);
     write(s, ids, frame);
-    if (session === s) emit(changeOf(s), 'update', ids, frame);
+    if (session === s) emit(changeOf(s, state), 'update', ids, frame);
   };
 
-  const schedule = (s: Session) => {
-    if (s.active && !s.raf) s.raf = onNextFrame(viewOf(s.target), flush, batch);
+  const click = ({ start }: DragState) => {
+    if (!lastPress) return;
+    const { isOnFrame, modifiers } = lastPress;
+    if (adds(modifiers.shift) || modifiers.alt) return;
+    changeAtOnce(isOnFrame ? topmostAt(start) : [], 'pointer', modifiers);
   };
 
-  const moveUnderPointer = (s: Session, matrix: Matrix) => {
-    s.matrix = matrix;
-    s.latest = { ...s.latest, point: screenToSurface(s.client, matrix) };
-  };
-
-  const remeasure = () => {
+  const finish = (phase: 'end' | 'cancel', state: DragState) => {
     const s = session;
-    if (!s) return;
-    moveUnderPointer(s, s.surface.getMatrix());
-    schedule(s);
-  };
-
-  const finish = (phase: 'end' | 'cancel') => {
-    const s = session;
-    if (!s) return;
-    const view = viewOf(s.target);
-    if (s.raf) view.cancelAnimationFrame(s.raf);
-    view.removeEventListener('keydown', onWindowKey, true);
-    view.removeEventListener('keyup', onWindowKey, true);
-    s.stopEdgePan();
-    s.stopFollowing();
-    s.releaseClaim();
-    s.unsubscribe();
     session = null;
-    tryRelease(s.target, s.pointerId);
-    if (!s.active) {
-      if (phase === 'end' && !adds(s.down.shift) && !s.down.alt)
-        changeAtOnce(s.isOnFrame ? topmostAt(s.start) : [], 'pointer', s.down);
+    if (!s) {
+      if (phase === 'end') click(state);
       return;
     }
     setMarquee(null);
-    const { ids, frame } = phase === 'end' ? resolve(s) : { ids: [...s.base], frame: null };
+    const { ids, frame } = phase === 'end' ? resolve(s, state) : { ids: [...s.base], frame: null };
     evenIfItThrows(
       () => write(s, ids, frame),
-      () => emit(changeOf(s), phase, ids, frame)
+      () => emit(changeOf(s, state), phase, ids, frame)
     );
   };
 
-  const onWindowKey = (event: KeyboardEvent) => {
-    const s = session;
-    if (!s) return;
-    if (event.type === 'keydown' && event.key === 'Escape') {
-      event.preventDefault();
-      return finish('cancel');
-    }
-    const next = readModifiers(event);
-    const { point, modifiers: previous } = s.latest;
-    if (next.shift === previous.shift && next.alt === previous.alt) return;
-    s.latest = { point, modifiers: next };
-    schedule(s);
-  };
+  const drag = createDrag({
+    batch,
+    dragThreshold: () => options().dragThreshold,
+    hasOwnHandlers: true,
+    capturesAt: 'threshold',
+    claim: { isPress: true },
+    ignoresMove: event => event.defaultPrevented,
+    begin,
+    update,
+    finish,
+  });
 
   const pointerDown = (event: PointerInput) => {
-    const { disabled, selected, interactiveSelector } = options();
+    const { disabled, interactiveSelector } = options();
     if (disabled || !isMainPress(event) || startsOutside(event)) return;
-    if (session && !event.isPrimary) return;
+    if (drag.isLive() && !event.isPrimary) return;
     if (closestInside(event, `${ITEM}, ${LIVE_CONTROL}`)) return;
     if (startsOnInteractive(event, interactiveSelector)) return;
     event.preventDefault();
-    finish('cancel');
+    drag.end();
     const target = event.currentTarget as Element;
-    const view = viewOf(target);
     focusQuietly(target);
-    const currentSurface = surfaceAround(target);
-    const matrix = currentSurface.getMatrix();
-    const startScreen = clientPoint(event);
-    const start = screenToSurface(startScreen, matrix);
-    const modifiers = readModifiers(event);
-    view.addEventListener('keydown', onWindowKey, true);
-    view.addEventListener('keyup', onWindowKey, true);
-    const s: Session = {
-      id: nextTransactionId(),
-      pointerId: event.pointerId,
-      target,
-      surface: currentSurface,
-      matrix,
-      startScreen,
-      start,
-      client: startScreen,
-      base: selected,
-      active: false,
+    lastPress = {
       isOnFrame: closestInside(event, CONTROL) !== null,
-      down: modifiers,
-      latest: { point: start, modifiers },
-      stopEdgePan: () => undefined,
-      stopFollowing: followStrayPointer(target, event.pointerId, {
-        move: unlessPrevented(pointerMove),
-        up: pointerUp,
-        cancel: pointerCancel,
-      }),
-      releaseClaim: claimPointer(event.pointerId, {
-        cancel: () => finish('cancel'),
-        isPress: true,
-      }),
-      unsubscribe: currentSurface.subscribe(remeasure),
-      raf: 0,
-      written: { ids: selected, marquee: null },
+      modifiers: readModifiers(event),
     };
-    session = s;
+    drag.start(event, { surface: surfaceAround(target) });
   };
 
   const dragThreshold = () => options().dragThreshold ?? DRAG_THRESHOLD;
-
-  const track = (event: PointerInput): Session | null => {
-    const s = session;
-    if (!s || event.pointerId !== s.pointerId) return null;
-    s.client = clientPoint(event);
-    s.latest = { point: screenToSurface(s.client, s.matrix), modifiers: readModifiers(event) };
-    const traveled = distance(s.startScreen, s.client);
-    if (!s.active && traveled > 0 && traveled >= dragThreshold()) {
-      s.active = true;
-      s.base = currentSelection();
-      s.written = { ids: s.base, marquee: null };
-      swallowClickAfter(event, s.target);
-      tryCapture(s.target, s.pointerId);
-      s.stopEdgePan = startEdgePan(s.surface, {
-        start: s.startScreen,
-        client: () => s.client,
-        batch,
-        follow: matrix => {
-          moveUnderPointer(s, matrix);
-          flush();
-        },
-      });
-      emit(changeOf(s), 'start', s.base, null);
-    }
-    return session === s ? s : null;
-  };
-
-  const pointerMove = (event: PointerInput) => {
-    if (event.pointerId === session?.pointerId && isHovering(event)) return finish('end');
-    const s = track(event);
-    if (s) schedule(s);
-  };
-
-  const pointerUp = (event: PointerInput) => {
-    if (track(event)) finish('end');
-  };
-
-  const pointerCancel = (event: PointerInput) => {
-    if (event.pointerId === session?.pointerId) finish('cancel');
-  };
 
   const claimPress = (pointerId: number, onPan?: () => void) => {
     const press = new AbortController();
@@ -485,7 +378,7 @@ export function createSelectionController<T>({
 
   const keyDown = (event: KeyInput) => {
     const { disabled, interactiveSelector } = options();
-    if (disabled || session || startsOutside(event)) return;
+    if (disabled || drag.isLive() || startsOutside(event)) return;
     if (startsOnInteractive(event, interactiveSelector)) return;
     const { key } = event;
     if (key === 'Escape') return clearUnlessCancelling(event.currentTarget as Element);
@@ -503,17 +396,17 @@ export function createSelectionController<T>({
   return {
     pointerDownCapture: unlessPrevented(pointerDownCapture),
     pointerDown: unlessPrevented(pointerDown),
-    pointerMove: unlessPrevented(pointerMove),
-    pointerUp,
-    pointerCancel,
+    pointerMove: drag.pointerMove,
+    pointerUp: drag.pointerUp,
+    pointerCancel: drag.pointerCancel,
     itemPointerDownCapture,
     keyDown: unlessPrevented(keyDown),
-    remeasure,
+    remeasure: drag.remeasure,
     selectAll,
     clear,
     cancel: () => {
       pendingPress?.abort();
-      finish('cancel');
+      drag.cancel();
     },
   };
 }

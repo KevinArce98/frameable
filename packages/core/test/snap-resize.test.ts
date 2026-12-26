@@ -32,7 +32,7 @@ function distanceToSide(frame: Frame, guide: Guide): number {
 describe('snapToFrames on resize from the center', () => {
   it('moves both sides when the dragged one lands on a target', () => {
     const candidate: Frame = { x: 20, y: 120, width: 177, height: 40, rotation: 0 };
-    expect(snap(candidate, context('e', { alt: true }))).toEqual({
+    expect(snap(candidate, context('e', { alt: true }))).toMatchObject({
       frame: { ...candidate, x: 17, width: 183 },
       guides: [{ axis: 'x', position: 200, from: 100, to: 200 }],
     });
@@ -51,7 +51,7 @@ describe('snapToFrames on resize from the center', () => {
     const candidate: Frame = { x: 120, y: 53, width: 78, height: 50, rotation: 0 };
     const result = snap(candidate, context('se', { alt: true }))!;
     expect(result.frame).toEqual({ ...candidate, x: 118, y: 56, width: 82, height: 44 });
-    expect(result.guides).toEqual([
+    expect(result.guides).toMatchObject([
       { axis: 'x', position: 200, from: 56, to: 200 },
       { axis: 'y', position: 100, from: 118, to: 300 },
     ]);
@@ -63,7 +63,7 @@ describe('snapToFrames on resize with a locked ratio', () => {
     const candidate: Frame = { x: 20, y: 300, width: 177, height: 88.5, rotation: 0 };
     const result = snap(candidate, context('e', { ratio: 2 }))!;
     expect(result.frame).toEqual({ ...candidate, y: 299.25, width: 180, height: 90 });
-    expect(result.guides).toEqual([{ axis: 'x', position: 200, from: 100, to: 389.25 }]);
+    expect(result.guides).toMatchObject([{ axis: 'x', position: 200, from: 100, to: 389.25 }]);
   });
 
   it('ignores the sides that only grow as a side effect', () => {
@@ -104,7 +104,7 @@ describe('snapToFrames on resize with a locked ratio', () => {
     const candidate: Frame = { x: 120, y: 60, width: 78, height: 39, rotation: 0 };
     const result = snap(candidate, context('se', { ratio: 2 }))!;
     expect(result.frame).toEqual({ ...candidate, width: 80, height: 40 });
-    expect(result.guides).toEqual([
+    expect(result.guides).toMatchObject([
       { axis: 'x', position: 200, from: 60, to: 200 },
       { axis: 'y', position: 100, from: 120, to: 300 },
     ]);

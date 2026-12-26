@@ -63,7 +63,9 @@ export function snapToSizes(frames: readonly Frame[]): Snapper {
     const frame = resizeAround(candidate, anchor, width, height);
     const guidesOf = (side: Side) => {
       const reference = matches[side]?.reference;
-      return reference ? [frame, reference].flatMap(shown => guideAlong(shown, side)) : [];
+      if (!reference) return [];
+      const guides = [frame, reference].flatMap(shown => guideAlong(shown, side));
+      return guides.map(guide => ({ ...guide, frames: [reference] }));
     };
     return { frame, guides: [...guidesOf('width'), ...guidesOf('height')] };
   };

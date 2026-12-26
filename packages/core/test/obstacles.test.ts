@@ -15,6 +15,7 @@ import {
 import { framesEqual } from '../src/geometry';
 import { overlapsAny } from '../src/obstacles';
 import type { Frame } from '../src';
+import { seededRandom } from './random';
 
 const wall: Frame = { x: 200, y: 100, width: 100, height: 100, rotation: 0 };
 const box = (x: number, y: number, width = 40, height = 20, rotation = 0): Frame => ({
@@ -24,14 +25,6 @@ const box = (x: number, y: number, width = 40, height = 20, rotation = 0): Frame
   height,
   rotation,
 });
-
-function seededRandom(seed: number): (low: number, high: number) => number {
-  let state = seed;
-  return (low, high) => {
-    state = (state * 48271) % 2147483647;
-    return low + ((high - low) * state) / 2147483647;
-  };
-}
 
 describe('avoidFrames', () => {
   it('keeps a frame that overlaps nothing, also when it touches', () => {

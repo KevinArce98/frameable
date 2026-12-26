@@ -181,7 +181,7 @@ history.undo();
 | Size, min+gzip              | 41.7 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
 | Last release                | Dec 2026                        | Dec 2023                 | Dec 2026                       | Mar 2024              |
 
-Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 15.7 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
+Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 16.2 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
 
 Pick something else when it fits better:
 
@@ -204,13 +204,15 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` starts the demo, and `pnpm --filter example-react dev` the small examples. The Vue examples are outside the workspace and use the published `frameable-vue`: run `npm install` and `npm run dev` in `examples/vue`. Before you open a pull request, run `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test:run` and `pnpm verify:docs`, which compiles the examples of the documents.
+`pnpm dev` starts the demo. `pnpm --filter example-react dev` and `pnpm --filter example-vue dev` start the small examples. Before you open a pull request, run `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test:run` and `pnpm verify:docs`, which compiles the examples of the documents.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), because the release reads them. Until `1.0`, a breaking change (`feat!:`) publishes a new minor version.
 
+`pnpm test` runs the unit tests and repeats them while you edit. `pnpm coverage` runs them once, lists the lines that they miss and fails below a minimum. The tests in [`packages/core/test/properties`](packages/core/test/properties) try random frames. When one fails, it prints the smallest frame that breaks it and the seed to repeat the run.
+
 `pnpm test:compat` runs the tests of the bindings with the oldest versions they support, React 18.0 and Vue 3.3.
 
-`pnpm test:e2e` drives the demo in Chromium, Firefox and WebKit, and on two phones. Install the browsers once with `pnpm --filter demo exec playwright install`. Add `--project=chromium` to use only one.
+`pnpm test:e2e` drives the demo and the examples in Chromium, Firefox and WebKit, and the demo on two phones. It also looks for accessibility problems with axe. Install the browsers once with `pnpm --filter demo exec playwright install`. Add `--project=chromium` to use only one.
 
 `pnpm verify:size` compares the size of the packages with the one in the READMEs, after `pnpm build`. `pnpm bench` times the math with up to 10,000 frames.
 

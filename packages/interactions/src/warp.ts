@@ -10,12 +10,12 @@ import type {
 } from 'frameable-core';
 import { ARROWS } from './defaults';
 import { focusQuietly } from './dom';
-import { createDrag } from './drag';
-import type { DragState } from './drag';
+import { createDrag, travelOf } from './drag';
 import { evenIfItThrows } from './evenIfItThrows';
 import { NO_MODIFIERS, hasCommandKey, isMainPress, readModifiers, startsOutside } from './events';
 import type { KeyInput, PointerInput } from './events';
 import type { KeyboardSteps } from './frameOptions';
+import { surfaceHolding } from './surface';
 import type { Host } from './surface';
 import { nextTransactionId } from './transactionId';
 
@@ -109,44 +109,44 @@ export function createWarpController({
   };
 
   const drag = createDrag({
-    surface,
     batch,
     dragThreshold: () => options().dragThreshold,
-    begin: ({ modifiers }: DragState) => {
+    begin: ({ modifiers }) => {
       if (!session) return;
       session.initial = session.written = options().warp ?? NO_WARP;
       emit(session, 'start', session.initial, modifiers);
     },
-    update: ({ delta, modifiers }: DragState) => {
+    update: state => {
       const s = session;
       if (!s) return;
-      const warp = warpAt(s, delta);
+      const warp = warpAt(s, travelOf(state));
       if (sameWarp(warp, s.written)) return;
       s.written = warp;
       options().onChange(warp);
-      if (session === s) emit(s, 'update', warp, modifiers);
+      if (session === s) emit(s, 'update', warp, state.modifiers);
     },
-    finish: (phase, { delta, modifiers }) => {
+    finish: (phase, state) => {
       const s = session;
-      if (!s) return;
+      const travel = travelOf(state);
       session = null;
-      if (!delta) return;
-      const warp = phase === 'end' ? warpAt(s, delta) : s.initial;
+      if (!s || !travel) return;
+      const warp = phase === 'end' ? warpAt(s, travel) : s.initial;
       const settle = () => {
         if (!sameWarp(warp, s.written)) options().onChange(warp);
       };
-      evenIfItThrows(settle, () => emit(s, phase, warp, modifiers));
+      evenIfItThrows(settle, () => emit(s, phase, warp, state.modifiers));
     },
   });
 
   const pointerDown = (corner: Corner, event: PointerInput) => {
-    if (options().disabled || drag.isLive()) return;
+    if (options().disabled || (drag.isLive() && !event.isPrimary)) return;
     if (!isMainPress(event) || startsOutside(event)) return;
     event.preventDefault();
     event.stopPropagation();
+    drag.end();
     focusQuietly(event.currentTarget);
     session = open('pointer', corner);
-    drag.start(event);
+    drag.start(event, { surface: surfaceHolding(surface(), event.currentTarget as Element) });
   };
 
   const keyDown = (corner: Corner, event: KeyInput) => {

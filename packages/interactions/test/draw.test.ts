@@ -133,6 +133,12 @@ describe('a click with a default size', () => {
     expect(inside.drag([190, 190], [190, 190])).toEqual(frame(120, 160, 80, 40));
   });
 
+  it('draws nothing for a drag that the limits leave without a size', () => {
+    const { drag, onDraw } = setup({ defaultSize, constraints: { maxWidth: 0 } });
+    drag([0, 0], [50, 50]);
+    expect(onDraw).not.toHaveBeenCalled();
+  });
+
   it('draws once for a drag, and nothing after Escape or without a size', () => {
     const { drag, element, onDraw } = setup({ defaultSize });
     drag([0, 0], [50, 50]);
@@ -145,6 +151,103 @@ describe('a click with a default size', () => {
     plain.drag([5, 5], [5, 5]);
     expect(plain.onDraw).not.toHaveBeenCalled();
   });
+
+  it('draws again for a click that follows a drawing, or that slips below the threshold', () => {
+    const { drag } = setup({ defaultSize, dragThreshold: 20 });
+    expect(drag([0, 0], [50, 50])).toEqual(frame(0, 0, 50, 50));
+    expect(drag([10, 10], [25, 15])).toEqual(frame(10, 10, 80, 40));
+  });
+});
+
+describe('a minimum size', () => {
+  const defaultSize = { width: 80, height: 40 };
+
+  it('drops a drawing with a short side, on the screen, and does not preview it', async () => {
+    const { element, drag, onDraw, state } = setup({ minSize: 10, defaultSize }, 2);
+    pointer(element, 'down', 0, 0);
+    pointer(element, 'move', 200, 8);
+    await nextFrame();
+    expect(state()).toMatchObject({ isActive: true, frame: null });
+    pointer(element, 'move', 200, 10);
+    await nextFrame();
+    expect(state().frame).toEqual(frame(0, 0, 100, 5));
+    pointer(element, 'up', 200, 8);
+    expect(onDraw).not.toHaveBeenCalled();
+    expect(drag([0, 0], [10, 10])).toEqual(frame(0, 0, 5, 5));
+  });
+
+  it('drops a thin drawing, which is no click either', () => {
+    const { drag, onDraw } = setup({ minSize: 10, defaultSize });
+    drag([0, 0], [200, 4]);
+    drag([0, 0], [4, 200]);
+    drag([200, 4], [0, 0]);
+    drag([4, 200], [0, 0]);
+    expect(onDraw).not.toHaveBeenCalled();
+  });
+
+  it('goes by where the pointer went, not by what the limits and the grid make of it', () => {
+    const constraints = { minWidth: 30, minHeight: 30 };
+    const { drag, onDraw } = setup({ minSize: 10, constraints });
+    drag([0, 0], [6, 6]);
+    drag([0, 0], [200, 4]);
+    expect(onDraw).not.toHaveBeenCalled();
+    expect(drag([0, 0], [12, 12])).toEqual(frame(0, 0, 30, 30));
+    const onGrid = setup({ minSize: 10, defaultSize, snap: snapToGrid(100) });
+    expect(onGrid.drag([140, 140], [144, 144])).toEqual(frame(100, 100, 80, 40));
+    expect(onGrid.drag([140, 140], [260, 260])).toEqual(frame(100, 100, 200, 200));
+  });
+
+  it('counts the whole side with Alt, and the square with Shift', () => {
+    const { drag } = setup({ minSize: 10 });
+    expect(drag([50, 50], [56, 56], { altKey: true })).toEqual(frame(44, 44, 12, 12));
+    expect(drag([50, 50], [90, 52], { shiftKey: true })).toEqual(frame(50, 50, 40, 40));
+    const wide = setup({ minSize: 10, constraints: { aspectRatio: 2 } });
+    expect(wide.drag([0, 0], [40, 2])).toEqual(frame(0, 0, 40, 20));
+    const plain = setup({ minSize: 10, modifiers: false });
+    plain.drag([50, 50], [90, 52], { shiftKey: true });
+    expect(plain.onDraw).not.toHaveBeenCalled();
+  });
+
+  it('takes a slip of the pointer for a click', () => {
+    const { drag, onDraw } = setup({ minSize: 10, defaultSize });
+    expect(drag([20, 20], [26, 24])).toEqual(frame(20, 20, 80, 40));
+    expect(onDraw).toHaveBeenCalledOnce();
+    const plain = setup({ minSize: 10 });
+    plain.drag([20, 20], [26, 24]);
+    expect(plain.onDraw).not.toHaveBeenCalled();
+    const wide = setup({ minSize: 10, defaultSize, constraints: { aspectRatio: 4 } });
+    expect(wide.drag([20, 20], [22, 29])).toEqual(frame(20, 20, 80, 40));
+  });
+
+  it.each([1 / 3, 0.67, 1.1, 1.5, 3])('takes a drawing of exactly that size at zoom %s', zoom => {
+    for (let from = 0; from < 40; from += 1) {
+      const { drag } = setup({ minSize: 10, defaultSize }, zoom);
+      expect(drag([from, from], [from + 10, from + 10])?.width).toBeCloseTo(10 / zoom);
+    }
+  });
+
+  it('drops what the bounds, an obstacle or a snap leave too thin', () => {
+    const bounds = frame(0, 0, 100, 100);
+    const obstacles = [frame(46, 0, 50, 200)];
+    for (const [options, from] of [
+      [{ constraints: { bounds } }, 97],
+      [{ constraints: { obstacles } }, 40],
+      [{ snap: snapToFrames([frame(47, 300, 50, 50)]), snapThreshold: 8 }, 40],
+    ] as const) {
+      const { drag, onDraw } = setup({ minSize: 10, defaultSize, ...options });
+      drag([from, 20], [from + 14, 60]);
+      expect(onDraw).not.toHaveBeenCalled();
+    }
+  });
+
+  it('does not take a drawing that goes back to where it started for a click', async () => {
+    const { element, onDraw } = setup({ minSize: 10, defaultSize });
+    pointer(element, 'down', 0, 0);
+    pointer(element, 'move', 50, 50);
+    await nextFrame();
+    pointer(element, 'up', 4, 4);
+    expect(onDraw).not.toHaveBeenCalled();
+  });
 });
 
 it('is active from the first movement to the release, also while the frame is flat', async () => {
@@ -152,10 +255,54 @@ it('is active from the first movement to the release, also while the frame is fl
   pointer(element, 'down', 0, 0);
   expect(state().isActive).toBe(false);
   pointer(element, 'move', 50, 0);
+  expect(state().isActive).toBe(true);
   await nextFrame();
   expect(state()).toMatchObject({ isActive: true, frame: null });
   pointer(element, 'up', 50, 0);
   expect(state().isActive).toBe(false);
+});
+
+it('reports only what changes, the guides too', async () => {
+  let position = 40;
+  const { element, state } = setup({
+    snap: (candidate, { kind }) =>
+      kind === 'resize'
+        ? { frame: { ...candidate, width: 40, height: 40 }, guides: [{ axis: 'x', position }] }
+        : null,
+  });
+  pointer(element, 'down', 0, 0);
+  pointer(element, 'move', 41, 41);
+  await nextFrame();
+  const drawing = state();
+  expect(drawing.frame).toEqual(frame(0, 0, 40, 40));
+  pointer(element, 'move', 42, 42);
+  await nextFrame();
+  expect(state()).toBe(drawing);
+  position = 44;
+  pointer(element, 'move', 41, 41);
+  await nextFrame();
+  expect(state().guides).toEqual([{ axis: 'x', position: 44 }]);
+  pointer(element, 'up', 41, 41);
+});
+
+it('does not take a press whose release got lost for a click', () => {
+  const { element, onDraw } = setup({ defaultSize: { width: 80, height: 40 } });
+  pointer(element, 'down', 50, 60, { pointerType: 'mouse', buttons: 1 });
+  pointer(element, 'move', 90, 90, { pointerType: 'mouse', buttons: 0 });
+  pointer(element, 'move', 95, 90, { pointerType: 'mouse', buttons: 0 });
+  expect(onDraw).not.toHaveBeenCalled();
+});
+
+it('drops a drawing whose release got lost when the next press comes', async () => {
+  const { element, onDraw, state } = setup();
+  const press = { isPrimary: true, pointerType: 'touch' };
+  pointer(element, 'down', 0, 0, { ...press, pointerId: 1 });
+  pointer(element, 'move', 50, 50, { ...press, pointerId: 1 });
+  await nextFrame();
+  pointer(element, 'down', 100, 100, { ...press, pointerId: 2 });
+  expect(state()).toEqual(IDLE_DRAW);
+  pointer(element, 'up', 160, 140, { ...press, pointerId: 2 });
+  expect(onDraw).toHaveBeenCalledExactlyOnceWith(frame(100, 100, 60, 40));
 });
 
 it('draws over the controls of a disabled frame, as over those of any other', () => {

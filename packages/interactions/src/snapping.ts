@@ -58,17 +58,28 @@ function keepAllowedSnap(
   return candidates.find(isAllowed) ?? { frame: unsnapped, guides: [] };
 }
 
+function sameFrames(a: readonly Frame[] = [], b: readonly Frame[] = []): boolean {
+  return (
+    a.length === b.length &&
+    a.every((frame, index) => {
+      const other = b[index];
+      return other !== undefined && framesEqual(frame, other);
+    })
+  );
+}
+
 export function sameGuides(a: readonly Guide[], b: readonly Guide[]): boolean {
   return (
     a.length === b.length &&
-    a.every(({ axis, position, from, to, kind }, index) => {
+    a.every(({ axis, position, from, to, kind, frames }, index) => {
       const other = b[index];
       return (
         axis === other?.axis &&
         position === other.position &&
         from === other.from &&
         to === other.to &&
-        kind === other.kind
+        kind === other.kind &&
+        sameFrames(frames, other.frames)
       );
     })
   );

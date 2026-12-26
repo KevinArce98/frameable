@@ -30,6 +30,22 @@ test('snaps to the corner of the artboard', async ({ editor }) => {
   expect(await editor.frame('card')).toMatchObject({ x: 48, y: 48 });
 });
 
+test('marks the layer that it snaps to, and only while it does', async ({ editor, page }) => {
+  await editor.turnOn('Snap to layers');
+  await editor.clickLayer('note');
+  await editor.setField('rotation', 0);
+  const [card, note] = [await editor.frame('card'), await editor.frame('note')];
+  const matched = page.locator('.layer[data-matched="true"]');
+  const from = await editor.centerOf(editor.layer('note'));
+  await editor.press(from);
+  await editor.moveTo(shifted(from, card.x - note.x + 2, 0));
+  await expect.poll(async () => (await editor.frame('note')).x).toBe(card.x);
+  await expect(matched).toHaveCount(1);
+  await expect(matched).toHaveAttribute('data-frameable-item', 'card');
+  await editor.release();
+  await expect(matched).toHaveCount(0);
+});
+
 test('keeps a layer and a group inside the artboard', async ({ editor }) => {
   await editor.turnOn('Keep inside the artboard');
   const from = shifted(await editor.centerOf(editor.layer('card')), 100, 40);

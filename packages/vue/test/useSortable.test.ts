@@ -77,6 +77,7 @@ describe('useSortable', () => {
     await nextFrame();
     expect(order()).toBe('ac|db');
     expect(result.activeId.value).toBe('b');
+    expect(result.transaction.value).toMatchObject({ phase: 'update', itemId: 'b' });
     expect(result.draggedFrame.value).toMatchObject({ x: 200, y: 60 });
     expect(item('b').dataset['frameableSorting']).toBe('');
     pointer(window, 'up', 500, 160);

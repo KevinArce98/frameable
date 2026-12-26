@@ -310,6 +310,7 @@ export function App() {
   const draw = useDraw({
     constraints: { ...constraints, ...apartFrom([]) },
     defaultSize: NEW_SHAPE,
+    minSize: 8,
     disabled: tool !== 'draw',
     snap: snapFor([]),
     surface,
@@ -341,6 +342,7 @@ export function App() {
     ...draw.guides,
     ...pinchGuides,
   ];
+  const matched = new Set(guides.flatMap(({ frames = [] }) => frames));
   const copying = [group.transaction, ...items.map(({ id }) => activities[id]?.transaction)].find(
     transaction => transaction?.duplicate
   );
@@ -548,6 +550,7 @@ export function App() {
                 key={item.id}
                 item={item}
                 selected={selected.includes(item.id)}
+                matched={matched.has(item.frame)}
                 showHandles={!scenarios.shape && current?.id === item.id}
                 overlay={overlay}
                 zoom={zoom}

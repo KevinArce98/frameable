@@ -42,6 +42,10 @@ export function composedElements(event: EventOrigin): Element[] {
   return pathOf(event).filter(isElement);
 }
 
+export function isInside(event: Event, element: Element): boolean {
+  return event.composedPath().includes(element);
+}
+
 export function elementsInside(event: EventOrigin): Element[] {
   const elements = composedElements(event);
   const end = elements.indexOf(event.currentTarget as Element);

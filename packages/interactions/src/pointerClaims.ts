@@ -1,7 +1,7 @@
 import type { Transaction } from 'frameable-core';
 import { shared } from './shared';
 
-type Claim = {
+export type Claim = {
   cancel: () => void;
   transaction?: () => Transaction | null;
   isGesture?: boolean;

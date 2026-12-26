@@ -7,7 +7,7 @@ import { Fingers } from './fingers';
 const PHONE = { width: 420, height: 700 };
 const ONE_COLUMN = `
   nav { display: none !important }
-  #root { grid-template-columns: 1fr !important; height: 1600px !important }
+  body > div { grid-template-columns: 1fr !important; height: 1600px !important }
 `;
 
 const test = base.extend<{ fingers: Fingers }>({

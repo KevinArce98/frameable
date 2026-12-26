@@ -1,5 +1,5 @@
 import type { Modifiers, Point } from 'frameable-core';
-import { elementsInside, matchesAny } from './dom';
+import { composedElements, elementsInside, matchesAny } from './dom';
 import type { EventOrigin } from './dom';
 
 type ModifierKeys = {
@@ -54,6 +54,10 @@ export const LIVE_CONTROL = `[data-frameable]:not([${DISABLED_ATTRIBUTE}])`;
 
 export const KEYS_ATTRIBUTE = 'data-frameable-keys';
 
+export function isOnIgnored(event: Event): boolean {
+  return matchesAny(composedElements(event), IGNORED);
+}
+
 export function pressesContent(elements: readonly Element[]): boolean {
   const isPressableFrame = (element: Element) =>
     element.matches(OWNED_ELEMENT) && element.matches(PRESSABLE) && !element.matches(IGNORED);
@@ -67,6 +71,15 @@ export const NO_MODIFIERS: Modifiers = { shift: false, alt: false, meta: false, 
 
 export function readModifiers(event: ModifierKeys): Modifiers {
   return { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey, ctrl: event.ctrlKey };
+}
+
+export function listenForKeys(view: Window, listener: (event: KeyboardEvent) => void): () => void {
+  view.addEventListener('keydown', listener, true);
+  view.addEventListener('keyup', listener, true);
+  return () => {
+    view.removeEventListener('keydown', listener, true);
+    view.removeEventListener('keyup', listener, true);
+  };
 }
 
 const KEYS_BY_CODE: Record<string, string> = {

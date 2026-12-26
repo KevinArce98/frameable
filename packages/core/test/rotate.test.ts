@@ -3,6 +3,8 @@ import { aabb, center, normalizeAngle, rotate, rotationFromPointer } from '../sr
 import { framesEqual, rotatePoint } from '../src/geometry';
 import { satisfiesConstraints } from '../src/constraints';
 import type { Frame } from '../src';
+import { seededRandom } from './random';
+import type { Random } from './random';
 
 const frame: Frame = { x: 10, y: 10, width: 100, height: 50, rotation: 0 };
 const tightBounds: Frame = { x: 0, y: 0, width: 120, height: 70, rotation: 0 };
@@ -22,15 +24,7 @@ function angleBetween(a: number, b: number): number {
   return Math.abs(normalizeAngle(a - b));
 }
 
-function seededRandom(seed: number): (min: number, max: number) => number {
-  let state = seed;
-  return (min, max) => {
-    state = (state * 48271) % 2147483647;
-    return min + (state / 2147483647) * (max - min);
-  };
-}
-
-function randomFrame(random: (min: number, max: number) => number): Frame {
+function randomFrame(random: Random): Frame {
   return {
     x: random(-600, 600),
     y: random(-600, 600),
@@ -40,7 +34,7 @@ function randomFrame(random: (min: number, max: number) => number): Frame {
   };
 }
 
-function boundsAround(initial: Frame, random: (min: number, max: number) => number): Frame {
+function boundsAround(initial: Frame, random: Random): Frame {
   const box = aabb(initial);
   return {
     x: random(-500, 500),

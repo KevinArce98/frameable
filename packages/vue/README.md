@@ -14,7 +14,7 @@ Headless Vue 3 composables that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable-vue?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![41.7 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-41.7%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![41.8 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-41.8%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
 [![types included](https://img.shields.io/npm/types/frameable-vue?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![MIT license](https://img.shields.io/npm/l/frameable-vue?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable-vue
 ```
 
-Needs Vue 3.3 or newer, and [Chrome 92, Firefox 90 or Safari 15.4](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#browser-support). The whole package is 41.7 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
+Needs Vue 3.3 or newer, and [Chrome 92, Firefox 90 or Safari 15.4](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#browser-support). The whole package is 41.8 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
 
 ## Quick start
 
@@ -278,7 +278,7 @@ const { frame: drawn, getDrawProps } = useDraw({
 </template>
 ```
 
-Same options as in React. Returns `{ isActive, frame, guides, cancel, getDrawProps }`, where the first three are refs. With `defaultSize`, a click draws a frame of that size.
+Same options as in React. Returns `{ isActive, frame, guides, cancel, getDrawProps }`, where the first three are refs. With `defaultSize`, a click draws a frame of that size. With `minSize`, a drawing with a shorter side is dropped.
 
 ### `Transformer`
 

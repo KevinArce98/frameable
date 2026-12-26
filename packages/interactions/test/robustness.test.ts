@@ -143,6 +143,62 @@ describe('a value that changes between the press and the drag', () => {
   });
 });
 
+describe('an app that has not rendered the last change yet', () => {
+  it('still starts a drag from it', () => {
+    let latest: Frame = start;
+    const onTransaction = transactionSpy();
+    const controller = createFrameController({
+      options: () => ({
+        frame: start,
+        onTransaction,
+        onChange: next => {
+          latest = next;
+        },
+      }),
+      surface: () => surface,
+      setState: () => undefined,
+    });
+    const element = document.body.appendChild(
+      elementWith({
+        pointerdown: event => controller.pointerDown('move', event),
+        pointerup: controller.pointerUp,
+      })
+    );
+    pointer(element, 'down', 0, 0, HELD);
+    controller.transform({ x: 200 });
+    pointer(element, 'up', 10, 0);
+    expect(latest.x).toBe(210);
+    expect(onTransaction.mock.lastCall?.[0]).toMatchObject({ initial: { x: 200 } });
+  });
+
+  it('still adds a marquee to it', () => {
+    const rendered: string[] = [];
+    let latest = rendered;
+    const items = [{ id: 'far', x: 500 }];
+    const selection = createSelectionController({
+      options: () => ({
+        items,
+        selected: rendered,
+        getFrame: ({ x }) => ({ ...start, x }),
+        onChange: next => {
+          latest = next;
+        },
+      }),
+      surface: () => surface,
+      setState: () => undefined,
+    });
+    const canvas = document.body.appendChild(
+      elementWith({ pointerdown: selection.pointerDown, pointerup: selection.pointerUp })
+    );
+    const shift = { shiftKey: true };
+    pointer(canvas, 'down', 0, 0, { ...HELD, ...shift });
+    selection.selectAll();
+    items.push({ id: 'near', x: 10 });
+    pointer(canvas, 'up', 20, 20, shift);
+    expect(latest).toEqual(['far', 'near']);
+  });
+});
+
 describe('a listener that vetoes', () => {
   it('starts nothing after preventDefault, with the pointer or the keyboard', () => {
     const onChange = vi.fn();
@@ -210,7 +266,6 @@ describe('an onChange that fails or calls back', () => {
     controller.pointerDown('move', press(0, 1));
     expect(() => controller.pointerUp(press(40, 0))).toThrow('refused');
     expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
-    expect(controller.isLive()).toBe(false);
   });
 
   it('ignores a change from code while the release is being written', () => {
@@ -275,7 +330,7 @@ describe('several fingers', () => {
         return !isSelected;
       },
     });
-    const { controller, element, onTransaction } = placeFrame();
+    const { element, onTransaction } = placeFrame();
     canvas.append(element);
     pointer(canvas, 'down', 300, 300, finger(1));
     pointer(element, 'down', 0, 0, finger(2));
@@ -283,8 +338,35 @@ describe('several fingers', () => {
     await nextFrame();
     isSelected = true;
     pointer(canvas, 'down', 400, 300, finger(3));
-    expect(controller.isLive()).toBe(false);
     expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'cancel']);
+  });
+
+  it('goes back past the drag that it interrupted, also when nobody named it', async () => {
+    let frame: Frame = start;
+    const host = { surface: () => surface, setState: () => undefined };
+    const options = () => ({
+      frame,
+      controllers: [],
+      onChange: (next: Frame) => {
+        frame = next;
+      },
+    });
+    const controller = createFrameController({ ...host, options });
+    const pinch = createPinchController({ ...host, options });
+    const element = elementWith({
+      pointerdown: event => controller.pointerDown('move', event),
+      pointermove: controller.pointerMove,
+    });
+    const canvas = document.body.appendChild(document.createElement('div'));
+    canvas.addEventListener('pointerdown', event => pinch.pointerDownCapture(event), true);
+    canvas.append(element);
+    pointer(element, 'down', 0, 0, finger(1));
+    pointer(element, 'move', 30, 0, finger(1));
+    await nextFrame();
+    pointer(element, 'down', 100, 0, finger(2));
+    expect(frame.x).toBe(start.x + 30);
+    key(window, 'Escape');
+    expect(frame).toEqual(start);
   });
 
   it('does not continue a named drag of another frame', () => {
@@ -303,7 +385,7 @@ describe('several fingers', () => {
 
 it('ends a glide when a press pans the canvas instead', () => {
   vi.useFakeTimers();
-  const { controller, element } = placeFrame({ inertia: true });
+  const { element, onTransaction } = placeFrame({ inertia: true });
   const viewport = createViewportController({
     options: () => ({ viewport: { zoom: 1, pan: { x: 0, y: 0 } }, onChange: () => undefined }),
     surface: () => ({ ...surface, element: () => document.body }),
@@ -317,9 +399,9 @@ it('ends a glide when a press pans the canvas instead', () => {
   }
   vi.advanceTimersByTime(20);
   pointer(element, 'up', 100, 0);
-  expect(controller.isLive()).toBe(true);
+  expect(phasesOf(onTransaction)).not.toContain('end');
   pointer(document.body, 'down', 400, 400, { button: 1, buttons: 4 });
-  expect(controller.isLive()).toBe(false);
+  expect(phasesOf(onTransaction).at(-1)).toBe('end');
   viewport.disconnect();
 });
 
@@ -372,6 +454,30 @@ it('selects everything right after clearing it', async () => {
 });
 
 describe('keys', () => {
+  it('leave a frame alone while the pointer has it', () => {
+    const { element, frame, onTransaction } = placeFrame();
+    pointer(element, 'down', 0, 0, HELD);
+    key(element, 'ArrowRight');
+    key(element, 'Enter');
+    expect(onTransaction).not.toHaveBeenCalled();
+    pointer(element, 'move', 20, 0, HELD);
+    key(element, 'ArrowRight');
+    pointer(element, 'up', 20, 0);
+    expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
+    expect(frame().x).toBe(start.x + 20);
+  });
+
+  it('end what they were changing when the pointer takes the frame', () => {
+    const { element, frame, onTransaction } = placeFrame();
+    key(element, 'Enter');
+    key(element, 'ArrowRight');
+    pointer(element, 'down', 0, 0, HELD);
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end']);
+    pointer(element, 'up', 20, 0);
+    expect(phasesOf(onTransaction).slice(3)).toEqual(['start', 'end']);
+    expect(frame().x).toBe(start.x + 21);
+  });
+
   const focused = (overrides: Partial<FrameOptions> = {}) => {
     const state = { frame: start };
     const controller = createFrameController({
@@ -413,7 +519,7 @@ describe('keys', () => {
   });
 
   it('takes Escape before the listeners of the app can see it', () => {
-    const { element, controller } = focused();
+    const { element, state } = focused();
     const wasUsed = vi.fn();
     const listen = (event: KeyboardEvent) => wasUsed(event.defaultPrevented);
     document.addEventListener('keydown', listen);
@@ -422,7 +528,7 @@ describe('keys', () => {
     key(element, 'Escape');
     document.removeEventListener('keydown', listen);
     expect(wasUsed).toHaveBeenCalledExactlyOnceWith(true);
-    expect(controller.isLive()).toBe(false);
+    expect(state.frame).toEqual(start);
   });
 
   it('ignores values that are not numbers in a change from code', () => {
@@ -618,7 +724,6 @@ describe('a callback that throws at the release', () => {
     await nextFrame();
     quietly(() => pointer(layer, 'up', 89, 0));
     expect(ends(onTransaction)).toBe('end');
-    expect(controller.isLive()).toBe(false);
   });
 
   it('does not leave a sorted item in the air', () => {

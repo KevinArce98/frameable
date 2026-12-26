@@ -1,5 +1,6 @@
 import type { Locator } from '@playwright/test';
 import type { Point } from 'frameable-core';
+import { accessibilityProblems } from './accessibility';
 import { expect } from './editor';
 import { test } from './examples';
 
@@ -27,6 +28,7 @@ test('every example renders without problems', async ({ openExample }) => {
     await page.getByRole('link', { name, exact: true }).click();
     await expect(page.locator('nav [aria-current]')).toHaveText(name);
     await expect(page.locator('main .canvas')).toBeVisible();
+    expect(await accessibilityProblems(page), name).toEqual([]);
   }
 });
 
@@ -56,7 +58,7 @@ test('a new box finds a free place and none can cover another', async ({ openExa
   const add = page.getByRole('button', { name: 'Add' });
   await add.click();
   await add.click();
-  const boxes = page.locator('.box');
+  const boxes = page.locator('[data-frameable="move"]');
   await expect(boxes).toHaveCount(4);
   await drag(boxes.first(), 150, 90);
   const rects = await boxes.evaluateAll(elements =>

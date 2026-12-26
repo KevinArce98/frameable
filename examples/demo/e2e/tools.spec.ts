@@ -12,6 +12,19 @@ test('a click with the draw tool places a shape and focuses it', async ({ editor
   await expect(editor.button('Draw a shape')).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('a slip of the pointer places a shape, and a thin drawing is dropped', async ({
+  editor,
+  page,
+}) => {
+  const layers = page.locator('.layer');
+  await page.keyboard.press('d');
+  await editor.drag({ x: 1000, y: 600 }, { x: 1200, y: 604 });
+  await expect(layers).toHaveCount(3);
+  await editor.drag({ x: 1100, y: 600 }, { x: 1105, y: 603 });
+  await expect(layers).toHaveCount(4);
+  expect(await editor.frame('layer-4')).toMatchObject({ width: 160, height: 120 });
+});
+
 test('the keyboard adds a shape in the middle of the view', async ({ editor, page }) => {
   await editor.button('Draw a shape').focus();
   await page.keyboard.press('Enter');

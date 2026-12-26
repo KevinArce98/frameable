@@ -158,7 +158,9 @@ function pulledFrame(grip: Grip, point: Point, constraints?: Constraints): Frame
   return rotateWithin(initial, to, constraints, step);
 }
 
-export function resultAt(session: Grip, point: Point, options: FrameOptions): SnapResult {
+type ResultOptions = Pick<FrameOptions, 'constraints' | 'snap' | 'snapThreshold' | 'modifiers'>;
+
+export function resultAt(session: Grip, point: Point, options: ResultOptions): SnapResult {
   const { constraints, snap, snapThreshold, modifiers: modifiersEnabled = true } = options;
   const { kind, handle, initial, matrix } = session;
   const modifiers = modifiersEnabled ? session.modifiers : NO_MODIFIERS;

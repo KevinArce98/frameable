@@ -26,7 +26,7 @@ Added after 0.4:
 - `constraints.obstacles` with `avoidFrames`, and nested frames with `toChildSpace` and `toParentSpace`.
 - `pressDelay`, for frames on a page that scrolls. `panOnDrag`, `wheel`, `reveal` and `inertia` in `useViewport`.
 - Snapping, `canStart` and `rotationThreshold` in `usePinch`, and `snapToSizes`.
-- `additive` in `useSelection`, `memberConstraints` in `useGroup`, `defaultSize` in `useDraw`, `canDrop` in `useSortable`, and `transform` in `useWarp`.
+- `additive` in `useSelection`, `memberConstraints` in `useGroup`, `defaultSize` and `minSize` in `useDraw`, `canDrop` in `useSortable`, and `transform` in `useWarp`.
 
 Where the shipped API differs from the sections below:
 
@@ -40,7 +40,7 @@ Where the shipped API differs from the sections below:
 - **`Frame`** has optional `flipX` and `flipY`. `toStyle` ignores them, and `toFlipTransform` mirrors the content.
 - **`Transaction`** has the kind `'pinch'` and an optional `duplicate`.
 - **`Constraints.bounds`** is a `Frame`. The `'parent'` form is not implemented.
-- **`Guide`** has an optional `kind`. With `'gap'`, `axis` is the direction of the measured gap instead of the direction the line is perpendicular to.
+- **`Guide`** has an optional `kind`. With `'gap'`, `axis` is the direction of the measured gap instead of the direction the line is perpendicular to. `frames` has the frames that it aligns with or measures.
 - **`getKeyboardProps`** also returns `onBlur`, which confirms a live keyboard transaction.
 - **`usePinch`** is a separate hook. Its transactions have the kind `'pinch'`. `useGroup` returns `getPinchOptions()` to pinch a whole group.
 - **`useFrame`** has a `dragThreshold`, 3 screen pixels by default, and takes a `surface` ref for when it is called above `Surface`.

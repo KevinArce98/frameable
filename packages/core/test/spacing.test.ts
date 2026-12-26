@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runSnappers, snapToGrid, snapToSpacing } from '../src';
-import type { Frame, SnapContext } from '../src';
+import type { Frame, SnapContext, SnapResult } from '../src';
 
 const ctx: SnapContext = { kind: 'move', threshold: 4, source: 'pointer' };
 
@@ -16,7 +16,7 @@ describe('snapToSpacing between two neighbors', () => {
   const neighbors = [box(0, 0), box(200, 10)];
 
   it('centers the frame and marks both gaps', () => {
-    expect(snapToSpacing(neighbors)(box(103, 20), ctx)).toEqual({
+    expect(snapToSpacing(neighbors)(box(103, 20), ctx)).toMatchObject({
       frame: box(100, 20),
       guides: [
         { axis: 'x', position: 35, from: 50, to: 100, kind: 'gap' },
@@ -26,7 +26,7 @@ describe('snapToSpacing between two neighbors', () => {
   });
 
   it('mirrors on the vertical axis', () => {
-    expect(snapToSpacing(neighbors.map(transpose))(box(20, 103), ctx)).toEqual({
+    expect(snapToSpacing(neighbors.map(transpose))(box(20, 103), ctx)).toMatchObject({
       frame: box(20, 100),
       guides: [
         { axis: 'y', position: 35, from: 50, to: 100, kind: 'gap' },
@@ -50,7 +50,7 @@ describe('snapToSpacing between two neighbors', () => {
 describe('snapToSpacing next to an existing gap', () => {
   it('repeats the gap after the previous frames', () => {
     const snap = snapToSpacing([box(0, 0), box(70, 0)]);
-    expect(snap(box(143, 0), ctx)).toEqual({
+    expect(snap(box(143, 0), ctx)).toMatchObject({
       frame: box(140, 0),
       guides: [
         { axis: 'x', position: 25, from: 50, to: 70, kind: 'gap' },
@@ -61,7 +61,7 @@ describe('snapToSpacing next to an existing gap', () => {
 
   it('repeats the gap before the following frames', () => {
     const snap = snapToSpacing([box(200, 0), box(270, 0)]);
-    expect(snap(box(128, 0), ctx)).toEqual({
+    expect(snap(box(128, 0), ctx)).toMatchObject({
       frame: box(130, 0),
       guides: [
         { axis: 'x', position: 25, from: 180, to: 200, kind: 'gap' },
@@ -82,6 +82,15 @@ describe('snapToSpacing next to an existing gap', () => {
     ]);
   });
 
+  it('names the frames on both sides of each gap, and never the one that moves', () => {
+    const row = [box(0, 0), box(70, 0), box(210, 0)];
+    const sidesOf = ({ guides }: SnapResult) =>
+      guides.map(({ frames = [] }) => frames.map(frame => row.indexOf(frame)));
+    expect(sidesOf(snapToSpacing(row)(box(141, 0), ctx)!)).toEqual([[0, 1], [1], [2]]);
+    const resizing: SnapContext = { ...ctx, kind: 'resize', handle: 'e' };
+    expect(sidesOf(snapToSpacing(row)(box(140, 0, 48), resizing)!)).toEqual([[0, 1], [1], [2]]);
+  });
+
   it('chooses the closest of several placements', () => {
     const snap = snapToSpacing([box(0, 0), box(70, 0), box(216, 0)]);
     expect(snap(box(141, 0), ctx)!.frame.x).toBe(140);
@@ -96,7 +105,7 @@ describe('snapToSpacing scope', () => {
     const snap = snapToSpacing([...row, box(100, -100), box(100, 104)]);
     const result = snap(box(102, 1), ctx)!;
     expect(result.frame).toEqual(box(100, 2));
-    expect(result.guides).toEqual([
+    expect(result.guides).toMatchObject([
       { axis: 'x', position: 26, from: 50, to: 100, kind: 'gap' },
       { axis: 'x', position: 26, from: 150, to: 200, kind: 'gap' },
       { axis: 'y', position: 125, from: -50, to: 2, kind: 'gap' },
@@ -137,7 +146,7 @@ describe('snapToSpacing while resizing', () => {
     const between = snapToSpacing([box(0, 0), box(300, 0)]);
     const result = between(box(100, 0, 147), { ...resizing, handle: 'e' })!;
     expect(result.frame).toEqual(box(100, 0, 150));
-    expect(result.guides).toEqual([
+    expect(result.guides).toMatchObject([
       { axis: 'x', position: 25, from: 50, to: 100, kind: 'gap' },
       { axis: 'x', position: 25, from: 250, to: 300, kind: 'gap' },
     ]);

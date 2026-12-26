@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { snapToGrid } from 'frameable-core';
+import { snapToFrames, snapToGrid } from 'frameable-core';
 import type { Frame, Snapper, Transaction } from 'frameable-core';
 import { IDLE_FRAME, allowedOperations, createFrameController, createSurface } from '../src';
 import type { FrameOptions, FrameState } from '../src';
@@ -78,6 +78,35 @@ describe('createFrameController', () => {
     expect(state().transaction?.phase).toBe('start');
     controller.cancel();
     expect(state().transaction).toBeNull();
+  });
+
+  it('finds a control under such a press, and takes its keys', () => {
+    const { controller, onTransaction } = setup();
+    const target = elementWith({});
+    const field = target.appendChild(document.createElement('input'));
+    const nothing = () => undefined;
+    const event = {
+      currentTarget: target,
+      pointerId: 3,
+      pointerType: 'mouse',
+      isPrimary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 0,
+      clientY: 0,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      ctrlKey: false,
+      repeat: false,
+      defaultPrevented: false,
+      preventDefault: nothing,
+      stopPropagation: nothing,
+    };
+    expect(controller.pointerDown('move', { ...event, target: field })).toBe(false);
+    for (const name of ['Enter', 'ArrowRight', 'Escape'])
+      controller.keyDown({ ...event, target, key: name });
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'cancel']);
   });
 
   it('does nothing while disabled', () => {
@@ -323,4 +352,25 @@ describe('allowedOperations', () => {
     expect(allowedOperations([])).toEqual([]);
     expect(allowedOperations(['rotate'])).toEqual(['rotate']);
   });
+});
+
+it('reports the guides again when they stand for other frames, not for equal ones', async () => {
+  const first = { ...start, x: 100 };
+  const second = { ...first, width: 70 };
+  let others = [first];
+  const { element, state } = setup({ snap: (frame, ctx) => snapToFrames(others)(frame, ctx) });
+  pointer(element, 'down', 0, 0);
+  pointer(element, 'move', 89, 300);
+  await nextFrame();
+  const { guides } = state();
+  expect(guides[0]?.frames?.[0]).toBe(first);
+  others = [{ ...first }];
+  pointer(element, 'move', 91, 300);
+  await nextFrame();
+  expect(state().guides).toBe(guides);
+  others = [second];
+  pointer(element, 'move', 89, 300);
+  await nextFrame();
+  expect(state().guides[0]?.frames?.[0]).toBe(second);
+  pointer(element, 'up', 89, 300);
 });

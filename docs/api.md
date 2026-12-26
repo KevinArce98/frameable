@@ -329,6 +329,17 @@ To draw them yourself, use `guideToStyle(guide, { thickness, bounds })`, or read
 | `position`   | Where the line is on the other side: the `x` of a vertical line, or the `y` of a horizontal one                                      |
 | `from`, `to` | Its ends. A guide without them goes across the canvas                                                                                |
 | `kind`       | `'gap'` or `'size'` have a length to label. `'align'`, or none, is an alignment                                                      |
+| `frames`     | The frames that it aligns with or measures, the same objects that the snapper received. A line of `snapToLines` has none             |
+
+With `frames` you can mark what the frame snaps to. Compare them like this only if your frames are the same objects from one render to the next, as when they come from your state:
+
+```tsx
+const matched = new Set(f.guides.flatMap(({ frames = [] }) => frames));
+
+otherFrames.map((frame, index) => (
+  <div key={index} data-matched={matched.has(frame)} style={toStyle(frame)} />
+));
+```
 
 ## `useSelection(options)`
 
@@ -437,6 +448,7 @@ const draw = useDraw({
 
 - `frame` is the live preview, or `null`, also while the drawing is still a line. `isActive` is `true` from the first movement to the release. `onDraw` receives the finished frame once, and `cancel()` or `Escape` drops it.
 - A click draws nothing, unless you pass `defaultSize: { width, height }`. Then it draws a frame of that size with its corner at the press.
+- `minSize` drops what is too small to be meant, in screen pixels. A drawing with a shorter side is not shown in `frame` nor handed to `onDraw`. One that never gets that long in any direction counts as a click. The limits `minWidth` and `minHeight`, which make a small drawing bigger, do not change that.
 - `Shift` draws a square, `Alt` draws from the center and `Cmd` or `Ctrl` turns snapping off.
 - `constraints` takes the size limits, `aspectRatio`, `bounds` and `obstacles`. `snap`, `snapThreshold`, `dragThreshold`, `modifiers` and `surface` work as in `useFrame`. The corner where you press snaps too, and a press on an obstacle starts at its edge.
 - While it is on, a press draws even on top of an item, without selecting or moving it. A press on a control of the surface that is not inside an item, such as a button of a toolbar, does not draw: `interactiveSelector` sets which ones, as in `useFrame`. Turning it off mid-drag drops the drawing.

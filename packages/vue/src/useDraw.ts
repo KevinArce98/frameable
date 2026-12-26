@@ -12,6 +12,7 @@ export type UseDrawOptions = {
   onDraw: (frame: Frame) => void;
   constraints?: MaybeRefOrGetter<DrawConstraints | undefined>;
   defaultSize?: MaybeRefOrGetter<{ width: number; height: number } | undefined>;
+  minSize?: MaybeRefOrGetter<number | undefined>;
   snap?: MaybeRef<Snapper | readonly Snapper[] | undefined>;
   snapThreshold?: MaybeRefOrGetter<number | undefined>;
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
@@ -45,6 +46,7 @@ export function useDraw(options: UseDrawOptions): UseDrawResult {
         onDraw: options.onDraw,
         constraints: toValue(options.constraints),
         defaultSize: toValue(options.defaultSize),
+        minSize: toValue(options.minSize),
         snap: unref(options.snap),
         snapThreshold: toValue(options.snapThreshold),
         dragThreshold: toValue(options.dragThreshold),

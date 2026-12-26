@@ -3,6 +3,7 @@ import { aabb, constrain } from '../src';
 import { satisfiesConstraints } from '../src/constraints';
 import { fitsInside } from '../src/geometry';
 import type { Constraints, Frame } from '../src';
+import { seededRandom } from './random';
 
 const frame: Frame = { x: 10, y: 10, width: 100, height: 50, rotation: 0 };
 const bounds: Frame = { x: 0, y: 0, width: 300, height: 200, rotation: 0 };
@@ -84,11 +85,7 @@ describe('constrain', () => {
   });
 
   it('keeps every random frame inside the limits', () => {
-    let state = 7;
-    const random = (min: number, max: number) => {
-      state = (state * 48271) % 2147483647;
-      return min + (state / 2147483647) * (max - min);
-    };
+    const random = seededRandom(7);
     for (let round = 0; round < 3000; round++) {
       const initial: Frame = {
         x: random(0, 100),

@@ -50,6 +50,7 @@ export type Guide = {
   from?: number | undefined;
   to?: number | undefined;
   kind?: 'align' | 'gap' | 'size' | undefined;
+  frames?: readonly Frame[] | undefined;
 };
 
 export type SnapContext = {

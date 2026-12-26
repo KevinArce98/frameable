@@ -603,6 +603,10 @@ kbd {
   border-color: var(--accent-strong);
 }
 
+.layer[data-matched='true'] {
+  border-color: var(--frameable-guide-color, #f43f5e);
+}
+
 .layer[data-active='true'] {
   cursor: grabbing;
 }

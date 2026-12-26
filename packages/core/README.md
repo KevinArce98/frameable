@@ -259,7 +259,7 @@ applyBounds(frame, { x: 0, y: 0, width: 1200, height: 800, rotation: 0 });
 
 `snapToGrid(size, { origin })` puts the top left corner of the box on the lines of a grid when moving. When resizing, pass `handle` in the context, so that it moves only the edges being dragged. The size of a turned frame goes to steps instead. Pass `aspectRatio` when the ratio is locked, and snappers keep it. Put the grid first in the list.
 
-- `snapToFrames(frames, { edges, centers })` aligns to other frames and returns guides.
+- `snapToFrames(frames, { edges, centers })` aligns to other frames and returns guides. The `frames` of each guide are the ones that it goes through.
 - `snapToBounds(bounds, { edges, centers })` aligns to one container.
 - `snapToLines(lines)` aligns to `{ axis, position }` lines.
 - `snapToRotation(references, { threshold })` turns to the angle of other frames, or to a quarter turn from it.

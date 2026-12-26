@@ -47,6 +47,7 @@ function LayerContent({ item }: { item: Item }) {
 export function Layer({
   item,
   selected,
+  matched,
   showHandles,
   overlay,
   zoom,
@@ -63,6 +64,7 @@ export function Layer({
 }: {
   item: Item;
   selected: boolean;
+  matched: boolean;
   showHandles: boolean;
   overlay: Element | null;
   zoom: number;
@@ -114,6 +116,7 @@ export function Layer({
     <div
       className={`layer layer--${item.kind}`}
       data-selected={selected}
+      data-matched={matched}
       data-active={live !== null}
       {...drag}
       {...(keyboard ?? ownKeyboard)}

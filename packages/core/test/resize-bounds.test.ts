@@ -2,17 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { HANDLES, aabb, localToSurface, resize } from '../src';
 import { HANDLE_DIRECTION } from '../src/geometry';
 import type { Frame, Handle, Point, ResizeOptions } from '../src';
+import { seededRandom } from './random';
 
 const bounds: Frame = { x: 0, y: 0, width: 400, height: 300, rotation: 0 };
 const base: Frame = { x: 100, y: 100, width: 100, height: 50, rotation: 0 };
-
-function seededRandom(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state * 48271) % 2147483647;
-    return state / 2147483647;
-  };
-}
 
 function overflow(frame: Frame, limits: Frame): [number, number, number, number] {
   const box = aabb(frame);

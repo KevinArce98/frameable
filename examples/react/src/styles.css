@@ -19,6 +19,12 @@ nav {
   border-right: 1px solid #ddd;
 }
 
+h1 {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: inherit;
+}
+
 nav a {
   padding: 4px 8px;
   border-radius: 4px;

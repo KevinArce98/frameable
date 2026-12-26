@@ -45,9 +45,11 @@ it('draws over the items without selecting them', async () => {
   await nextFrame();
   const frame = { x: 10, y: 10, width: 30, height: 50, rotation: 0 };
   expect(draw.frame.value).toEqual(frame);
+  expect(draw.isActive.value).toBe(true);
   pointer(item, 'up', 40, 60);
   expect(onDraw).toHaveBeenCalledExactlyOnceWith(frame);
   expect(draw.frame.value).toBeNull();
+  expect(draw.isActive.value).toBe(false);
   expect(draw.guides.value).toEqual([]);
   expect(selected.value).toEqual([]);
 });

@@ -97,6 +97,19 @@ describe('dragging near the edge of a scroll container', () => {
     expect(container.scrollLeft).toBe(scrollLeft);
   });
 
+  it('moves the frame while it scrolls, before the browser reports the scroll', () => {
+    const container = scrollContainer({ overflow: 'auto', scrollWidth: 1000, scrollHeight: 300 });
+    const { layer, frame } = setup(container);
+    container.scrollTo = (({ left = 0 }: ScrollToOptions) => {
+      container.scrollLeft = left;
+    }) as typeof container.scrollTo;
+    pointer(layer, 'down', 300, 200);
+    pointer(layer, 'move', 495, 200);
+    frames(4);
+    expect(container.scrollLeft).toBeGreaterThan(0);
+    expect(frame().x).toBeCloseTo(start.x + 195 + container.scrollLeft);
+  });
+
   it('never scrolls past the content it had when the drag started', () => {
     const container = scrollContainer({ overflow: 'auto', scrollWidth: 420, scrollHeight: 300 });
     const { layer } = setup(container);

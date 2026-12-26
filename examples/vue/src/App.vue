@@ -20,6 +20,7 @@ const current = computed(() => examples.find(({ name }) => name === hash.value) 
 
 <template>
   <nav>
+    <h1>Examples</h1>
     <a
       v-for="{ name } in examples"
       :key="name"
