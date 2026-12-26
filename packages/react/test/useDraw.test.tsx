@@ -1,28 +1,14 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { beforeAll, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { useDraw, useSelection } from '../src';
 import type { Frame, UseDrawOptions, UseDrawResult } from '../src';
+import { nextFrame, pointer } from './helpers';
 
 const item: { id: string; frame: Frame } = {
   id: 'a',
   frame: { x: 0, y: 0, width: 50, height: 50, rotation: 0 },
 };
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = vi.fn();
-  HTMLElement.prototype.releasePointerCapture = vi.fn();
-});
-
-const pointer = (clientX: number, clientY: number) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-});
-
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
 
 function setup(initial: Partial<UseDrawOptions> = {}) {
   const onDraw = vi.fn<(frame: Frame) => void>();

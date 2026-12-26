@@ -69,3 +69,9 @@ describe('Guides', () => {
     expect(elements()).toEqual([]);
   });
 });
+
+it('writes the lengths the way the app wants', () => {
+  const formatLength = (length: number) => `${length.toFixed(2)} mm`;
+  const { elements } = render({ guides: [gap], formatLength });
+  expect(elements()[0]?.getAttribute('data-frameable-gap')).toBe('24.00 mm');
+});

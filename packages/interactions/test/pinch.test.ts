@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { snapToFrames, snapToGrid, snapToRotation, snapToSizes } from 'frameable-core';
+import {
+  containsPoint,
+  snapToFrames,
+  snapToGrid,
+  snapToRotation,
+  snapToSizes,
+} from 'frameable-core';
 import type { Frame, Guide, Operation, Snapper } from 'frameable-core';
 import { createPinchController, createSurface } from '../src';
 import type { PinchOptions } from '../src';
@@ -17,7 +23,13 @@ function setup() {
   let guides: Guide[] = [];
   const settings: Pick<
     PinchOptions,
-    'disabled' | 'controllers' | 'snap' | 'snapThreshold' | 'constraints'
+    | 'disabled'
+    | 'controllers'
+    | 'snap'
+    | 'snapThreshold'
+    | 'constraints'
+    | 'canStart'
+    | 'rotationThreshold'
   > = {
     disabled: false,
     controllers: [],
@@ -188,4 +200,66 @@ describe('snapping', () => {
     expect(frame()).toBe(start);
     expect(onTransaction).not.toHaveBeenCalled();
   });
+});
+
+it('starts again when the finger that lifted comes back', async () => {
+  const { element, frame, onTransaction } = setup();
+  pointer(element, 'down', 10, 35, finger(1));
+  pointer(element, 'down', 110, 35, finger(2));
+  pointer(element, 'move', 210, 35, finger(2));
+  await nextFrame();
+  pointer(element, 'up', 210, 35, finger(2));
+  expect(frame().width).toBe(200);
+  pointer(element, 'move', 60, 35, finger(1));
+  await nextFrame();
+  expect(frame().width).toBe(200);
+  pointer(element, 'down', 160, 35, { ...finger(3), isPrimary: false });
+  pointer(element, 'move', 210, 35, finger(3));
+  await nextFrame();
+  expect(frame().width).toBeCloseTo(300);
+  pointer(element, 'up', 60, 35, finger(1));
+  expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end', 'start', 'update', 'end']);
+});
+
+describe('fingers that the app may refuse', () => {
+  it('asks where they are on the surface before it starts', () => {
+    const { element, settings, isActive, frame } = setup();
+    const asked: unknown[] = [];
+    settings.canStart = fingers => {
+      asked.push(fingers);
+      return containsPoint(frame(), fingers[0]);
+    };
+    pointer(element, 'down', 300, 300, finger(1));
+    const refused = pointer(element, 'down', 360, 300, finger(2));
+    expect(refused.defaultPrevented).toBe(false);
+    expect(isActive()).toBe(false);
+    pointer(element, 'up', 360, 300, finger(2));
+    pointer(element, 'up', 300, 300, finger(1));
+    pointer(element, 'down', 20, 35, finger(1));
+    expect(pointer(element, 'down', 360, 300, finger(2)).defaultPrevented).toBe(true);
+    expect(asked).toEqual([
+      [
+        { x: 300, y: 300 },
+        { x: 360, y: 300 },
+      ],
+      [
+        { x: 20, y: 35 },
+        { x: 360, y: 300 },
+      ],
+    ]);
+  });
+});
+
+it('turns only past its threshold', async () => {
+  const { element, settings, frame } = setup();
+  settings.rotationThreshold = 20;
+  pointer(element, 'down', 10, 35, finger(1));
+  pointer(element, 'down', 110, 35, finger(2));
+  pointer(element, 'move', 110, 50, finger(2));
+  await nextFrame();
+  expect(frame().rotation).toBe(0);
+  pointer(element, 'move', 10, 135, finger(2));
+  await nextFrame();
+  expect(frame().rotation).toBeCloseTo((70 * 180) / 160);
+  pointer(element, 'up', 10, 135, finger(2));
 });

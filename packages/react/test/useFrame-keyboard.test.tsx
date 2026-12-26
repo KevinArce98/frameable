@@ -1,10 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { useFrame } from '../src';
 import type { Frame, Transaction, UseFrameOptions, UseFrameResult } from '../src';
-
-const start: Frame = { x: 10, y: 10, width: 100, height: 50, rotation: 0 };
+import { pointer, start } from './helpers';
 
 type HarnessOptions = Omit<UseFrameOptions, 'frame' | 'onChange' | 'onTransaction'> & {
   initial?: Frame;
@@ -49,18 +48,6 @@ function setup(options: HarnessOptions = {}) {
     phases: () => onTransaction.mock.calls.map(([transaction]) => transaction.phase),
   };
 }
-
-const pointer = (clientX: number, clientY: number) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-});
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = vi.fn();
-  HTMLElement.prototype.releasePointerCapture = vi.fn();
-});
 
 describe('keyboard with modifiers turned off', () => {
   it('moves by 1 with Shift and still reports the real keys', () => {

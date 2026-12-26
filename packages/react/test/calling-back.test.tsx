@@ -1,14 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, useImperativeHandle, useState } from 'react';
 import type { RefObject } from 'react';
-import { beforeAll, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Transformer, useFrame, useGroup, useHistory, usePinch } from '../src';
 import type { Frame, GroupTransaction, UseGroupResult, UseHistoryResult } from '../src';
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = () => undefined;
-  HTMLElement.prototype.releasePointerCapture = () => undefined;
-});
+import { nextFrame } from './helpers';
 
 const frameAt = (x: number): Frame => ({ x, y: 0, width: 100, height: 100, rotation: 0 });
 const pointer = (clientX: number, buttons = 1) => ({
@@ -18,9 +14,6 @@ const pointer = (clientX: number, buttons = 1) => ({
   clientX,
   clientY: 50,
 });
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-
 it('undoes to the value before a drag that rounds itself when it ends', async () => {
   function Box() {
     const [frame, setFrame] = useState(frameAt(0));

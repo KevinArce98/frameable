@@ -1,13 +1,9 @@
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, mergeProps, ref } from 'vue';
-import { beforeEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { snapToFrames, useFrame, useHistory, usePinch } from '../src';
 import type { Frame, UseHistoryResult } from '../src';
-import { find, key, mockPointerCapture, nextFrame, pointer, start } from './helpers';
-
-beforeEach(() => {
-  mockPointerCapture();
-});
+import { find, key, nextFrame, pointer, start } from './helpers';
 
 function setup(isMutated = false) {
   const items = ref([{ id: 'a', frame: start }]);

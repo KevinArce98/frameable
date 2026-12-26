@@ -230,3 +230,105 @@ describe('arrangeFrames', () => {
     expect(arrangeFrames([])).toEqual([]);
   });
 });
+
+describe('items of different sizes', () => {
+  const stack = (heights: number[]) => {
+    const items = heights.map((height, id) => ({ id, size: { width: 100, height } }));
+    const frames = arrangeFrames(
+      items.map(item => item.size),
+      { gap: 8 }
+    );
+    const targets = sortTargets([{ id: 'list', items }], ({ id }) => frames[id] ?? unused);
+    return (index: number, moved: number) => {
+      const { x, y, width, height } = frames[index] ?? unused;
+      const point = { x: x + width / 2, y: y + height / 2 + moved };
+      return sortPositionAt(point, targets, { list: 'list', index }).index;
+    };
+  };
+  const unused: Frame = { x: 0, y: 0, width: 0, height: 0, rotation: 0 };
+
+  it('swaps when the item is half way to its new place', () => {
+    const drop = stack([40, 400, 40]);
+    expect([drop(1, -23), drop(1, -25)]).toEqual([1, 0]);
+    expect([drop(0, 203), drop(0, 205)]).toEqual([0, 1]);
+    expect([drop(0, 431), drop(0, 433)]).toEqual([1, 2]);
+    expect([drop(2, -203), drop(2, -205)]).toEqual([2, 1]);
+  });
+});
+
+describe('lists that run the other way', () => {
+  const row = (xs: number[], extra: Partial<SortableList<number>> = {}) =>
+    sortTargets([{ id: 'row', items: xs, direction: 'horizontal', ...extra }], x => ({
+      x,
+      y: 0,
+      width: 20,
+      height: 20,
+      rotation: 0,
+    }));
+  const from = { list: 'other', index: 0 };
+
+  it('counts from the right when the first item is there', () => {
+    const targets = row([200, 100, 0]);
+    expect(sortPositionAt({ x: 215, y: 10 }, targets, from)).toEqual({ list: 'row', index: 0 });
+    expect(sortPositionAt({ x: 150, y: 10 }, targets, from)).toEqual({ list: 'row', index: 1 });
+    expect(sortPositionAt({ x: 5, y: 10 }, targets, from)).toEqual({ list: 'row', index: 3 });
+    const current = { list: 'row', index: 1 };
+    expect(nextSortPosition({ x: -1, y: 0 }, targets, current, current).index).toBe(2);
+    expect(nextSortPosition({ x: 1, y: 0 }, targets, current, current).index).toBe(0);
+  });
+
+  it('needs to be told when one item does not show it', () => {
+    const point = { x: 5, y: 10 };
+    expect(sortPositionAt(point, row([0]), from).index).toBe(0);
+    expect(sortPositionAt(point, row([0], { reversed: true }), from).index).toBe(1);
+  });
+
+  it('works for columns from the bottom and grids from the right', () => {
+    const at = (x: number, y: number): Frame => ({ x, y, width: 20, height: 20, rotation: 0 });
+    const upwards = sortTargets([{ id: 'up', items: [at(0, 100), at(0, 0)] }], item => item);
+    expect(sortPositionAt({ x: 10, y: 118 }, upwards, from).index).toBe(0);
+    const cells = [at(100, 0), at(0, 0), at(100, 50), at(0, 50)];
+    const grid = sortTargets([{ id: 'grid', items: cells, direction: 'grid' }], item => item);
+    expect(sortPositionAt({ x: 60, y: 10 }, grid, from).index).toBe(1);
+    expect(sortPositionAt({ x: 2, y: 60 }, grid, from).index).toBe(4);
+    const own = { list: 'grid', index: 0 };
+    expect(nextSortPosition({ x: -1, y: 0 }, grid, own, own).index).toBe(1);
+  });
+});
+
+it.each([0, -2, NaN, 0.5])('lays out one column for %s columns', columns => {
+  const sizes = [1, 2].map(() => ({ width: 10, height: 10 }));
+  expect(arrangeFrames(sizes, { columns })).toEqual(arrangeFrames(sizes));
+  expect(arrangeFrames([...sizes, ...sizes], { columns: 2.7 })[2]).toMatchObject({ x: 0, y: 10 });
+});
+
+describe('the direction of a grid', () => {
+  const cell = (x: number, y: number, width: number, height: number): Frame => ({
+    x,
+    y,
+    width,
+    height,
+    rotation: 0,
+  });
+  const gridOf = (items: Frame[]) =>
+    sortTargets([{ id: 'grid', items, direction: 'grid' }], item => item);
+  const from = { list: 'other', index: 0 };
+
+  it('does not depend on a wide item alone in the first row', () => {
+    const targets = gridOf([cell(0, 0, 210, 40), cell(0, 50, 100, 40), cell(110, 50, 100, 40)]);
+    const second = { list: 'grid', index: 1 };
+    expect(nextSortPosition({ x: 1, y: 0 }, targets, second, second).index).toBe(2);
+    expect(nextSortPosition({ x: -1, y: 0 }, targets, second, second).index).toBe(0);
+  });
+
+  it('goes down when the items of its only row have different heights', () => {
+    const targets = gridOf([cell(0, 0, 100, 80), cell(110, 0, 100, 40)]);
+    expect(sortPositionAt({ x: 100, y: 200 }, targets, from).index).toBe(2);
+    expect(sortPositionAt({ x: 100, y: -50 }, targets, from).index).toBe(0);
+  });
+
+  it('tells rows without a gap apart', () => {
+    const upwards = [cell(0, 0.1 + 0.2, 100, 40), cell(0, 0.3 - 40, 100, 40)];
+    expect(sortPositionAt({ x: 50, y: -60 }, gridOf(upwards), from).index).toBe(2);
+  });
+});

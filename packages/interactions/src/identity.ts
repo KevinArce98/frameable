@@ -8,3 +8,5 @@ export function idOf<T>(item: T, getId: ((item: T) => string) | undefined): stri
     throw new Error('frameable: an item has no id. Pass the item itself, or a getId option.');
   return id;
 }
+
+export type OptionalId<T> = { getId?: ((item: T) => string) | undefined };

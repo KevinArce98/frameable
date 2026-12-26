@@ -1,5 +1,5 @@
 import { computed, defineComponent, effectScope, h, nextTick, ref, shallowRef } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Surface, useFrame, useViewport } from '../src';
 import type {
   Frame,
@@ -9,11 +9,7 @@ import type {
   Viewport,
   WheelMode,
 } from '../src';
-import { attach, find, key, mockPointerCapture, pointer, start } from './helpers';
-
-beforeEach(() => {
-  mockPointerCapture();
-});
+import { attach, fakeFrames, find, key, passFrames, pointer, start } from './helpers';
 
 async function setup(options: Partial<UseViewportOptions> = {}) {
   const viewport = ref<Viewport>({});
@@ -123,16 +119,21 @@ describe('useViewport', () => {
   });
 
   it('pans at the edge while a frame is dragged', async () => {
+    fakeFrames();
     const { wrapper, viewport, frame } = await setup();
     find(wrapper, 'surface').getBoundingClientRect = () =>
       ({ left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400 }) as DOMRect;
     const layer = find(wrapper, 'layer');
     pointer(layer, 'down', 200, 200);
     pointer(layer, 'move', 399, 200);
-    await vi.waitFor(() => expect(viewport.value.pan?.x).toBeLessThan(-40), { interval: 10 });
+    await passFrames(6);
+    const pan = viewport.value.pan?.x ?? 0;
+    expect(pan).toBeLessThan(-40);
+    expect(frame.value.x).toBeCloseTo(start.x + 199 - pan);
     pointer(layer, 'up', 399, 200);
-    expect(frame.value.x).toBeGreaterThan(start.x + 199 + 20);
-    expect(frame.value.y).toBe(start.y);
+    await passFrames(3);
+    expect(viewport.value.pan).toEqual({ x: pan, y: 0 });
+    expect(frame.value).toMatchObject({ x: expect.closeTo(start.x + 199 - pan), y: start.y });
   });
 
   it('lets go when its scope stops', () => {
@@ -155,6 +156,7 @@ describe('useViewport', () => {
 });
 
 it('reads reactive bounds, shortcuts and touch, and animates', async () => {
+  fakeFrames();
   const bounds = ref<Frame>({ x: 0, y: 0, width: 500, height: 500, rotation: 0 });
   const shortcuts = ref(true);
   const { wrapper, viewport, view } = await setup({ bounds, shortcuts });
@@ -174,7 +176,11 @@ it('reads reactive bounds, shortcuts and touch, and animates', async () => {
   expect(viewport.value.zoom).toBe(1.25);
   view.zoomTo(2, undefined, { duration: 60 });
   expect(viewport.value.zoom).toBe(1.25);
-  await vi.waitFor(() => expect(viewport.value.zoom).toBe(2), { interval: 10 });
+  await passFrames(3);
+  expect(viewport.value.zoom).toBeGreaterThan(1.25);
+  expect(viewport.value.zoom).toBeLessThan(2);
+  await passFrames(3);
+  expect(viewport.value.zoom).toBe(2);
 });
 
 it('reads a reactive wheel mode and drag to pan, and reveals frames', async () => {

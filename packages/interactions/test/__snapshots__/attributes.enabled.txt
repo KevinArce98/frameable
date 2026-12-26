@@ -1,0 +1,58 @@
+useFrame getKeyboardProps
+  aria-keyshortcuts="Enter" aria-label="Card" aria-roledescription="movable frame" data-frameable-keys role="group" tabindex="0"
+useFrame getDragProps
+  data-frameable="move"
+useFrame getHandleProps
+  data-frameable-handle="se" data-frameable="resize"
+useFrame getRotateProps
+  data-frameable="rotate"
+useFrame getSkewProps
+  data-frameable-handle="n" data-frameable="skew"
+useGroup getKeyboardProps
+  aria-keyshortcuts="Enter" aria-label="Frame" aria-roledescription="movable frame" data-frameable-keys role="group" tabindex="0"
+usePinch getPinchProps
+  no attributes
+useSelection getSurfaceProps
+  data-frameable-surface tabindex="-1"
+useSelection getItemProps
+  aria-description="selected" data-frameable-item="one" data-frameable-selected
+useSelection getItemProps, not selected
+  data-frameable-item="two"
+useDraw getDrawProps
+  no attributes
+useSortable getListProps
+  aria-label="To do" aria-owns="frameable-sortable-one" role="list"
+frameable-sortable-one
+  aria-keyshortcuts="Enter" aria-label="one" aria-roledescription="sortable item" data-frameable-sortable="one" data-frameable="sort" role="listitem" tabindex="0"
+useWarp getCornerProps
+  aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Top left corner" aria-roledescription="movable corner" data-frameable-corner="nw" data-frameable="warp" role="group" tabindex="0"
+useAnnouncer getLiveRegionProps
+  aria-atomic="true" aria-live="polite" role="status"
+frameable-transformer
+  aria-keyshortcuts="Enter" aria-label="Outline" aria-roledescription="movable frame" class="frameable-transformer" data-frameable-keys data-frameable="move" role="group" tabindex="0"
+frameable-skew frameable-skew--n
+  aria-hidden="true" class="frameable-skew frameable-skew--n" data-frameable-handle="n" data-frameable="skew"
+frameable-skew frameable-skew--e
+  aria-hidden="true" class="frameable-skew frameable-skew--e" data-frameable-handle="e" data-frameable="skew"
+frameable-skew frameable-skew--s
+  aria-hidden="true" class="frameable-skew frameable-skew--s" data-frameable-handle="s" data-frameable="skew"
+frameable-skew frameable-skew--w
+  aria-hidden="true" class="frameable-skew frameable-skew--w" data-frameable-handle="w" data-frameable="skew"
+frameable-handle frameable-handle--n
+  aria-hidden="true" class="frameable-handle frameable-handle--n" data-frameable-handle="n" data-frameable="resize"
+frameable-handle frameable-handle--ne
+  aria-hidden="true" class="frameable-handle frameable-handle--ne" data-frameable-handle="ne" data-frameable="resize"
+frameable-handle frameable-handle--e
+  aria-hidden="true" class="frameable-handle frameable-handle--e" data-frameable-handle="e" data-frameable="resize"
+frameable-handle frameable-handle--se
+  aria-hidden="true" class="frameable-handle frameable-handle--se" data-frameable-handle="se" data-frameable="resize"
+frameable-handle frameable-handle--s
+  aria-hidden="true" class="frameable-handle frameable-handle--s" data-frameable-handle="s" data-frameable="resize"
+frameable-handle frameable-handle--sw
+  aria-hidden="true" class="frameable-handle frameable-handle--sw" data-frameable-handle="sw" data-frameable="resize"
+frameable-handle frameable-handle--w
+  aria-hidden="true" class="frameable-handle frameable-handle--w" data-frameable-handle="w" data-frameable="resize"
+frameable-handle frameable-handle--nw
+  aria-hidden="true" class="frameable-handle frameable-handle--nw" data-frameable-handle="nw" data-frameable="resize"
+frameable-rotate
+  aria-hidden="true" class="frameable-rotate" data-frameable="rotate"

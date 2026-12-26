@@ -3,8 +3,10 @@ import { createViewportController, panStateFor } from 'frameable-interactions';
 import type {
   AnimationOptions,
   AutoPan,
+  Inertia,
   PanOnDrag,
   PanState,
+  ViewportOptions,
   WheelMode,
 } from 'frameable-interactions';
 import {
@@ -18,6 +20,7 @@ import {
   watch,
 } from 'vue';
 import type { ComputedRef, MaybeRefOrGetter } from 'vue';
+import type { Complete } from './complete';
 import { cancelWhenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
@@ -33,6 +36,7 @@ export type UseViewportOptions = {
   wheel?: MaybeRefOrGetter<WheelMode | undefined>;
   panOnDrag?: MaybeRefOrGetter<PanOnDrag | undefined>;
   shortcuts?: MaybeRefOrGetter<boolean | undefined>;
+  inertia?: MaybeRefOrGetter<Inertia | undefined>;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
   surface?: SurfaceOption;
 };
@@ -59,7 +63,7 @@ export function useViewport(options: UseViewportOptions): UseViewportResult {
   );
   const surface = useSurfaceGetter(options.surface);
   const { connect, disconnect, zoomTo, fit, reveal, cancel } = createViewportController({
-    options: () => ({
+    options: (): Complete<ViewportOptions> => ({
       viewport: viewport.value,
       onChange: options.onChange,
       minZoom: toValue(options.minZoom),
@@ -70,6 +74,7 @@ export function useViewport(options: UseViewportOptions): UseViewportResult {
       wheel: toValue(options.wheel),
       panOnDrag: toValue(options.panOnDrag),
       shortcuts: toValue(options.shortcuts),
+      inertia: toValue(options.inertia),
       disabled: toValue(options.disabled),
     }),
     surface,

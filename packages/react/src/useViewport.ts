@@ -1,9 +1,10 @@
 'use client';
 import type { FitOptions, Frame, Point, RevealOptions, Viewport, ZoomLimits } from 'frameable-core';
-import { createViewportController, panStateFor } from 'frameable-interactions';
+import { createViewportController, onSurfaceMount, panStateFor } from 'frameable-interactions';
 import type {
   AnimationOptions,
   AutoPan,
+  Inertia,
   PanOnDrag,
   PanState,
   SurfaceHandle,
@@ -26,14 +27,15 @@ export type {
 export type UseViewportOptions = ZoomLimits & {
   viewport: Viewport;
   onChange: (viewport: Required<Viewport>) => void;
-  autoPan?: AutoPan;
-  bounds?: Frame;
-  touch?: boolean;
-  wheel?: WheelMode;
-  panOnDrag?: PanOnDrag;
-  shortcuts?: boolean;
-  disabled?: boolean;
-  surface?: RefObject<SurfaceHandle | null>;
+  autoPan?: AutoPan | undefined;
+  bounds?: Frame | undefined;
+  touch?: boolean | undefined;
+  wheel?: WheelMode | undefined;
+  panOnDrag?: PanOnDrag | undefined;
+  shortcuts?: boolean | undefined;
+  inertia?: Inertia | undefined;
+  disabled?: boolean | undefined;
+  surface?: RefObject<SurfaceHandle | null> | undefined;
 };
 
 export type UseViewportResult = {
@@ -60,6 +62,7 @@ export function useViewport(options: UseViewportOptions): UseViewportResult {
   const { connect, disconnect, zoomTo, fit, reveal, cancel } = controller;
 
   useEffect(() => connect());
+  useEffect(() => onSurfaceMount(connect), [connect]);
   useEffect(() => disconnect, [disconnect]);
 
   const disabled = Boolean(options.disabled);

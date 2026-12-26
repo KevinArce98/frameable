@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { KeepAlive, defineComponent, h, mergeProps, nextTick, reactive, ref } from 'vue';
 import type { PropType } from 'vue';
 import {
@@ -12,11 +12,7 @@ import {
   useWarp,
 } from '../src';
 import type { AnyTransaction, Frame, PanState, SortableList, SurfaceHandle, Warp } from '../src';
-import { attach, find, key, mockPointerCapture, nextFrame, pointer, start } from './helpers';
-
-beforeEach(() => {
-  mockPointerCapture();
-});
+import { attach, find, key, nextFrame, pointer, start } from './helpers';
 
 const phases = (spy: { mock: { calls: AnyTransaction[][] } }) =>
   spy.mock.calls.map(([transaction]) => transaction?.phase);

@@ -1,7 +1,9 @@
-import type { Constraints, Frame, Guide, Snapper, Transaction } from 'frameable-core';
+import type { Constraints, Frame, Guide, PointPair, Snapper, Transaction } from 'frameable-core';
 import { IDLE_PINCH, createPinchController } from 'frameable-interactions';
 import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
+import type { PinchOptions } from 'frameable-interactions';
+import type { Complete } from './complete';
 import { cancelWhenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
@@ -16,8 +18,10 @@ export type UsePinchOptions = {
   onChange: (frame: Frame) => void;
   onTransaction?: ((transaction: Transaction) => void) | undefined;
   constraints?: MaybeRefOrGetter<Constraints | undefined>;
-  snap?: MaybeRef<Snapper | Snapper[] | undefined>;
+  snap?: MaybeRef<Snapper | readonly Snapper[] | undefined>;
   snapThreshold?: MaybeRefOrGetter<number | undefined>;
+  rotationThreshold?: MaybeRefOrGetter<number | undefined>;
+  canStart?: ((fingers: PointPair) => boolean) | undefined;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
   controller?: PinchController | readonly PinchController[] | undefined;
   surface?: SurfaceOption;
@@ -43,13 +47,15 @@ export function usePinch(options: UsePinchOptions): UsePinchResult {
   const state = shallowRef(IDLE_PINCH);
   const controllers = [options.controller ?? []].flat();
   const controller = createPinchController({
-    options: () => ({
+    options: (): Complete<PinchOptions> => ({
       frame: frame.value,
       onChange: options.onChange,
       onTransaction: options.onTransaction,
       constraints: toValue(options.constraints),
       snap: unref(options.snap),
       snapThreshold: toValue(options.snapThreshold),
+      rotationThreshold: toValue(options.rotationThreshold),
+      canStart: options.canStart,
       disabled: toValue(options.disabled),
       controllers: controllers.map(({ cancel, transaction }) => ({
         cancel,

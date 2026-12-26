@@ -163,8 +163,8 @@ describe('revealViewport', () => {
     [at(750, 580), {}, { x: -50, y: -30 }],
     [at(750, 10), { padding: 20 }, { x: -70, y: 10 }],
     [at(500, 10), { padding: { right: 320 } }, { x: -120, y: 0 }],
-  ])('moves the least to show %o with %o', (frame, options, pan) => {
-    expect(revealViewport({}, size, frame, options)).toEqual({ zoom: 1, pan });
+  ])('moves the least to show %o with %o', (target, options, pan) => {
+    expect(revealViewport({}, size, target, options)).toEqual({ zoom: 1, pan });
   });
 
   it('works in screen pixels at any zoom', () => {
@@ -185,8 +185,8 @@ describe('revealViewport', () => {
 });
 
 it('fits a frame between panels of different sizes', () => {
-  const frame = { x: 0, y: 0, width: 100, height: 100, rotation: 0 };
+  const square = { x: 0, y: 0, width: 100, height: 100, rotation: 0 };
   const padding = { left: 100, right: 300, top: 50 };
-  const viewport = fitViewport(frame, { width: 800, height: 450 }, { padding });
+  const viewport = fitViewport(square, { width: 800, height: 450 }, { padding });
   expect(viewport).toEqual({ zoom: 4, pan: { x: 100, y: 50 } });
 });

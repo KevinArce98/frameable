@@ -1,6 +1,6 @@
 import { test as base, expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import type { Frame, Point, Viewport } from 'frameable-core';
+import type { Frame, Handle, Point, Viewport } from 'frameable-core';
 
 export { expect };
 
@@ -36,12 +36,16 @@ export class Editor {
 
   async open() {
     await this.page.route(FONTS, route => route.fulfill({ contentType: 'text/css', body: '' }));
-    await this.page.goto('/');
+    await this.page.goto('/?on=');
     await expect(this.layer('note')).toBeVisible();
   }
 
   layer(id: LayerId): Locator {
     return this.page.locator(`[data-frameable-item="${id}"]`);
+  }
+
+  handle(name: Handle): Locator {
+    return this.page.locator(`.frameable-handle--${name}`);
   }
 
   field(name: FieldName): Locator {

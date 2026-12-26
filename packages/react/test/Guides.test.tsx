@@ -93,3 +93,10 @@ it('measures equal sizes with their own class and length', () => {
   expect(line?.getAttribute('data-frameable-size')).toBe('120');
   expect(line?.hasAttribute('data-frameable-gap')).toBe(false);
 });
+
+it('writes the lengths the way the app wants', () => {
+  const guides: Guide[] = [{ axis: 'x', position: 0, from: 10, to: 34.5, kind: 'gap' }];
+  const format = (length: number) => `${length.toFixed(2)} mm`;
+  const { container } = render(<Guides guides={guides} formatLength={format} />);
+  expect(container.querySelector('[data-frameable-gap="24.50 mm"]')).not.toBeNull();
+});

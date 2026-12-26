@@ -3,11 +3,13 @@ import type { Matrix, Modifiers, Point } from 'frameable-core';
 import { onNextFrame } from './batch';
 import type { Batch } from './batch';
 import { swallowClickAfter } from './clicks';
+import { DRAG_THRESHOLD } from './defaults';
 import { viewOf } from './dom';
 import { startEdgePan } from './edgePan';
 import { claimPointer } from './pointerClaims';
 import { clientPoint, distance, isHovering, readModifiers, tryCapture, tryRelease } from './events';
 import type { Press } from './hold';
+import { surfaceHolding } from './surface';
 import type { SurfaceHandle } from './surface';
 
 export type DragState = { delta: Point | null; modifiers: Modifiers };
@@ -43,8 +45,6 @@ type Session = {
   releaseClaim: () => void;
   unsubscribe: () => void;
 };
-
-const DEFAULT_DRAG_THRESHOLD = 3;
 
 function stateOf({ isMoving, lastScreen, matrix, start, modifiers }: Session): DragState {
   if (!isMoving) return { delta: null, modifiers };
@@ -107,7 +107,7 @@ export function createDrag({
     s.lastScreen = clientPoint(event);
     if (s.isMoving) return;
     const traveled = distance(s.startScreen, s.lastScreen);
-    if (traveled > 0 && traveled >= (dragThreshold() ?? DEFAULT_DRAG_THRESHOLD)) open(s, event);
+    if (traveled > 0 && traveled >= (dragThreshold() ?? DRAG_THRESHOLD)) open(s, event);
   };
 
   const onPointer = (event: PointerEvent) => {
@@ -141,7 +141,7 @@ export function createDrag({
     if (session) return;
     const { pointerId } = event;
     const target = event.currentTarget as Element;
-    const currentSurface = surface();
+    const currentSurface = surfaceHolding(surface(), target);
     const matrix = currentSurface.getMatrix();
     const startScreen = clientPoint(event);
     const listeners = new AbortController();
@@ -150,8 +150,8 @@ export function createDrag({
     tryCapture(target, pointerId);
     for (const type of ['pointermove', 'pointerup', 'pointercancel'] as const)
       view.addEventListener(type, onPointer, { capture: true, signal });
-    view.addEventListener('keydown', onKey, { signal });
-    view.addEventListener('keyup', onKey, { signal });
+    view.addEventListener('keydown', onKey, { capture: true, signal });
+    view.addEventListener('keyup', onKey, { capture: true, signal });
     const s: Session = {
       pointerId,
       target,

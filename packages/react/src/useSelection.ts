@@ -1,7 +1,12 @@
 'use client';
 import type { Frame, SelectionMode, Viewport } from 'frameable-core';
 import { createSelectionController, idOf } from 'frameable-interactions';
-import type { IdOption, SelectionTransaction, SurfaceHandle } from 'frameable-interactions';
+import type {
+  IdOption,
+  OptionalId,
+  SelectionTransaction,
+  SurfaceHandle,
+} from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'react';
 import { flushSync } from 'react-dom';
@@ -16,15 +21,16 @@ type SelectionOptionsBase<T> = {
   items: readonly T[];
   selected: readonly string[];
   onChange: (selected: string[]) => void;
-  onTransaction?: (transaction: SelectionTransaction) => void;
+  onTransaction?: ((transaction: SelectionTransaction) => void) | undefined;
   getFrame: (item: T) => Frame;
-  mode?: SelectionMode;
-  disabled?: boolean;
-  dragThreshold?: number;
-  interactiveSelector?: string | false;
-  surface?: RefObject<SurfaceHandle | null>;
-  viewport?: Viewport;
-  selectedDescription?: string;
+  mode?: SelectionMode | undefined;
+  additive?: boolean | undefined;
+  disabled?: boolean | undefined;
+  dragThreshold?: number | undefined;
+  interactiveSelector?: string | false | undefined;
+  surface?: RefObject<SurfaceHandle | null> | undefined;
+  viewport?: Viewport | undefined;
+  selectedDescription?: string | undefined;
 };
 
 export type UseSelectionOptions<T> = SelectionOptionsBase<T> & IdOption<T>;
@@ -64,7 +70,16 @@ export type UseSelectionResult<T> = {
   ) => MergedProps<P, SelectionItemProps>;
 };
 
-export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionResult<T> {
+export function useSelection<T extends { id: string }>(
+  options: SelectionOptionsBase<T> & OptionalId<T>
+): UseSelectionResult<T>;
+export function useSelection<T>(
+  options: SelectionOptionsBase<T> & { getId: (item: T) => string }
+): UseSelectionResult<T>;
+export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionResult<T>;
+export function useSelection<T>(
+  options: SelectionOptionsBase<T> & OptionalId<T>
+): UseSelectionResult<T> {
   const contextSurface = useSurface();
   const latest = useLatest(options);
   const [marquee, setMarquee] = useState<Frame | null>(null);
@@ -100,25 +115,29 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
     [controller]
   );
 
-  const {
-    selected,
-    selectedDescription = 'selected',
-    getId,
-  }: SelectionOptionsBase<T> & { getId?: (item: T) => string } = options;
+  const { selected, selectedDescription = 'selected', getId } = options;
   const selectedSet = useMemo(() => new Set(selected), [selected]);
+
+  const onItemPointerDownCapture = useCallback(
+    (event: PointerEvent<Element>) => {
+      const id = event.currentTarget.getAttribute('data-frameable-item');
+      if (id !== null) controller.itemPointerDownCapture(id, event);
+    },
+    [controller]
+  );
 
   const getItemProps = useCallback(
     <P extends object = NoProps>(item: T, userProps?: P & UserProps) => {
       const id = idOf(item, getId);
       return mergeProps<P, SelectionItemProps>(userProps, {
-        onPointerDownCapture: event => controller.itemPointerDownCapture(id, event),
+        onPointerDownCapture: onItemPointerDownCapture,
         'data-frameable-item': id,
         ...(selectedSet.has(id)
           ? { 'data-frameable-selected': '', 'aria-description': selectedDescription }
           : {}),
       });
     },
-    [controller, selectedSet, selectedDescription, getId]
+    [onItemPointerDownCapture, selectedSet, selectedDescription, getId]
   );
 
   const isSelected = useCallback((id: string) => selectedSet.has(id), [selectedSet]);

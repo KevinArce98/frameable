@@ -14,6 +14,7 @@ export {
   handleCursor,
   mirroredHandle,
   type HandleCursor,
+  type Quad,
 } from './geometry';
 export {
   identity,
@@ -44,7 +45,6 @@ export {
   warpedBounds,
   warpedCorners,
   type Corner,
-  type Quad,
   type Warp,
 } from './warp';
 export { applyBounds } from './constraints';
@@ -61,13 +61,14 @@ export {
   snapToRotation,
   type SnapToFramesOptions,
   type SnapToBoundsOptions,
+  type SnapToGridOptions,
   type SnapLine,
   type SnapToRotationOptions,
 } from './snap';
 export { snapToSizes } from './sizes';
 export { snapToSpacing } from './spacing';
 export { alignFrames, distributeFrames, type Alignment } from './align';
-export { pinch, type PointPair } from './pinch';
+export { pinch, type PinchConstraints, type PointPair } from './pinch';
 export {
   arrangeFrames,
   moveItem,
@@ -93,7 +94,13 @@ export {
   type RevealOptions,
   type ZoomLimits,
 } from './viewport';
-export { groupBounds, applyToGroup, groupScaleIsExact } from './group';
+export {
+  groupBounds,
+  applyToGroup,
+  groupScaleIsExact,
+  groupSizeLimits,
+  type SizeLimits,
+} from './group';
 export {
   marqueeFrame,
   selectInMarquee,

@@ -1,8 +1,9 @@
-import { fireEvent, render, waitFor } from '@testing-library/react';
-import { useState } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { Profiler, useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import { HANDLES, Transformer, handleCursor, snapToFrames, useGroup } from '../src';
 import type { Constraints, Frame, Guide, Operation, TransformerProps } from '../src';
+import { nextFrame, pointer } from './helpers';
 
 const { readFileSync } = await vi.importActual<{
   readFileSync: (path: string, encoding: 'utf8') => string;
@@ -44,19 +45,7 @@ function parts(container: HTMLElement) {
 const handleNames = (container: HTMLElement) =>
   parts(container).handles.map(handle => handle.dataset['frameableHandle']);
 
-const pointer = (clientX: number, clientY: number) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-});
-
 describe('Transformer', () => {
-  beforeAll(() => {
-    HTMLElement.prototype.setPointerCapture = vi.fn();
-    HTMLElement.prototype.releasePointerCapture = vi.fn();
-  });
-
   it('passes attributes to its root and keeps its own handlers', () => {
     const onPointerDown = vi.fn();
     const onChange = vi.fn();
@@ -165,7 +154,8 @@ describe('Transformer', () => {
     const handle = parts(container).handles[0] as HTMLElement;
     fireEvent.pointerDown(handle, pointer(110, 45));
     fireEvent.pointerMove(handle, pointer(198, 45));
-    await waitFor(() => expect(onGuidesChange.mock.lastCall?.[0].length).toBeGreaterThan(0));
+    await nextFrame();
+    expect(onGuidesChange.mock.lastCall?.[0].length).toBeGreaterThan(0);
     unmount();
     expect(onGuidesChange).toHaveBeenLastCalledWith([]);
   });
@@ -243,4 +233,46 @@ describe('transformer.css', () => {
   it('colors the guides with a themeable default', () => {
     expect(css).toMatch(/\.frameable-guide \{\s*background: var\(--frameable-guide-color, #\w+\);/);
   });
+});
+
+it('renders an app once per frame when it keeps the guides in its state', async () => {
+  const commits = vi.fn();
+  function App() {
+    const [frame, setFrame] = useState<Frame>({ x: 0, y: 0, width: 50, height: 50, rotation: 0 });
+    const [guides, setGuides] = useState<Guide[]>([]);
+    return (
+      <Profiler id="app" onRender={commits}>
+        <Transformer
+          data-testid="once"
+          data-guides={guides.length}
+          frame={frame}
+          onChange={setFrame}
+          onGuidesChange={setGuides}
+          snap={snapToFrames([{ x: 100, y: 0, width: 50, height: 50, rotation: 0 }])}
+        />
+      </Profiler>
+    );
+  }
+  render(<App />);
+  const element = screen.getByTestId('once');
+  const at = (clientX: number) => ({ pointerId: 1, button: 0, clientX, clientY: 0 });
+  fireEvent.pointerDown(element, at(0));
+  fireEvent.pointerMove(element, at(20));
+  await nextFrame();
+  commits.mockClear();
+  fireEvent.pointerMove(element, at(98));
+  await nextFrame();
+  expect(element.dataset.guides).not.toBe('0');
+  expect(commits).toHaveBeenCalledOnce();
+});
+
+it('leaves what it contains usable while it is disabled', () => {
+  const { container } = render(
+    <Standalone disabled>
+      <button>open</button>
+    </Standalone>
+  );
+  const { root, handles } = parts(container);
+  expect(root.style.pointerEvents).toBe('');
+  expect(handles).toHaveLength(0);
 });

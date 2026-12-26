@@ -1,7 +1,8 @@
 import type { Constraints, Frame, Transaction, Warp } from 'frameable-core';
 import { CORNERS, Transformer, useFrame, useWarp } from 'frameable';
 import type { WarpTransaction } from 'frameable';
-import { useCallback } from 'react';
+import { useCallback, useImperativeHandle } from 'react';
+import type { Ref } from 'react';
 import { NumberField } from './controls';
 import type { Item } from './items';
 
@@ -9,20 +10,24 @@ const MAX_SKEW = 40;
 
 const limited = (degrees: number) => Math.min(Math.max(degrees, -MAX_SKEW), MAX_SKEW);
 
-type ShapeProps = { item: Item; onWarp: (id: string, warp: Warp) => void };
+export type ShapeControls = { reset: () => void };
 
 export function Distort({
   item: { id, name, frame, warp },
+  controls,
   zoom,
   constraints,
   onChange,
   onWarp,
   onTransaction,
   onWarpTransaction,
-}: ShapeProps & {
+}: {
+  item: Item;
+  controls: Ref<ShapeControls>;
   zoom: number;
   constraints: Constraints;
   onChange: (id: string, frame: Frame) => void;
+  onWarp: (id: string, warp: Warp) => void;
   onTransaction: (transaction: Transaction) => void;
   onWarpTransaction: (transaction: WarpTransaction) => void;
 }) {
@@ -34,12 +39,18 @@ export function Distort({
     constraints,
     label: `${name}, frame`,
   });
-  const { corners, getCornerProps } = useWarp({
+  const { corners, getCornerProps, transform } = useWarp({
     frame,
     warp,
     onChange: next => onWarp(id, next),
     onTransaction: onWarpTransaction,
   });
+  useImperativeHandle(controls, () => ({
+    reset: () => {
+      slant.transform({ skewX: 0, skewY: 0 });
+      transform({});
+    },
+  }));
 
   return (
     <>
@@ -68,10 +79,14 @@ export function Distort({
 }
 
 export function ShapeFields({
-  item: { id, frame, warp },
+  item: { frame, warp },
   onEdit,
-  onWarp,
-}: ShapeProps & { onEdit: (changes: Partial<Frame>) => void }) {
+  onReset,
+}: {
+  item: Item;
+  onEdit: (changes: Partial<Frame>) => void;
+  onReset: () => void;
+}) {
   const { skewX = 0, skewY = 0 } = frame;
   const isDistorted = skewX !== 0 || skewY !== 0 || Object.keys(warp ?? {}).length > 0;
   return (
@@ -88,15 +103,7 @@ export function ShapeFields({
         value={skewY}
         onChange={next => onEdit({ skewY: limited(next) })}
       />
-      <button
-        type="button"
-        className="btn shape-reset"
-        disabled={!isDistorted}
-        onClick={() => {
-          onEdit({ skewX: 0, skewY: 0 });
-          onWarp(id, {});
-        }}
-      >
+      <button type="button" className="btn shape-reset" disabled={!isDistorted} onClick={onReset}>
         Reset the shape
       </button>
     </>

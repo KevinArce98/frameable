@@ -10,12 +10,16 @@
     "test:e2e": "pnpm --filter demo test:e2e",
     "typecheck": "pnpm -r typecheck",
     "verify:dist": "node scripts/verify-dist.mjs",
-    "lint": "oxlint",
+    "verify:size": "node scripts/verify-size.mjs",
+    "verify:docs": "node scripts/verify-docs.mjs",
+    "verify:brand": "node scripts/brand/render.mjs --check",
+    "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "dev": "pnpm --filter demo dev",
-    "brand": "pnpm --filter frameable-core build && node scripts/brand/render.mjs",
+    "bench": "pnpm --filter frameable-core build && node scripts/bench.mjs",
+    "brand": "pnpm --filter frameable-core build && node scripts/brand/render.mjs && node scripts/brand/screenshot.mjs",
     "release": "semantic-release"
   },
   "devDependencies": {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { alignFrames } from 'frameable-core';
 import type { Frame, Transaction } from 'frameable-core';
-import { boundsOfMembers, createGroupController } from '../src';
+import { boundsOfMembers, createGroupController, groupRotation, memberIds } from '../src';
 import type { GroupMember, GroupState, GroupTransaction } from '../src';
 
 const members: GroupMember[] = [
@@ -57,7 +57,9 @@ describe('createGroupController', () => {
     own.change(moved);
     own.transact(transaction({ phase: 'end', frame: moved }));
     expect(states.at(-1)?.live).toBeNull();
-    expect(states.at(-1)?.settled?.frames).toEqual(current().map(({ frame }) => frame));
+    expect(states.at(-1)?.settled?.members.map(({ frame }) => frame)).toEqual(
+      current().map(({ frame }) => frame)
+    );
   });
 
   it('writes the skew of every member when a group skew is cancelled', () => {
@@ -185,4 +187,45 @@ describe('optional fields of the members', () => {
       })),
     });
   });
+});
+
+describe('the box of a group', () => {
+  it('keeps its rotation when the same items come in another order', () => {
+    const settled = { rotation: 30, members };
+    expect(groupRotation(members, settled)).toBe(30);
+    expect(groupRotation([...members].reverse(), settled)).toBe(30);
+    expect(memberIds(members)).toBe(memberIds([...members].reverse()));
+    const [first, second] = members;
+    if (!first || !second) throw new Error('The group needs two members');
+    const changed = [first, { ...second, frame: { ...second.frame, x: 1 } }];
+    expect(groupRotation(changed, settled)).toBe(0);
+  });
+
+  it('stays in the pinch when a transaction of its own ends meanwhile', () => {
+    const { own, pinch, arrange, states, onChange } = setup();
+    own.transact(transaction({}));
+    pinch.transact(transaction({ kind: 'pinch' }));
+    pinch.change(moved);
+    own.transact(transaction({ phase: 'end' }));
+    expect(states.at(-1)).toMatchObject({ live: moved, from: { members, group } });
+    onChange.mockClear();
+    arrange(frames => alignFrames(frames, 'left'));
+    expect(onChange).not.toHaveBeenCalled();
+    pinch.transact(transaction({ kind: 'pinch', phase: 'end', frame: moved }));
+    expect(states.at(-1)).toMatchObject({ live: null, from: null });
+    arrange(frames => alignFrames(frames, 'left'));
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+});
+
+it('hands the app frames of its own, so that changing them leaves the past alone', () => {
+  const { own, onChange, onTransaction } = setup();
+  own.transact(transaction({}));
+  own.change(moved);
+  const [updates = []] = onChange.mock.lastCall ?? [];
+  own.transact(transaction({ phase: 'end', frame: moved }));
+  const [end] = onTransaction.mock.lastCall ?? [];
+  const before = structuredClone(end?.members);
+  for (const { frame } of updates) frame.x += 1000;
+  expect(end?.members).toEqual(before);
 });

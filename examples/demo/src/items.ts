@@ -40,8 +40,15 @@ export const initialItems: Item[] = [
   },
 ];
 
+export const NEW_SHAPE = { width: 160, height: 120 };
+
+function nextNumber(items: readonly Item[]): number {
+  const numbers = items.map(({ id }) => Number(/\d+$/.exec(id)?.[0] ?? 0));
+  return Math.max(items.length, ...numbers) + 1;
+}
+
 export function addShape(items: readonly Item[], frame: Frame): Item[] {
-  const number = items.length + 1;
+  const number = nextNumber(items);
   return [...items, { id: `layer-${number}`, kind: 'shape', name: `Shape ${number}`, frame }];
 }
 
@@ -49,17 +56,40 @@ export function addCopies(
   items: readonly Item[],
   copies: readonly { id: string; initial: Frame }[]
 ): Item[] {
-  let count = items.length;
+  let number = nextNumber(items);
   return items.flatMap(item => {
     const copy = copies.find(({ id }) => id === item.id);
     if (!copy) return [item];
-    count += 1;
-    const behind = {
-      ...item,
-      id: `layer-${count}`,
-      name: `${item.name} copy`,
-      frame: copy.initial,
-    };
-    return [behind, item];
+    const id = `layer-${number}`;
+    number += 1;
+    return [{ ...item, id, name: `${item.name} copy`, frame: copy.initial }, item];
   });
+}
+
+const COPY_OFFSET = 24;
+
+export function duplicated(items: readonly Item[], ids: readonly string[]): Item[] {
+  const first = nextNumber(items);
+  return items
+    .filter(({ id }) => ids.includes(id))
+    .map((item, index) => ({
+      ...item,
+      id: `layer-${first + index}`,
+      name: `${item.name} copy`,
+      frame: {
+        ...item.frame,
+        x: item.frame.x + COPY_OFFSET,
+        y: item.frame.y + COPY_OFFSET,
+      },
+    }));
+}
+
+export function movedTo(
+  end: 'front' | 'back',
+  items: readonly Item[],
+  ids: readonly string[]
+): Item[] {
+  const moved = items.filter(({ id }) => ids.includes(id));
+  const rest = items.filter(({ id }) => !ids.includes(id));
+  return end === 'front' ? [...rest, ...moved] : [...moved, ...rest];
 }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Corner, Warp } from 'frameable-core';
-import { createSurface, createWarpController } from '../src';
+import { createSurface, createWarpController, describeWarp } from '../src';
 import type { WarpOptions, WarpTransaction } from '../src';
 import { elementWith, nextFrame, pointer, start } from './helpers';
 
@@ -118,5 +118,42 @@ describe('createWarpController', () => {
     pointer(idle, 'down', 0, 0);
     press(idle, 'ArrowRight');
     expect(disabled.phases()).toEqual([]);
+  });
+});
+
+it('moves a corner by the steps that the app sets', () => {
+  const { handle, warp } = setup({ keyboardSteps: { distance: 5, largeDistance: 20 } });
+  press(handle('nw'), 'ArrowRight');
+  expect(warp()?.nw?.x).toBeCloseTo(0.05);
+  press(handle('nw'), 'ArrowRight', { shiftKey: true });
+  expect(warp()?.nw?.x).toBeCloseTo(0.25);
+});
+
+describe('a change from code', () => {
+  it('is one transaction without a corner, which the announcer leaves to the app', () => {
+    const { controller, warp, onTransaction, phases } = setup();
+    const next = { se: { x: 0.2, y: 0 } };
+    controller.transform(next);
+    expect(warp()).toEqual(next);
+    expect(phases()).toEqual(['start', 'update', 'end']);
+    const [end] = onTransaction.mock.lastCall ?? [];
+    expect(end).toMatchObject({ source: 'programmatic', initial: {}, warp: next });
+    expect(end).not.toHaveProperty('corner');
+    expect(end && describeWarp(end)).toBeNull();
+    controller.transform({ se: { x: 0.2, y: 0 }, nw: { x: 0, y: 0 } });
+    expect(phases()).toHaveLength(3);
+    controller.transform({});
+    expect(warp()).toEqual({});
+  });
+
+  it('waits for the end of a drag and does nothing while it is disabled', () => {
+    const { controller, handle, onChange } = setup();
+    pointer(handle('nw'), 'down', 0, 0);
+    controller.transform({ se: { x: 0.2, y: 0 } });
+    expect(onChange).not.toHaveBeenCalled();
+    controller.cancel();
+    const disabled = setup({ disabled: true });
+    disabled.controller.transform({ se: { x: 0.2, y: 0 } });
+    expect(disabled.onChange).not.toHaveBeenCalled();
   });
 });

@@ -65,9 +65,9 @@ function setup(overrides: Partial<SortableOptions<Card>> = {}, zoom = 1) {
   };
 }
 
-const press = (target: EventTarget, key: string, init: KeyboardEventInit = {}) =>
+const press = (target: EventTarget, pressed: string, init: KeyboardEventInit = {}) =>
   target.dispatchEvent(
-    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+    new KeyboardEvent('keydown', { key: pressed, bubbles: true, cancelable: true, ...init })
   );
 
 describe('sorting with the pointer', () => {
@@ -319,5 +319,70 @@ describe('describeSort', () => {
       null,
       'a dropped, position 2 of 3 in To do',
     ]);
+  });
+});
+
+it('brings an item that moves with the keyboard into view, unless the canvas pans', async () => {
+  const { element: elementOf, controller } = setup();
+  const element = elementOf('a');
+  element.scrollIntoView = vi.fn<(options?: ScrollIntoViewOptions | boolean) => void>();
+  element.focus();
+  key(element, 'Enter');
+  key(element, 'ArrowDown');
+  await nextFrame();
+  expect(element.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+  controller.cancel();
+});
+
+describe('a place that does not take the item', () => {
+  it('keeps the last place that did, and asks with the item and both positions', () => {
+    const canDrop = vi.fn<NonNullable<SortableOptions<Card>['canDrop']>>(
+      (_, to) => to.list !== 'done'
+    );
+    const { element, order, onChange } = setup({ canDrop });
+    pointer(element('a'), 'down', 0, 0);
+    pointer(element('a'), 'move', 0, 55);
+    pointer(element('a'), 'move', 200, 55);
+    pointer(element('a'), 'up', 200, 55);
+    expect(order()).toBe('abc|d');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(canDrop).toHaveBeenCalledWith(
+      { id: 'a' },
+      { list: 'done', index: 1 },
+      { list: 'todo', index: 0 }
+    );
+  });
+
+  it('always takes an item back to where it came from', () => {
+    const { element, order } = setup({ canDrop: (_, { list }) => list === 'done' });
+    pointer(element('a'), 'down', 0, 0);
+    pointer(element('a'), 'move', 200, 0);
+    pointer(element('a'), 'up', 0, 0);
+    expect(order()).toBe('abc|d');
+    press(element('a'), 'Enter');
+    press(element('a'), 'ArrowRight');
+    expect(order()).toBe('bc|ad');
+    press(element('a'), 'ArrowLeft');
+    expect(order()).toBe('abc|d');
+    press(element('a'), 'Enter');
+  });
+
+  it('is passed over by the arrow keys', () => {
+    const { element, order } = setup({ canDrop: (_, { index }) => index !== 1 });
+    press(element('a'), 'Enter');
+    press(element('a'), 'ArrowDown');
+    expect(order()).toBe('bca|d');
+    press(element('a'), 'ArrowUp');
+    expect(order()).toBe('abc|d');
+  });
+
+  it('leaves an item where it is when nothing takes it', () => {
+    const { element, order, onChange } = setup({ canDrop: () => false });
+    press(element('a'), 'Enter');
+    press(element('a'), 'ArrowRight');
+    press(element('a'), 'ArrowDown');
+    expect(order()).toBe('abc|d');
+    expect(onChange).not.toHaveBeenCalled();
+    press(element('a'), 'Escape');
   });
 });

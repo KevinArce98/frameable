@@ -2,7 +2,7 @@ import { expect, test } from './editor';
 
 test('the handles of the outline take the pointer around their dot', async ({ editor, page }) => {
   await editor.clickLayer('image', 'Shift');
-  const handle = page.locator('.frameable-handle--se');
+  const handle = editor.handle('se');
   const box = await handle.boundingBox();
   if (!box) throw new Error('The handle is not visible');
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };

@@ -52,6 +52,11 @@ function install({ folder, name }) {
 
 function checkFiles({ name, isBinding }) {
   const folder = join(modules, name);
+  if (isBinding)
+    assert.ok(
+      readdirSync(join(folder, 'dist')).includes('transformer.css.d.ts'),
+      `${name} has no types for its stylesheet`
+    );
   const manifest = readFileSync(join(folder, 'package.json'), 'utf8');
   assert.ok(!manifest.includes('"workspace:'), `${name} publishes a workspace range`);
   assert.ok(readdirSync(folder).includes('LICENSE'), `${name} has no LICENSE`);

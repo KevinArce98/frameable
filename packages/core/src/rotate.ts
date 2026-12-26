@@ -1,13 +1,14 @@
 import { applyBounds } from './constraints';
-import { DEG, aabb, center, corners, fitsInside, normalizeAngle, pointerAngle } from './geometry';
+import { aabb, center, corners, fitsInside, normalizeAngle, pointerAngle } from './geometry';
+import { DEG } from './numeric';
 import { stopAtObstacles } from './obstacles';
 import type { Frame, Point } from './types';
 
 export type RotateOptions = {
   to: number;
-  step?: number;
-  bounds?: Frame;
-  obstacles?: readonly Frame[];
+  step?: number | undefined;
+  bounds?: Frame | undefined;
+  obstacles?: readonly Frame[] | undefined;
 };
 
 const SAME_ANGLE = 1e-9;

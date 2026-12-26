@@ -1,8 +1,14 @@
 import type { Frame, SelectionMode, Viewport } from 'frameable-core';
 import { createSelectionController, idOf } from 'frameable-interactions';
-import type { IdOption, SelectionTransaction } from 'frameable-interactions';
+import type {
+  IdOption,
+  OptionalId,
+  SelectionTransaction,
+  SelectionOptions,
+} from 'frameable-interactions';
 import { computed, shallowRef, toValue } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRefOrGetter } from 'vue';
+import type { Complete } from './complete';
 import { afterViewportChange, cancelWhenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
@@ -14,6 +20,7 @@ type SelectionOptionsBase<T> = {
   onTransaction?: ((transaction: SelectionTransaction) => void) | undefined;
   getFrame: (item: T) => Frame;
   mode?: MaybeRefOrGetter<SelectionMode | undefined>;
+  additive?: MaybeRefOrGetter<boolean | undefined>;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
   interactiveSelector?: MaybeRefOrGetter<string | false | undefined>;
@@ -54,14 +61,23 @@ export type UseSelectionResult<T> = {
   getItemProps: (item: T) => SelectionItemProps;
 };
 
-export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionResult<T> {
-  const { getFrame, getId }: SelectionOptionsBase<T> & { getId?: (item: T) => string } = options;
+export function useSelection<T extends { id: string }>(
+  options: SelectionOptionsBase<T> & OptionalId<T>
+): UseSelectionResult<T>;
+export function useSelection<T>(
+  options: SelectionOptionsBase<T> & { getId: (item: T) => string }
+): UseSelectionResult<T>;
+export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionResult<T>;
+export function useSelection<T>(
+  options: SelectionOptionsBase<T> & OptionalId<T>
+): UseSelectionResult<T> {
+  const { getFrame, getId } = options;
   const selected = computed(() => [...toValue(options.selected)]);
   const selectedSet = computed(() => new Set(selected.value));
   const marquee = shallowRef<Frame | null>(null);
   const viewport = () => toValue(options.viewport);
   const controller = createSelectionController<T>({
-    options: () => ({
+    options: (): Complete<SelectionOptions<T>> => ({
       items: toValue(options.items),
       selected: selected.value,
       onChange: options.onChange,
@@ -69,6 +85,7 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
       getFrame,
       getId,
       mode: toValue(options.mode),
+      additive: toValue(options.additive),
       disabled: toValue(options.disabled),
       dragThreshold: toValue(options.dragThreshold),
       interactiveSelector: toValue(options.interactiveSelector),

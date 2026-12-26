@@ -1,20 +1,13 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { useReducer, useState } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Transformer, snapToFrames, useFrame } from '../src';
 import type { AnyTransaction, Frame, Guide } from '../src';
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = () => undefined;
-  HTMLElement.prototype.releasePointerCapture = () => undefined;
-});
+import { nextFrame } from './helpers';
 
 const frameAt = (x: number): Frame => ({ x, y: 0, width: 100, height: 100, rotation: 0 });
 const snap = snapToFrames([frameAt(300)]);
 const pointer = (clientX: number) => ({ pointerId: 1, isPrimary: true, buttons: 1, clientX });
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-
 async function dragBy(testId: string, distance: number) {
   const box = screen.getByTestId(testId);
   fireEvent.pointerDown(box, pointer(0));

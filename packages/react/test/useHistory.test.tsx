@@ -52,10 +52,6 @@ const frames = () => rendered.items.map(({ frame }) => frame.x);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
-  Object.assign(HTMLElement.prototype, {
-    setPointerCapture: vi.fn(),
-    releasePointerCapture: vi.fn(),
-  });
   render(
     <StrictMode>
       <Editor
@@ -77,7 +73,9 @@ const touch = (type: 'Down' | 'Move' | 'Up', pointerId: number, clientX: number)
     pointerType: 'touch',
     isPrimary: pointerId === 1,
   });
-  act(() => void vi.advanceTimersToNextFrame());
+  act(() => {
+    vi.advanceTimersToNextFrame();
+  });
 };
 
 const nextTask = () => act(() => new Promise<void>(resolve => setTimeout(resolve)));

@@ -2,6 +2,7 @@ import { applyBounds } from './constraints';
 import { sizeThatFits } from './fit';
 import type { Size } from './fit';
 import { aabb, fitsInside } from './geometry';
+import { clamp } from './numeric';
 import { changeAmongObstacles, placeWithin, smallerSize } from './obstacles';
 import { rotateWithin } from './rotate';
 import type { Constraints, Frame, Operation } from './types';
@@ -25,10 +26,6 @@ function allowedChanges(
   if (axis === 'x') delete allowed.y;
   if (axis === 'y') delete allowed.x;
   return allowed;
-}
-
-function clamp(value: number, min = 0, max = Infinity): number {
-  return Math.min(Math.max(value, min), max);
 }
 
 function clampSize({ width, height }: Size, constraints: Constraints): Size {

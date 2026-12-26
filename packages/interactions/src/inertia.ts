@@ -3,6 +3,7 @@ import type { Glide, InertiaOptions, Matrix, Point, PointSample } from 'frameabl
 import { onNextFrame } from './batch';
 import type { Batch } from './batch';
 import { prefersReducedMotion } from './motion';
+import { shared } from './shared';
 
 export type Inertia = boolean | InertiaOptions;
 
@@ -24,7 +25,7 @@ export function planGlide(
   return glide && { ...glide, offset: screenDeltaToSurface(glide.offset, matrix) };
 }
 
-const endings = new Set<() => void>();
+const endings = shared('glides', () => new Set<() => void>());
 
 export function endGlides(): void {
   for (const end of [...endings]) end();

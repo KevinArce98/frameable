@@ -11,6 +11,7 @@ import type {
   UsePinchResult,
   Viewport,
 } from '../src';
+import { nextFrame } from './helpers';
 
 const initial: Frame = { x: 100, y: 100, width: 100, height: 100, rotation: 0 };
 
@@ -92,9 +93,6 @@ const finger = (pointerId: number, clientX: number, clientY: number, extra: obje
   clientY,
   ...extra,
 });
-
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
 
 function putTwoFingers(target: Element = box()) {
   fireEvent.pointerDown(target, finger(1, 100, 150));

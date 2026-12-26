@@ -14,7 +14,7 @@ Headless React hooks that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![37.8 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-37.8%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
+[![41.7 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-41.7%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
 [![types included](https://img.shields.io/npm/types/frameable?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![MIT license](https://img.shields.io/npm/l/frameable?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable
 ```
 
-Needs React 18 or newer. For Vue 3, install [`frameable-vue`](https://www.npmjs.com/package/frameable-vue).
+Needs React 18 or newer, and [Chrome 92, Firefox 90 or Safari 15.4](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#browser-support). For Vue 3, install [`frameable-vue`](https://www.npmjs.com/package/frameable-vue).
 
 ## Quick start
 
@@ -116,7 +116,7 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 | Put an element inside another one                      | [Nested `Surface`, `toChildSpace`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#nested-frames)                          |
 | Skew an element                                        | [`getSkewProps`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#skew)                                                     |
 | Move the four corners of an element                    | [`useWarp`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usewarpoptions)                                                |
-| Let a thrown element slow down and stop                | [`inertia`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia)                                                       |
+| Let a thrown element or canvas slow down and stop      | [`inertia`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia)                                                       |
 | Reorder lists and move items between them              | [`useSortable`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usesortableoptions)                                        |
 | Snap to a grid, other frames, a container, equal gaps  | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)  |
 | Snap to guide lines, or to the angle or size of others | [`snapToLines`, `snapToRotation`, `snapToSizes`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)                 |
@@ -178,10 +178,10 @@ history.undo();
 | Keyboard                    | Move, resize, rotate and select | No                       | No                             | Arrow keys drag       |
 | Drag under a scaled parent  | Follows the pointer             | Follows the pointer      | Follows it if you pass `scale` | You convert the delta |
 | Drag under a rotated parent | Follows the pointer             | Follows the pointer      | Drifts                         | You convert the delta |
-| Size, min+gzip              | 37.8 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
+| Size, min+gzip              | 41.7 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
 | Last release                | Dec 2026                        | Dec 2023                 | Dec 2026                       | Mar 2024              |
 
-Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 14.7 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
+Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 15.7 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
 
 Pick something else when it fits better:
 
@@ -191,7 +191,7 @@ Pick something else when it fits better:
 
 ## Where it is going
 
-`0.5` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, snapping to equal sizes and snapping while you pinch. `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
+`0.5` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, a canvas that glides, snapping to equal sizes and snapping while you pinch. `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
 
 The design started from the open issues of the libraries above. [RFC 001](https://github.com/KevinArce98/frameable/blob/main/RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
 

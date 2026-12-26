@@ -1,4 +1,4 @@
-import type { Frame, SortableList } from 'frameable-core';
+import type { Frame, SortPosition, SortableList } from 'frameable-core';
 import {
   createSortableController,
   idOf,
@@ -7,9 +7,16 @@ import {
   sortableElementId,
   touchStyle,
 } from 'frameable-interactions';
-import type { IdOption, SortListAttributes, SortTransaction } from 'frameable-interactions';
+import type {
+  IdOption,
+  OptionalId,
+  SortListAttributes,
+  SortTransaction,
+  SortableOptions,
+} from 'frameable-interactions';
 import { computed, shallowRef, toValue } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRefOrGetter } from 'vue';
+import type { Complete } from './complete';
 import { cancelWhenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
@@ -20,6 +27,7 @@ type SortableOptionsBase<T> = {
   getLabel?: ((item: T) => string) | undefined;
   onChange: (lists: SortableList<T>[]) => void;
   onTransaction?: ((transaction: SortTransaction<T>) => void) | undefined;
+  canDrop?: ((item: T, to: SortPosition, from: SortPosition) => boolean) | undefined;
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
   pressDelay?: MaybeRefOrGetter<number | undefined>;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
@@ -57,9 +65,17 @@ export type UseSortableResult<T> = {
   getListProps: (listId: string) => SortListProps;
 };
 
-export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResult<T> {
-  const { getFrame, getId, getLabel }: SortableOptionsBase<T> & { getId?: (item: T) => string } =
-    options;
+export function useSortable<T extends { id: string }>(
+  options: SortableOptionsBase<T> & OptionalId<T>
+): UseSortableResult<T>;
+export function useSortable<T>(
+  options: SortableOptionsBase<T> & { getId: (item: T) => string }
+): UseSortableResult<T>;
+export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResult<T>;
+export function useSortable<T>(
+  options: SortableOptionsBase<T> & OptionalId<T>
+): UseSortableResult<T> {
+  const { getFrame, getId, getLabel } = options;
   const originals = new WeakMap<SortableList<T>, SortableList<T>>();
   const lists = computed(() =>
     toValue(options.lists).map(list => {
@@ -70,13 +86,14 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
   );
   const transaction = shallowRef<SortTransaction<T> | null>(null);
   const { pointerDown, keyDown, blur, cancel } = createSortableController<T>({
-    options: () => ({
+    options: (): Complete<SortableOptions<T>> => ({
       lists: lists.value,
       getFrame,
       getId,
       getLabel,
       onChange: next => options.onChange(next.map(list => originals.get(list) ?? list)),
       onTransaction: options.onTransaction,
+      canDrop: options.canDrop,
       dragThreshold: toValue(options.dragThreshold),
       pressDelay: toValue(options.pressDelay),
       disabled: toValue(options.disabled),

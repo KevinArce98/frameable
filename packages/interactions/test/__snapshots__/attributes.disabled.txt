@@ -1,0 +1,32 @@
+useFrame getKeyboardProps
+  aria-disabled="true" aria-keyshortcuts="Enter" aria-label="Card" aria-roledescription="movable frame" data-frameable-keys role="group" tabindex="0"
+useFrame getDragProps
+  data-frameable-disabled data-frameable="move"
+useFrame getHandleProps
+  data-frameable-disabled data-frameable-handle="se" data-frameable="resize"
+useFrame getRotateProps
+  data-frameable-disabled data-frameable="rotate"
+useFrame getSkewProps
+  data-frameable-disabled data-frameable-handle="n" data-frameable="skew"
+useGroup getKeyboardProps
+  aria-disabled="true" aria-keyshortcuts="Enter" aria-label="Frame" aria-roledescription="movable frame" data-frameable-keys role="group" tabindex="0"
+usePinch getPinchProps
+  no attributes
+useSelection getSurfaceProps
+  data-frameable-surface tabindex="-1"
+useSelection getItemProps
+  aria-description="selected" data-frameable-item="one" data-frameable-selected
+useSelection getItemProps, not selected
+  data-frameable-item="two"
+useDraw getDrawProps
+  no attributes
+useSortable getListProps
+  aria-label="To do" aria-owns="frameable-sortable-one" role="list"
+frameable-sortable-one
+  aria-disabled="true" aria-keyshortcuts="Enter" aria-label="one" aria-roledescription="sortable item" data-frameable-sortable="one" data-frameable="sort" role="listitem" tabindex="0"
+useWarp getCornerProps
+  aria-disabled="true" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="Top left corner" aria-roledescription="movable corner" data-frameable-corner="nw" data-frameable="warp" role="group" tabindex="0"
+useAnnouncer getLiveRegionProps
+  aria-atomic="true" aria-live="polite" role="status"
+frameable-transformer
+  aria-disabled="true" aria-keyshortcuts="Enter" aria-label="Outline" aria-roledescription="movable frame" class="frameable-transformer" data-frameable-disabled data-frameable-keys data-frameable="move" role="group" tabindex="0"

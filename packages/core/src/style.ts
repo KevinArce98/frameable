@@ -51,7 +51,7 @@ export type GuideStyle = {
   height: number | '100%';
 };
 
-export type GuideStyleOptions = { thickness?: number; bounds?: Frame };
+export type GuideStyleOptions = { thickness?: number | undefined; bounds?: Frame | undefined };
 
 export function guideToStyle(
   guide: Guide,

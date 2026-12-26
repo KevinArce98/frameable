@@ -14,14 +14,15 @@ export type { DrawConstraints } from 'frameable-interactions';
 
 export type UseDrawOptions = {
   onDraw: (frame: Frame) => void;
-  constraints?: DrawConstraints;
-  snap?: Snapper | Snapper[];
-  snapThreshold?: number;
-  dragThreshold?: number;
-  modifiers?: boolean;
-  disabled?: boolean;
-  interactiveSelector?: string | false;
-  surface?: RefObject<SurfaceHandle | null>;
+  constraints?: DrawConstraints | undefined;
+  defaultSize?: { width: number; height: number } | undefined;
+  snap?: Snapper | readonly Snapper[] | undefined;
+  snapThreshold?: number | undefined;
+  dragThreshold?: number | undefined;
+  modifiers?: boolean | undefined;
+  disabled?: boolean | undefined;
+  interactiveSelector?: string | false | undefined;
+  surface?: RefObject<SurfaceHandle | null> | undefined;
 };
 
 export type DrawProps = {
@@ -33,6 +34,7 @@ export type DrawProps = {
 };
 
 export type UseDrawResult = {
+  isActive: boolean;
   frame: Frame | null;
   guides: Guide[];
   cancel: () => void;
@@ -44,7 +46,7 @@ export type UseDrawResult = {
 export function useDraw(options: UseDrawOptions): UseDrawResult {
   const contextSurface = useSurface();
   const latest = useLatest(options);
-  const [{ frame, guides }, setState] = useState(IDLE_DRAW);
+  const [{ isActive, frame, guides }, setState] = useState(IDLE_DRAW);
   const [controller] = useState(() =>
     createDrawController({
       options: () => latest.current,
@@ -71,7 +73,7 @@ export function useDraw(options: UseDrawOptions): UseDrawResult {
   );
 
   return useMemo(
-    () => ({ frame, guides, cancel, getDrawProps }),
-    [frame, guides, cancel, getDrawProps]
+    () => ({ isActive, frame, guides, cancel, getDrawProps }),
+    [isActive, frame, guides, cancel, getDrawProps]
   );
 }

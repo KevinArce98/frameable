@@ -2,15 +2,17 @@ import { fromViewport, identity, multiply } from 'frameable-core';
 import { translation } from 'frameable-core/internal';
 import type { Matrix, Viewport } from 'frameable-core';
 import type { Batch } from './batch';
-import { viewOf } from './dom';
+import { composedAncestors, composedParent, viewOf } from './dom';
+import type { AutoPan } from './edgePan';
 import { accumulatedLinearTransform } from './linearTransform';
+import { shared } from './shared';
 
 export type SurfaceHandle = {
   getMatrix(): Matrix;
   element(): HTMLElement | null;
   invalidate(): void;
   subscribe(listener: () => void): () => void;
-  autoScrolls?(): boolean;
+  autoScrolls?(): AutoPan;
 };
 
 export type Host<Options, State> = {
@@ -79,17 +81,48 @@ export function measureSurface(
 
 function watchLayout(element: () => HTMLElement | null, listener: () => void): () => void {
   const view = viewOf(element());
+  const ancestors = composedAncestors(element());
+  const roots = new Set(ancestors.map(node => node.getRootNode()));
+  const listeners = new AbortController();
+  const { signal } = listeners;
   const onScroll = ({ target }: Event) => {
-    const current = element();
-    if (current && (target as Partial<Node> | null)?.contains?.(current)) listener();
+    const isAround =
+      target === view.document || composedAncestors(element()).includes(target as Element);
+    if (isAround) listener();
   };
-  const onResize = () => listener();
-  view.addEventListener('scroll', onScroll, true);
-  view.addEventListener('resize', onResize);
+  for (const root of [view, ...roots])
+    if (root === view || root !== view.document)
+      root.addEventListener('scroll', onScroll, { capture: true, signal });
+  view.addEventListener('resize', () => listener(), { signal });
+  return () => listeners.abort();
+}
+
+const surfaces = shared('surfaces', () => new WeakMap<Element, SurfaceHandle>());
+const mountListeners = shared('mounts', () => new Set<() => void>());
+
+export function announceSurface(surface: SurfaceHandle): () => void {
+  const element = surface.element();
+  if (element) surfaces.set(element, surface);
+  for (const listener of [...mountListeners]) listener();
   return () => {
-    view.removeEventListener('scroll', onScroll, true);
-    view.removeEventListener('resize', onResize);
+    if (element) surfaces.delete(element);
   };
+}
+
+export function onSurfaceMount(listener: () => void): () => void {
+  mountListeners.add(listener);
+  return () => mountListeners.delete(listener);
+}
+
+export function surfaceFor(provided: SurfaceHandle, pressed: Element): SurfaceHandle {
+  if (provided !== screenSurface) return provided;
+  const around = composedAncestors(pressed).find(node => surfaces.has(node));
+  return (around && surfaces.get(around)) ?? provided;
+}
+
+export function surfaceHolding(provided: SurfaceHandle, element: Element): SurfaceHandle {
+  const parent = composedParent(element);
+  return parent ? surfaceFor(provided, parent) : provided;
 }
 
 export function createSurface({
@@ -100,7 +133,7 @@ export function createSurface({
 }: {
   element: () => HTMLElement | null;
   viewport: () => Viewport | undefined;
-  autoScroll?: () => boolean | undefined;
+  autoScroll?: () => AutoPan | undefined;
   parent?: () => SurfaceHandle;
 }): SurfaceHandle {
   const listeners = new Set<() => void>();

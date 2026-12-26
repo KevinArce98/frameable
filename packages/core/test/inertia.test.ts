@@ -24,9 +24,24 @@ describe('velocityAt', () => {
     expect(velocityAt([], 5)).toEqual({ x: 0, y: 0 });
   });
 
-  it('keeps only recent samples', () => {
-    const samples = addSample([sample(0, 0), sample(90, 9)], sample(150, 15));
-    expect(samples.map(({ time }) => time)).toEqual([90, 150]);
+  it('keeps the recent samples and where the pointer was before them', () => {
+    const samples = addSample([sample(-80, 1), sample(0, 4), sample(90, 9)], sample(150, 15));
+    expect(samples).toEqual([sample(50, 4), sample(90, 9), sample(150, 15)]);
+  });
+
+  it.each([60, 90, 120])('is exact for a steady throw at %i Hz', hertz => {
+    const interval = 1000 / hertz;
+    let samples: PointSample[] = [];
+    for (let time = 0; time <= 400; time += interval)
+      samples = addSample(samples, sample(time, time * 1.5));
+    const last = samples.at(-1)?.time ?? 0;
+    expect(velocityAt(samples, last).x).toBeCloseTo(1500);
+  });
+
+  it('does not take a slip after a rest for a throw', () => {
+    const rested = [sample(0, 0), sample(20, 200), sample(600, 201), sample(612, 203)];
+    const slip = rested.reduce<PointSample[]>(addSample, []);
+    expect(glideFrom(velocityAt(slip, 612))).toBeNull();
   });
 });
 

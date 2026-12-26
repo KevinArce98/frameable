@@ -21,6 +21,7 @@ import type { PointerInput } from './events';
 import { evenIfItThrows } from './evenIfItThrows';
 import { claimPointer, interruptPointers } from './pointerClaims';
 import { crossAxisOf, sameGuides, snapWithin, thresholdIn } from './snapping';
+import { surfaceFor } from './surface';
 import type { Host } from './surface';
 import { nextTransactionId } from './transactionId';
 
@@ -34,8 +35,10 @@ export type PinchOptions = {
   onChange: (frame: Frame) => void;
   onTransaction?: ((transaction: Transaction) => void) | undefined;
   constraints?: Constraints | undefined;
-  snap?: Snapper | Snapper[] | undefined;
+  snap?: Snapper | readonly Snapper[] | undefined;
   snapThreshold?: number | undefined;
+  rotationThreshold?: number | undefined;
+  canStart?: ((fingers: PointPair) => boolean) | undefined;
   disabled?: boolean | undefined;
   controllers: readonly InterruptedController[];
 };
@@ -52,7 +55,13 @@ export type PinchInteractions = {
   cancel: () => void;
 };
 
-type Contact = { pointerId: number; pointerType: string; client: Point; ignored: boolean };
+type Contact = {
+  pointerId: number;
+  pointerType: string;
+  client: Point;
+  ignored: boolean;
+  isResting: boolean;
+};
 
 type ContactPair = readonly [Contact, Contact];
 
@@ -142,7 +151,9 @@ export function createPinchController({
   const compute = (s: Session): SnapResult => {
     if (!s.moved) return { frame: s.base, guides: [] };
     const current = options();
-    const pinched = pinch(s.base, s.start, locate(s.contacts, s.matrix), current.constraints);
+    const { constraints, rotationThreshold } = current;
+    const fingers = locate(s.contacts, s.matrix);
+    const pinched = pinch(s.base, s.start, fingers, { ...constraints, rotationThreshold });
     return snapPinched(s, pinched, current);
   };
 
@@ -185,7 +196,7 @@ export function createPinchController({
     const s = session;
     if (!s) return;
     if (s.raf) s.view.cancelAnimationFrame(s.raf);
-    s.view.removeEventListener('keydown', onWindowKey);
+    s.view.removeEventListener('keydown', onWindowKey, true);
     s.unsubscribe();
     s.releaseClaims();
     session = null;
@@ -233,9 +244,9 @@ export function createPinchController({
     const host = event.currentTarget as Element;
     const view = viewOf(host);
     for (const { pointerId } of pair) tryCapture(host, pointerId);
-    const currentSurface = surface();
+    const currentSurface = surfaceFor(surface(), host);
     const matrix = currentSurface.getMatrix();
-    view.addEventListener('keydown', onWindowKey);
+    view.addEventListener('keydown', onWindowKey, true);
     const s: Session = {
       id: nextTransactionId(),
       view,
@@ -282,6 +293,13 @@ export function createPinchController({
     interruptPointers([event.pointerId]);
   };
 
+  const mayStart = (pair: ContactPair, { currentTarget }: PointerInput): boolean => {
+    const { disabled, constraints, canStart } = options();
+    if (disabled || constraints?.operations?.length === 0) return false;
+    if (!canStart) return true;
+    return canStart(locate(pair, surfaceFor(surface(), currentTarget as Element).getMatrix()));
+  };
+
   const pointerDownCapture = (event: PointerInput) => {
     if (startsOutside(event)) return;
     const { pointerId, pointerType } = event;
@@ -289,12 +307,11 @@ export function createPinchController({
     const ignored = session !== null;
     if (!ignored && pointerType === 'mouse') return;
     const first = [...contacts.values()].find(other => !other.ignored);
-    const contact = { pointerId, pointerType, client: clientPoint(event), ignored };
+    const client = clientPoint(event);
+    const contact = { pointerId, pointerType, client, ignored, isResting: false };
     contacts.set(pointerId, contact);
     if (ignored) return refuse(event);
-    const { disabled, constraints } = options();
-    if (!first || disabled || event.defaultPrevented) return;
-    if (constraints?.operations?.length === 0) return;
+    if (!first || event.defaultPrevented || !mayStart([first, contact], event)) return;
     event.preventDefault();
     event.stopPropagation();
     start([first, contact], event);
@@ -303,7 +320,7 @@ export function createPinchController({
   const pointerMoveCapture = (event: PointerInput) => {
     const contact = contacts.get(event.pointerId);
     if (!contact) return;
-    if (contact.ignored || session) event.stopPropagation();
+    if (contact.ignored || contact.isResting || session) event.stopPropagation();
     if (!contact.ignored) follow(contact, event);
   };
 
@@ -311,10 +328,13 @@ export function createPinchController({
     const contact = contacts.get(event.pointerId);
     if (!contact) return;
     contacts.delete(event.pointerId);
-    if (contact.ignored || session) event.stopPropagation();
+    if (contact.ignored || contact.isResting || session) event.stopPropagation();
     if (contact.ignored) return;
     follow(contact, event);
+    const pair = session?.contacts ?? [];
     finish(phase);
+    for (const resting of pair)
+      if (resting !== contact) Object.assign(resting, { ignored: false, isResting: true });
   };
 
   return {

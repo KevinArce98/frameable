@@ -14,7 +14,7 @@ Headless Vue 3 composables that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable-vue?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![38.0 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-38.0%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![41.7 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-41.7%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
 [![types included](https://img.shields.io/npm/types/frameable-vue?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![MIT license](https://img.shields.io/npm/l/frameable-vue?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable-vue
 ```
 
-Needs Vue 3.3 or newer. The whole package is 38.0 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
+Needs Vue 3.3 or newer, and [Chrome 92, Firefox 90 or Safari 15.4](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#browser-support). The whole package is 41.7 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
 
 ## Quick start
 
@@ -113,7 +113,7 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 | Put an element inside another one                      | [Nested `Surface`, `toChildSpace`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#nested-frames)                          |
 | Skew an element                                        | [`getSkewProps`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#skew)                                                     |
 | Move the four corners of an element                    | [`useWarp`](#usewarp)                                                                                                                     |
-| Let a thrown element slow down and stop                | [`inertia`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia)                                                       |
+| Let a thrown element or canvas slow down and stop      | [`inertia`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia)                                                       |
 | Reorder lists and move items between them              | [`useSortable`](#usesortable)                                                                                                             |
 | Snap to a grid, other frames, a container, equal gaps  | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)  |
 | Snap to guide lines, or to the angle or size of others | [`snapToLines`, `snapToRotation`, `snapToSizes`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)                 |
@@ -172,9 +172,9 @@ The composables run the same interaction code as the hooks of [`frameable`](http
 
 ### Rules for every composable
 
-- **Options** accept a plain value, a ref or a getter, and the latest value is always used: `disabled: () => props.locked`. Callbacks, `getFrame`, `getId` and `controller` are plain values. `snap` takes a value or a ref, not a getter, because a snapper is itself a function: use `computed(() => snapToFrames(others.value))`.
+- **Options** accept a plain value, a ref or a getter, and the latest value is always used: `disabled: () => props.locked`. Callbacks, `getFrame`, `getId`, `canDrop`, `canStart` and `controller` are plain values. `snap` takes a value or a ref, not a getter, because a snapper is itself a function: use `computed(() => snapToFrames(others.value))`.
 - **Results** are computed refs. Destructure them so templates unwrap them, or read `.value`.
-- **`surface`** is the template ref of `Surface`. Pass it when you call a composable in the component that renders `Surface`. A composable called in a child of `Surface` finds it by itself.
+- **`surface`** is the template ref of `Surface`. A composable called above every `Surface` finds the one around the element at each press, so there only `useViewport` needs it.
 - **Prop getters** return an object for `v-bind`. Call them in the template. An element takes a single `v-bind` object, so combine getters with a spread. When two getters listen to the same event, use `mergeProps` from Vue, which keeps both listeners. Put `getDrawProps()` and `getPinchProps()` before `getSurfaceProps()`, so that they take a press before the selection does.
 - **Your own listeners** go next to `v-bind` and both run. To skip an interaction, write your listener before `v-bind` and call `event.preventDefault()` in it.
 - **Styles** need units in Vue, so `toStyle`, `toWarpedStyle` and `guideToStyle` from this package return pixel strings. `frameable-core` returns numbers. Everything else in `frameable-core` is re-exported unchanged.
@@ -194,7 +194,7 @@ Frames may be replaced or mutated in place. `onChange: next => Object.assign(ite
 <Surface ref="surface" :viewport="{ zoom, pan }">...</Surface>
 ```
 
-The template ref is the handle to pass as `surface`. It has `getMatrix()`, `element()`, `invalidate()` and `subscribe()`. Call `invalidate()` after you move the surface in a way that neither `viewport` nor a scroll event reports. `useSurface()` returns the handle of the closest `Surface`. `:auto-scroll="false"` turns off scrolling at the edges of a scroll container.
+The template ref is the handle to pass as `surface`. It has `getMatrix()`, `element()`, `invalidate()` and `subscribe()`. Call `invalidate()` after you move the surface in a way that neither `viewport` nor a scroll event reports. `useSurface()` returns the handle of the closest `Surface`. `:auto-scroll="false"` turns off scrolling at the edges of a scroll container, and `:auto-scroll="{ margin, speed }"` changes it.
 
 To put frames [inside another frame](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#nested-frames), render the parent as a `Surface`: `<Surface v-bind="getDragProps()" :style="toStyle(parent)">`.
 
@@ -212,7 +212,7 @@ const view = useViewport({
 });
 ```
 
-Same options and inputs as in React. `minZoom`, `maxZoom`, `autoPan`, `bounds`, `wheel`, `panOnDrag`, `touch`, `shortcuts` and `disabled` take refs or getters. Returns `{ panState, zoomTo, fit, reveal, cancel }`, where `panState` is a ref.
+Same options and inputs as in React. Every option except `onChange` takes a ref or a getter. Returns `{ panState, zoomTo, fit, reveal, cancel }`, where `panState` is a ref.
 
 ### `useSelection`
 
@@ -235,7 +235,7 @@ const { marquee, getItemProps, getSurfaceProps } = useSelection({
 </template>
 ```
 
-`getSurfaceProps()` and `getItemProps(item)` take no props to compose, unlike in React. Put your listeners on the element. `selectAll()` and `clear()` change the selection from code.
+`getSurfaceProps()` and `getItemProps(item)` take no props to compose, unlike in React. Put your listeners on the element. `selectAll()` and `clear()` change the selection from code. With `additive`, a ref or a getter, every tap adds an item or takes it out.
 
 ### `useGroup`
 
@@ -248,7 +248,7 @@ const group = useGroup({
 });
 ```
 
-`group.frame` is `null` for an empty selection. `group.arrange(frames => alignFrames(frames, 'left'))` changes its members in one transaction.
+`group.frame` is `null` for an empty selection. `group.arrange(frames => alignFrames(frames, 'left'))` changes its members in one transaction. `memberConstraints` limits the size of each member.
 
 To drag the group from its members, bind `group.getDragProps()` on every item, not only on the selected ones. Vue ignores a listener that is added while its event is being dispatched, so an item that gets the listeners when it becomes selected needs a second press to be dragged.
 
@@ -278,7 +278,7 @@ const { frame: drawn, getDrawProps } = useDraw({
 </template>
 ```
 
-Same options as in React. Returns `{ frame, guides, cancel, getDrawProps }`, where `frame` and `guides` are refs.
+Same options as in React. Returns `{ isActive, frame, guides, cancel, getDrawProps }`, where the first three are refs. With `defaultSize`, a click draws a frame of that size.
 
 ### `Transformer`
 
@@ -320,6 +320,8 @@ const { corners, getCornerProps } = useWarp({
 </template>
 ```
 
+`transform(warp)` changes the whole shape from code, and `transform({})` resets it.
+
 ### `useSortable`
 
 ```vue
@@ -330,8 +332,8 @@ const { activeId, draggedFrame, getItemProps } = useSortable({
   onChange: next => (lists.value = next),
   surface,
 });
-const frameOf = item =>
-  (activeId.value === item.id && draggedFrame.value) || frames.value.get(item.id);
+const frameOf = (item: Item) =>
+  (activeId.value === item.id && draggedFrame.value) || frames.value.get(item.id)!;
 </script>
 
 <template>
@@ -346,7 +348,7 @@ const frameOf = item =>
 </template>
 ```
 
-Same options as in React. `lists`, `dragThreshold`, `pressDelay`, `disabled` and `interactiveSelector` take refs or getters. `getFrame`, `getId` and `getLabel` are plain functions.
+Same options as in React. `lists`, `dragThreshold`, `pressDelay`, `disabled` and `interactiveSelector` take refs or getters. `getFrame`, `getId`, `getLabel` and `canDrop` are plain functions.
 
 ### `usePinch`
 
@@ -367,7 +369,7 @@ Call `getPinchOptions()` once in `setup`. Its `frame` and `disabled` are refs, s
 
 `useSelection` listens to the same events, so merge the props: `v-bind="mergeProps(pinch.getPinchProps(), getSurfaceProps())"`.
 
-To snap, pass `snap`, a value or a ref. The alignment lines are in `pinch.guides`.
+To snap, pass `snap`, a value or a ref. The alignment lines are in `pinch.guides`. `canStart` leaves the fingers to the canvas when they are not on the frame, and `rotationThreshold` ignores a small turn.
 
 ### `useHistory`
 
@@ -407,11 +409,11 @@ Pass `onTransaction` to the other composables. The text of the region is part of
 <Guides :guides="guides" :zoom="zoom" />
 ```
 
-Renders one element per guide and no wrapper. `class`, `style` and other attributes go on every guide.
+Renders one element per guide and no wrapper. `class`, `style` and other attributes go on every guide. `:format-length` changes the text of the lengths.
 
 ## Where it is going
 
-`0.5` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, snapping to equal sizes and snapping while you pinch. `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
+`0.5` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, a canvas that glides, snapping to equal sizes and snapping while you pinch. `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
 
 The design started from the open issues of `react-moveable`, `react-rnd` and `@use-gesture/react`. [RFC 001](https://github.com/KevinArce98/frameable/blob/main/RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
 

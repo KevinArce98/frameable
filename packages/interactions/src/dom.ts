@@ -12,6 +12,21 @@ export function viewOf(node: Node | null | undefined): Window {
   return node?.ownerDocument?.defaultView ?? window;
 }
 
+export function composedParent(node: Element): Element | null {
+  return (
+    node.assignedSlot ??
+    node.parentElement ??
+    (node.parentNode as Partial<ShadowRoot> | null)?.host ??
+    null
+  );
+}
+
+export function composedAncestors(node: Element | null): Element[] {
+  const ancestors: Element[] = [];
+  for (let current = node; current; current = composedParent(current)) ancestors.push(current);
+  return ancestors;
+}
+
 function ancestorsOf(node: Node | null): Node[] {
   const ancestors: Node[] = [];
   for (let current = node; current; current = current.parentNode) ancestors.push(current);

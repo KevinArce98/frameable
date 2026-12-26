@@ -1,6 +1,5 @@
-import { enableAutoUnmount } from '@vue/test-utils';
 import { computed, defineComponent, h, mergeProps, nextTick, reactive, ref } from 'vue';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Transformer, useGroup, useSelection } from '../src';
 import { translation } from 'frameable-core/internal';
 import type {
@@ -13,7 +12,7 @@ import type {
   UseSelectionResult,
   Viewport,
 } from '../src';
-import { attach, find, key, mockPointerCapture, nextFrame, phasesOf, pointer } from './helpers';
+import { attach, find, key, nextFrame, phasesOf, pointer } from './helpers';
 
 type Item = { id: string; frame: Frame };
 
@@ -82,12 +81,6 @@ function click(target: Element, x: number, y: number, init: PointerEventInit = {
   pointer(target, 'down', x, y, init);
   pointer(target, 'up', x, y, init);
 }
-
-enableAutoUnmount(afterEach);
-
-beforeEach(() => {
-  mockPointerCapture();
-});
 
 describe('useSelection item clicks', () => {
   it('selects on the press and marks the element', async () => {
@@ -370,6 +363,32 @@ describe('useSelection click through a move overlay', () => {
     await nextTick();
     expect(selected.value).toEqual(['b']);
     expect(onTransaction).not.toHaveBeenCalled();
+  });
+
+  it('goes through a disabled Transformer, like a click without it', () => {
+    const selected = ref(['a', 'b']);
+    const wrapper = attach(
+      defineComponent(() => {
+        const selection = useSelection({
+          items,
+          selected,
+          getFrame: item => item.frame,
+          onChange: ids => {
+            selected.value = ids;
+          },
+        });
+        const frame = { x: 0, y: 0, width: 200, height: 60, rotation: 0 };
+        return () =>
+          h('div', selection.getSurfaceProps(), [h(Transformer, { frame, disabled: true })]);
+      })
+    );
+    const box = wrapper.get<HTMLElement>('.frameable-transformer').element;
+    click(box, 120, 30);
+    expect(selected.value).toEqual(['b']);
+    click(box, 120, 30);
+    expect(selected.value).toEqual(['b']);
+    click(box, 75, 30);
+    expect(selected.value).toEqual([]);
   });
 });
 

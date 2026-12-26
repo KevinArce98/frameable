@@ -1,15 +1,22 @@
-import { applyToGroup, frameDelta, groupBounds, groupScaleIsExact } from 'frameable-core';
+import {
+  applyToGroup,
+  frameDelta,
+  groupBounds,
+  groupScaleIsExact,
+  groupSizeLimits,
+} from 'frameable-core';
 import { framesEqual, sharedRotation } from 'frameable-core/internal';
 import type {
   Constraints,
   Frame,
   GroupMemberChange,
   GroupTransaction,
+  SizeLimits,
   Transaction,
   TransactionPhase,
 } from 'frameable-core';
 import { NO_MODIFIERS } from './events';
-import { kindOfChange, withOptionalFieldsOf } from './frame';
+import { kindOfChange, withOptionalFieldsOf } from './frameGeometry';
 import { idOf } from './identity';
 import { createPendingWrite } from './pendingWrite';
 import { nextTransactionId } from './transactionId';
@@ -22,8 +29,9 @@ export type NonUniformScale = 'lock' | 'approximate';
 
 export type GroupState = {
   live: Frame | null;
-  settled: { rotation: number; frames: Frame[] } | null;
+  settled: { rotation: number; members: GroupMember[] } | null;
   pinchedIds: string | null;
+  from: { members: GroupMember[]; group: Frame } | null;
 };
 
 export type GroupChannel = {
@@ -61,7 +69,12 @@ type Origin = {
   replacedInitial: Frame | null;
 };
 
-export const IDLE_GROUP: GroupState = { live: null, settled: null, pinchedIds: null };
+export const IDLE_GROUP: GroupState = {
+  live: null,
+  settled: null,
+  pinchedIds: null,
+  from: null,
+};
 
 const SETTLE_EPSILON = 1e-6;
 
@@ -76,18 +89,22 @@ export function groupMembers<T>(
 }
 
 export function memberIds(members: readonly GroupMember[]): string {
-  return members.map(member => member.id).join('\u0000');
+  return members
+    .map(member => member.id)
+    .sort()
+    .join('\u0000');
 }
 
 export function groupRotation(
   members: readonly GroupMember[],
   settled: GroupState['settled']
 ): number {
+  const frames = new Map(members.map(({ id, frame }) => [id, frame]));
   const isSettled =
-    settled?.frames.length === members.length &&
-    settled.frames.every((frame, index) => {
-      const member = members[index];
-      return member !== undefined && framesEqual(member.frame, frame, SETTLE_EPSILON);
+    settled?.members.length === members.length &&
+    settled.members.every(({ id, frame }) => {
+      const current = frames.get(id);
+      return current !== undefined && framesEqual(current, frame, SETTLE_EPSILON);
     });
   return isSettled ? settled.rotation : sharedRotation(framesOf(members));
 }
@@ -96,18 +113,45 @@ export function boundsOfMembers(members: readonly GroupMember[], rotation: numbe
   return groupBounds(framesOf(members), rotation);
 }
 
-export function needsLockedRatio(
+export type GroupConstraints = {
+  constraints?: Constraints | undefined;
+  memberConstraints?: SizeLimits | undefined;
+  nonUniformScale?: NonUniformScale | undefined;
+};
+
+function withMemberLimits(
   members: readonly GroupMember[],
-  bounds: Frame | null,
-  nonUniformScale: NonUniformScale = 'lock'
-): boolean {
-  return (
-    nonUniformScale === 'lock' && bounds !== null && !groupScaleIsExact(framesOf(members), bounds)
-  );
+  box: Frame,
+  { constraints, memberConstraints }: GroupConstraints
+): Constraints | undefined {
+  if (!memberConstraints) return constraints;
+  const {
+    minWidth = 0,
+    minHeight = 0,
+    maxWidth = Infinity,
+    maxHeight = Infinity,
+  } = constraints ?? {};
+  const limits = groupSizeLimits(framesOf(members), box, memberConstraints);
+  return {
+    ...constraints,
+    minWidth: Math.max(minWidth, limits.minWidth),
+    minHeight: Math.max(minHeight, limits.minHeight),
+    maxWidth: Math.min(maxWidth, limits.maxWidth),
+    maxHeight: Math.min(maxHeight, limits.maxHeight),
+  };
 }
 
-export function withLockedRatio(constraints: Constraints | undefined): Constraints {
-  return { ...constraints, aspectRatio: constraints?.aspectRatio ?? 'preserve' };
+export function constraintsOfGroup(
+  members: readonly GroupMember[],
+  box: Frame | null,
+  options: GroupConstraints
+): { drag: Constraints | undefined; pinch: Constraints | undefined } {
+  const { constraints, nonUniformScale = 'lock' } = options;
+  if (!box) return { drag: constraints, pinch: constraints };
+  const pinch = withMemberLimits(members, box, options);
+  const locksRatio = nonUniformScale === 'lock' && !groupScaleIsExact(framesOf(members), box);
+  const aspectRatio = constraints?.aspectRatio ?? 'preserve';
+  return { pinch, drag: locksRatio ? { ...pinch, aspectRatio } : pinch };
 }
 
 function withFrames(
@@ -141,7 +185,7 @@ export function createGroupController({
 }: GroupHost): GroupInteractions {
   let state = IDLE_GROUP;
   let interrupted: Origin | null = null;
-  let isTransforming = false;
+  const liveChannels = new Set<GroupChannel>();
   const pendingWrite = createPendingWrite<
     GroupMember[],
     { members: GroupMember[]; group: Frame }
@@ -153,7 +197,7 @@ export function createGroupController({
 
   const write = (changed: GroupMember[], group: Frame) => {
     pendingWrite.remember(renderedMembers(), { members: changed, group });
-    options().onChange(changed);
+    options().onChange(changed.map(({ id, frame }) => ({ id, frame: { ...frame } })));
   };
 
   const drivesWholeGroup = (current: readonly GroupMember[]) => {
@@ -179,7 +223,15 @@ export function createGroupController({
       if (!origin || (!origin.dirty && framesEqual(group, origin.group))) return;
       origin.dirty = true;
       report({ live: group });
-      write(moveMembers(origin.members, origin.group, group), group);
+      write(membersAt(origin, group), group);
+    };
+
+    let last: { origin: Origin; group: Frame; members: GroupMember[] } | null = null;
+
+    const membersAt = (from: Origin, group: Frame): GroupMember[] => {
+      if (last?.origin !== from || last.group !== group)
+        last = { origin: from, group, members: moveMembers(from.members, from.group, group) };
+      return last.members;
     };
 
     const takesOverFrom = ({ initial, frame }: Transaction) =>
@@ -200,14 +252,17 @@ export function createGroupController({
         frame: withOptionalFieldsOf(start, frame),
       }));
       interrupted = null;
-      isTransforming = true;
+      liveChannels.add(channel);
       origin = {
         members: startMembers,
         group: start,
         dirty: takesOver,
         replacedInitial: isForeign ? initial : null,
       };
-      if (isPinch) report({ pinchedIds: memberIds(startMembers) });
+      report({
+        from: { members: startMembers, group: start },
+        ...(isPinch ? { pinchedIds: memberIds(startMembers) } : {}),
+      });
     };
 
     const transact = (transaction: Transaction) => {
@@ -217,16 +272,16 @@ export function createGroupController({
       if (!current) return;
       const initial = inOrigin(transaction.initial);
       const group = inOrigin(transaction.frame);
-      const moved = moveMembers(current.members, current.group, group);
+      const moved = membersAt(current, group);
       if (phase === 'end' || phase === 'cancel') {
         origin = null;
-        isTransforming = false;
+        liveChannels.delete(channel);
         if (phase === 'cancel') interrupted = current;
         report({
-          live: null,
+          ...(liveChannels.size === 0 ? { live: null, from: null } : {}),
           ...(isPinch ? { pinchedIds: null } : {}),
           ...(phase === 'end' && current.dirty
-            ? { settled: { rotation: group.rotation, frames: framesOf(moved) } }
+            ? { settled: { rotation: group.rotation, members: moved } }
             : {}),
         });
       }
@@ -249,13 +304,14 @@ export function createGroupController({
       });
     };
 
-    return { change, transact, duplicate };
+    const channel: GroupChannel = { change, transact, duplicate };
+    return channel;
   };
 
   const arrange = (rearrange: Rearrange) => {
     const current = members();
     const initial = currentFrame();
-    if (!initial || isTransforming || options().disabled) return;
+    if (!initial || liveChannels.size > 0 || options().disabled) return;
     const after = withFrames(current, rearrange(framesOf(current)));
     const before = current.map(({ id, frame }, index) => ({
       id,
@@ -268,7 +324,7 @@ export function createGroupController({
       Object.assign({}, ...changes.map(change => frameDelta(change.initial, change.frame)))
     );
     const arranged = boundsOfMembers(after, groupRotation(after, state.settled)) ?? initial;
-    const emit = (phase: TransactionPhase, frame: Frame, current: readonly GroupMember[]) =>
+    const emit = (phase: TransactionPhase, frame: Frame, now: readonly GroupMember[]) =>
       options().onTransaction?.({
         id,
         kind,
@@ -278,7 +334,7 @@ export function createGroupController({
         delta: frameDelta(initial, frame),
         modifiers: NO_MODIFIERS,
         source: 'programmatic',
-        members: changesBetween(before, current),
+        members: changesBetween(before, now),
       } as GroupTransaction);
     emit('start', initial, before);
     write(after, arranged);

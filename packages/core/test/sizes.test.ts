@@ -60,12 +60,12 @@ describe('snapToSizes', () => {
   });
 
   it('loses its guides when a later snapper changes the size', () => {
-    const edge = { ...card, x: 122, y: 500, width: 40, height: 40 };
+    const edge = { ...card, x: 121, y: 500, width: 40, height: 40 };
     const { frame, guides } = runSnappers(base, [snap, snapToFrames([edge], { centers: false })], {
       ...resizing,
       handle: 'e',
     });
-    expect(frame.width).toBe(122);
+    expect(frame.width).toBe(121);
     expect(guides.map(({ kind }) => kind)).not.toContain('size');
   });
 });

@@ -1,3 +1,5 @@
+# Changelog
+
 # [0.4.0](https://github.com/KevinArce98/frameable/compare/v0.3.0...v0.4.0) (2026-12-24)
 
 ### Features
@@ -43,8 +45,6 @@
 
 * **core:** add snapToFrames, group transforms and selection helpers ([3716a75](https://github.com/KevinArce98/frameable/commit/3716a75dc69d2936ce74cf1dffb3f720c9827d81))
 * **react:** add useSelection, useGroup and Transformer ([dd8f222](https://github.com/KevinArce98/frameable/commit/dd8f222bd8be2a5f43ff4dea8e663d0449131101))
-
-# Changelog
 
 ## 0.1.0 (2026-09-06)
 

@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "react", "oxc"],
+  "plugins": ["typescript", "react", "oxc", "import"],
   "categories": {
     "correctness": "error"
   },
@@ -11,27 +11,165 @@
     "node": true
   },
   "rules": {
+    "complexity": [
+      "error",
+      {
+        "max": 17
+      }
+    ],
+    "eqeqeq": "error",
+    "max-params": [
+      "error",
+      {
+        "max": 5
+      }
+    ],
     "no-case-declarations": "error",
-    "no-console": "warn",
-    "no-empty": "error",
+    "no-console": "error",
+    "no-else-return": "error",
+    "no-empty": [
+      "error",
+      {
+        "allowEmptyCatch": true
+      }
+    ],
     "no-fallthrough": "error",
+    "no-param-reassign": "error",
     "no-prototype-builtins": "error",
     "no-redeclare": "error",
     "no-regex-spaces": "error",
+    "no-shadow": "error",
     "no-unexpected-multiline": "error",
-    "no-unused-vars": ["error", { "argsIgnorePattern": "^_" }],
+    "no-unused-vars": [
+      "error",
+      {
+        "argsIgnorePattern": "^_"
+      }
+    ],
+    "no-var": "error",
+    "no-void": "error",
+    "prefer-const": "error",
     "preserve-caught-error": "error",
-    "react/rules-of-hooks": "error",
+    "import/no-cycle": "error",
+    "import/no-duplicates": "error",
     "react/exhaustive-deps": "error",
-    "typescript/no-explicit-any": "warn",
-    "typescript/no-non-null-assertion": "warn"
+    "react/rules-of-hooks": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error"
   },
   "overrides": [
+    {
+      "files": ["**/test/**", "examples/**"],
+      "rules": {
+        "typescript/no-non-null-assertion": "off"
+      }
+    },
+    {
+      "files": ["examples/**"],
+      "rules": {
+        "complexity": "off"
+      }
+    },
+    {
+      "files": ["scripts/**"],
+      "rules": {
+        "no-console": "off",
+        "import/namespace": "off"
+      }
+    },
     {
       "files": ["packages/vue/**"],
       "rules": {
         "react/immutability": "off",
         "react/rules-of-hooks": "off"
+      }
+    },
+    {
+      "files": ["packages/core/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "react",
+                  "react-*",
+                  "react/*",
+                  "vue",
+                  "vue/*",
+                  "frameable",
+                  "frameable-*"
+                ],
+                "message": "The core has no dependencies."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/interactions/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "react",
+                  "react-*",
+                  "react/*",
+                  "vue",
+                  "vue/*",
+                  "frameable",
+                  "frameable-vue"
+                ],
+                "message": "The controllers have no framework."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/react/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["vue", "vue/*", "frameable-vue"],
+                "message": "The React package does not load Vue."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/vue/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["react", "react-*", "react/*", "frameable"],
+                "message": "The Vue package does not load React."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["scripts/docs/**"],
+      "rules": {
+        "typescript/consistent-type-imports": "off",
+        "no-unused-vars": "off"
       }
     }
   ]

@@ -9,20 +9,28 @@ export type LabeledGuide = {
   measure: Measure;
 };
 
-function measureOf({ kind, from, to }: Guide): Measure {
+export type FormatLength = (length: number, guide: Guide) => string;
+
+const roundedLength: FormatLength = length => String(Math.round(length * 10) / 10);
+
+function measureOf(guide: Guide, format: FormatLength): Measure {
+  const { kind, from, to } = guide;
   if (from === undefined || to === undefined) return {};
-  const length = String(Math.round(Math.abs(to - from) * 10) / 10);
+  const length = format(Math.abs(to - from), guide);
   if (kind === 'gap') return { 'data-frameable-gap': length };
   return kind === 'size' ? { 'data-frameable-size': length } : {};
 }
 
-export function labelGuides(guides: readonly Guide[]): LabeledGuide[] {
+export function labelGuides(
+  guides: readonly Guide[],
+  format: FormatLength = roundedLength
+): LabeledGuide[] {
   const unique = new Map<string, LabeledGuide>();
   for (const guide of guides) {
     const { kind = 'align', axis, position, from, to } = guide;
     const key = [kind, axis, position, from, to].join();
     const modifier = kind === 'align' ? null : `frameable-guide--${kind}`;
-    unique.set(key, { key, guide, modifier, measure: measureOf(guide) });
+    unique.set(key, { key, guide, modifier, measure: measureOf(guide, format) });
   }
   return [...unique.values()];
 }

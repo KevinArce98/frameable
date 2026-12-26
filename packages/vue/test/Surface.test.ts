@@ -1,13 +1,9 @@
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick, ref, shallowRef } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Surface, identity, screenToSurface, useFrame, useSurface, useViewport } from '../src';
-import type { Frame, SurfaceHandle, Viewport } from '../src';
-import { attach, find, mockPointerCapture, nextFrame, pointer, start } from './helpers';
-
-beforeEach(() => {
-  mockPointerCapture();
-});
+import type { Frame, SurfaceHandle, SurfaceProps, Viewport } from '../src';
+import { attach, find, nextFrame, pointer, start } from './helpers';
 
 function placeAt(surface: SurfaceHandle, offset: { left: number; top: number }) {
   const element = surface.element() as HTMLElement;
@@ -193,12 +189,15 @@ describe('useSurface', () => {
 
 it('scrolls at the edges unless autoScroll is false', async () => {
   const surface = ref<SurfaceHandle | null>(null);
-  const autoScroll = ref<boolean>();
+  const autoScroll = ref<SurfaceProps['autoScroll']>();
   attach(defineComponent(() => () => h(Surface, { ref: surface, autoScroll: autoScroll.value })));
   expect(surface.value?.autoScrolls?.()).toBe(true);
   autoScroll.value = false;
   await nextTick();
   expect(surface.value?.autoScrolls?.()).toBe(false);
+  autoScroll.value = { margin: 20 };
+  await nextTick();
+  expect(surface.value?.autoScrolls?.()).toEqual({ margin: 20 });
 });
 
 it('keeps a frame of a nested surface under the pointer while the outer one pans', async () => {

@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CORNERS, Surface, toWarpedStyle, useWarp } from '../src';
 import type {
   Frame,
@@ -10,6 +10,7 @@ import type {
   Warp,
   WarpTransaction,
 } from '../src';
+import { phasesOf, pointer } from './helpers';
 
 const frame: Frame = { x: 10, y: 20, width: 100, height: 50, rotation: 0 };
 
@@ -39,18 +40,6 @@ function setup(options: Partial<UseWarpOptions> = {}) {
   const view = render(<Harness onTransaction={onTransaction} {...options} expose={expose} />);
   return { ...view, current, onTransaction };
 }
-
-const pointer = (clientX: number, clientY: number) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-});
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = vi.fn();
-  HTMLElement.prototype.releasePointerCapture = vi.fn();
-});
 
 describe('useWarp', () => {
   it('moves a corner, its place on the surface and the style', () => {
@@ -87,4 +76,20 @@ describe('useWarp', () => {
     unmount();
     expect(onTransaction.mock.lastCall?.[0].phase).toBe('cancel');
   });
+});
+
+it('moves a corner by the steps that the app sets', () => {
+  const { current } = setup({ keyboardSteps: { distance: 10 } });
+  fireEvent.keyDown(screen.getByTestId('nw'), { key: 'ArrowRight' });
+  expect(current.warp?.nw?.x).toBeCloseTo(0.1);
+});
+
+it('changes the shape from code with a stable function', () => {
+  const { current, onTransaction } = setup();
+  const { transform } = current.result;
+  act(() => transform({ se: { x: 0.5, y: 0 } }));
+  expect(current.warp).toEqual({ se: { x: 0.5, y: 0 } });
+  expect(current.result.corners[2]).toEqual({ x: 160, y: 70 });
+  expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end']);
+  expect(current.result.transform).toBe(transform);
 });

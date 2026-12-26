@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, useImperativeHandle, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Surface, Transformer, identity, useGroup, useSelection } from '../src';
+import { nextFrame, phasesOf, pointer } from './helpers';
 import { translation } from 'frameable-core/internal';
 import type {
   Frame,
@@ -62,20 +63,6 @@ function selectedIds(): string {
     .join(',');
 }
 
-const pointer = (clientX: number, clientY: number, extra: object = {}) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-  ...extra,
-});
-
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-
-const phasesOf = (onTransaction: { mock: { calls: unknown[][] } }) =>
-  onTransaction.mock.calls.map(([transaction]) => (transaction as SelectionTransaction).phase);
-
 describe('useSelection item clicks', () => {
   it('selects an item on pointer down', () => {
     render(<Harness />);
@@ -131,22 +118,29 @@ describe('useSelection marquee', () => {
     expect(selectedIds()).toBe('a');
   });
 
-  it('restores the previous selection on Escape', () => {
+  it('restores the previous selection on Escape', async () => {
     const onTransaction = vi.fn();
     render(<Harness initialSelected={['c']} onTransaction={onTransaction} />);
     const surface = screen.getByTestId('surface');
     fireEvent.pointerDown(surface, pointer(0, 0));
     fireEvent.pointerMove(surface, pointer(120, 60));
-    fireEvent.pointerUp(surface, pointer(120, 60));
+    await nextFrame();
     expect(selectedIds()).toBe('a,b');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(selectedIds()).toBe('c');
+    fireEvent.pointerUp(surface, pointer(120, 60));
+    expect(selectedIds()).toBe('c');
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'cancel']);
+  });
 
+  it('keeps the selection when Escape comes before the first frame of a marquee', () => {
+    render(<Harness initialSelected={['c']} />);
+    const surface = screen.getByTestId('surface');
     fireEvent.pointerDown(surface, pointer(0, 0));
     fireEvent.pointerMove(surface, pointer(40, 20));
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.pointerUp(surface, pointer(120, 60));
-    expect(selectedIds()).toBe('a,b');
-    const last = onTransaction.mock.calls[onTransaction.mock.calls.length - 1]![0];
-    expect(last.phase).toBe('cancel');
+    expect(selectedIds()).toBe('c');
   });
 
   it('ignores presses that start on interactive children', () => {
@@ -260,11 +254,6 @@ describe('useSelection marquee', () => {
     added.mockRestore();
     removed.mockRestore();
   });
-});
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = vi.fn();
-  HTMLElement.prototype.releasePointerCapture = vi.fn();
 });
 
 const square = (id: string, x: number, y: number, rotation = 0): Item => ({
@@ -526,6 +515,25 @@ describe('useSelection click through a move overlay', () => {
     render(<Board initialSelected={['a', 'b']}>{overlay()}</Board>);
     click(screen.getByTestId('overlay'), 75, 30);
     expect(ids()).toBe('a,b');
+  });
+
+  it('goes through a disabled Transformer, like a click without it', () => {
+    const { container } = render(
+      <Board initialSelected={['a', 'b']}>
+        <Transformer
+          frame={{ x: 0, y: 0, width: 200, height: 60, rotation: 0 }}
+          onChange={vi.fn()}
+          disabled
+        />
+      </Board>
+    );
+    const box = container.querySelector('.frameable-transformer')!;
+    click(box, 120, 30);
+    expect(ids()).toBe('b');
+    click(box, 120, 30);
+    expect(ids()).toBe('b');
+    click(box, 75, 30);
+    expect(ids()).toBe('');
   });
 
   it('picks the topmost of the overlapping items', () => {
@@ -845,4 +853,30 @@ describe('useSelection keyboard', () => {
     expect(state.selected).toEqual(['a', 'b', 'c']);
     expect(onKeyDown).toHaveBeenCalledTimes(3);
   });
+});
+
+it('measures with its own viewport inside a Surface that has none', async () => {
+  function Canvas() {
+    const [selected, setSelected] = useState<string[]>([]);
+    const { getSurfaceProps } = useSelection({
+      items: [{ id: 'far' }],
+      selected,
+      onChange: setSelected,
+      getFrame: () => ({ x: 100, y: 100, width: 10, height: 10, rotation: 0 }),
+      viewport: { zoom: 2 },
+    });
+    return (
+      <Surface {...getSurfaceProps()} data-testid="zoomed">
+        <output>{selected.join() || 'none'}</output>
+      </Surface>
+    );
+  }
+  render(<Canvas />);
+  const surface = screen.getByTestId('zoomed');
+  fireEvent.pointerDown(surface, pointer(10, 10));
+  fireEvent.pointerMove(surface, pointer(150, 150));
+  await nextFrame();
+  expect(screen.getByText('none')).not.toBeNull();
+  fireEvent.pointerUp(surface, pointer(205, 205));
+  expect(screen.getByText('far')).not.toBeNull();
 });

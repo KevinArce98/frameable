@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { Profiler, useRef, useState } from 'react';
 import type { ComponentType } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   Surface,
   useDraw,
@@ -16,13 +16,6 @@ import type { Frame, SurfaceHandle, Viewport, Warp } from '../src';
 
 const start: Frame = { x: 0, y: 0, width: 100, height: 50, rotation: 0 };
 const reactFlags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
-
-beforeEach(() => {
-  Object.assign(HTMLElement.prototype, {
-    setPointerCapture: vi.fn(),
-    releasePointerCapture: vi.fn(),
-  });
-});
 
 afterEach(() => {
   reactFlags.IS_REACT_ACT_ENVIRONMENT = true;

@@ -91,6 +91,42 @@ As in `useSortable`, pass the item instead of its id: `sel.getItemProps(item)`. 
 
 Every getter of the React hooks takes your props as its last argument: `box.getDragProps({ style, onPointerDown })`. Your `role`, `tabIndex` and `aria-*` now win in `getSurfaceProps`, `getItemProps` and `getDrawProps` too.
 
+### `snapToGrid` snaps edges, not sizes
+
+A resize puts the dragged edge on a line of the grid. Before, it rounded the width and the height, so a frame that started off the grid stayed off it. A turned frame still snaps its size. To move the lines, pass `snapToGrid(8, { origin: { x: 4, y: 4 } })`.
+
+Put the grid first in your list of snappers. The ones after it measure from the frame under the pointer, and can take it off the grid when something is close:
+
+```ts
+const snap = [snapToGrid(8), snapToFrames(otherFrames)];
+```
+
+A snapper of yours that measures a distance should do it from `ctx.unsnapped`, if there is one, and not from the frame it receives.
+
+### Sorting swaps half way
+
+An item takes the place of a neighbor when its center is half way to it. With items of different sizes, a tall one used to jump over a short one as soon as they touched. `sortPositionAt` returns the same positions.
+
+### `distributeFrames` keeps the frame that ends last
+
+When a long frame starts early and reaches past the others, it is the one that stays in place at the far end. Before, the last one to start did, and the row changed its length.
+
+### A disabled frame lets the press through
+
+A press on a disabled frame reaches what is under it: a marquee can start there, and a click selects the item that it covers, or clears the selection when it covers none. `Transformer` hides its handles while it is disabled.
+
+### Changes of a warp from code
+
+`useWarp` returns `transform(warp)`. Its transactions have no `corner`, so `corner` is optional in `WarpTransaction`.
+
+### The canvas takes the arrow keys
+
+With `useViewport`, the arrows pan while the focus is on the `Surface` itself, and not on something inside it. `shortcuts: false` turns them off, together with the keys that zoom. A press on the canvas stops an animated `fit`, `zoomTo` or `reveal`.
+
+### `Surface` is found by itself
+
+A hook that you call above every `Surface` looks for the one around the element at each press, and works without the `surface` option. The exception is `useViewport`, which has no press to start from. Nothing changes for a hook that you call inside a `Surface`: it uses that one, unless you pass [another](./api.md#surface).
+
 ### Exports
 
 `frameable` and `frameable-vue` list what they export from `frameable-core` one by one. These functions are gone from the three packages:

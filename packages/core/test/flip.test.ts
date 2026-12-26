@@ -126,9 +126,13 @@ describe('applyToGroup across an edge', () => {
         x: flipX ? 2 * middle.x - x : x,
         y: flipY ? 2 * middle.y - y : y,
       }));
-      const actual = corners(moved);
-      for (const point of expected)
-        expect(actual.some(({ x, y }) => Math.hypot(x - point.x, y - point.y) < 1e-6)).toBe(true);
+      const inOrder = (points: Point[]) =>
+        points.map(({ x, y }) => [x, y]).sort(([a = 0], [b = 0]) => a - b);
+      const actual = inOrder(corners(moved));
+      inOrder(expected).forEach(([x = NaN, y = NaN], corner) => {
+        expect(actual[corner]?.[0]).toBeCloseTo(x);
+        expect(actual[corner]?.[1]).toBeCloseTo(y);
+      });
       expect(Boolean(moved.flipX)).toBe(Boolean(member.flipX) !== flipX);
       expect(Boolean(moved.flipY)).toBe(flipY);
     });
@@ -144,8 +148,8 @@ describe('applyToGroup across an edge', () => {
 
 it('flips with a locked ratio without jumping', () => {
   const wide: Frame = { x: 0, y: 0, width: 400, height: 300, rotation: 0 };
-  const corners = ['se', 'sw', 'ne', 'nw'] as const;
-  const paths = corners.flatMap(handle => [-120, 60, 120, 700].map(y => ({ handle, y })));
+  const cornerHandles = ['se', 'sw', 'ne', 'nw'] as const;
+  const paths = cornerHandles.flatMap(handle => [-120, 60, 120, 700].map(y => ({ handle, y })));
   for (const { handle, y } of paths) {
     const widths = Array.from({ length: 2400 }, (_, step) => {
       const delta = { x: step - 1200, y };

@@ -1,4 +1,6 @@
 import { corners, surfaceToLocal } from './geometry';
+import type { Quad } from './geometry';
+import { isSkewed } from './shear';
 import type { Frame, Point } from './types';
 
 export type SelectionMode = 'intersect' | 'contain';
@@ -24,24 +26,45 @@ function project(points: Point[], axis: Point): [number, number] {
   return [min, max];
 }
 
-type Quad = ReturnType<typeof corners>;
+type Projection = { axis: Point; range: readonly [number, number] };
 
-function edgeNormals([a, b, c]: Quad): Point[] {
-  return [
-    { x: -(b.y - a.y), y: b.x - a.x },
-    { x: -(c.y - b.y), y: c.x - b.x },
-  ];
+function separatingAxes([a, b, c]: Quad): Point[] {
+  const across = { x: b.x - a.x, y: b.y - a.y };
+  const down = { x: c.x - b.x, y: c.y - b.y };
+  const isFlat = ({ x, y }: Point) => x === 0 && y === 0;
+  if (isFlat(across) && isFlat(down))
+    return [
+      { x: 1, y: 0 },
+      { x: 0, y: 1 },
+    ];
+  const normalOf = (edge: Point, other: Point) =>
+    isFlat(edge) ? other : { x: -edge.y, y: edge.x };
+  return [normalOf(across, down), normalOf(down, across)];
+}
+
+function areApart([minA, maxA]: readonly number[], [minB, maxB]: readonly number[]): boolean {
+  return (maxA ?? 0) < (minB ?? 0) || (maxB ?? 0) < (minA ?? 0);
+}
+
+function intersectionTest(frame: Frame): (other: Frame) => boolean {
+  const quad = corners(frame);
+  const own = separatingAxes(quad).map((axis): Projection => ({
+    axis,
+    range: project(quad, axis),
+  }));
+  return other => {
+    const otherQuad = corners(other);
+    return (
+      !own.some(({ axis, range }) => areApart(range, project(otherQuad, axis))) &&
+      !separatingAxes(otherQuad).some(axis =>
+        areApart(project(quad, axis), project(otherQuad, axis))
+      )
+    );
+  };
 }
 
 export function framesIntersect(a: Frame, b: Frame): boolean {
-  const pointsA = corners(a);
-  const pointsB = corners(b);
-  for (const axis of [...edgeNormals(pointsA), ...edgeNormals(pointsB)]) {
-    const [minA, maxA] = project(pointsA, axis);
-    const [minB, maxB] = project(pointsB, axis);
-    if (maxA < minB || maxB < minA) return false;
-  }
-  return true;
+  return intersectionTest(a)(b);
 }
 
 export function frameContains(outer: Frame, inner: Frame): boolean {
@@ -61,13 +84,20 @@ export function selectInMarquee<T>(
   getFrame: (item: T) => Frame,
   mode: SelectionMode = 'intersect'
 ): T[] {
+  if (mode === 'contain') return items.filter(item => frameContains(marquee, getFrame(item)));
+  const meetsMarquee = intersectionTest(marquee);
+  const isUpright = (frame: Frame) => frame.rotation === 0 && !isSkewed(frame);
+  const right = marquee.x + marquee.width;
+  const bottom = marquee.y + marquee.height;
   return items.filter(item => {
     const frame = getFrame(item);
-    return mode === 'contain' ? frameContains(marquee, frame) : framesIntersect(marquee, frame);
+    if (!isUpright(marquee) || !isUpright(frame)) return meetsMarquee(frame);
+    const { x, y, width, height } = frame;
+    return x <= right && x + width >= marquee.x && y <= bottom && y + height >= marquee.y;
   });
 }
 
-export type SelectionModifiers = { shift?: boolean; alt?: boolean };
+export type SelectionModifiers = { shift?: boolean | undefined; alt?: boolean | undefined };
 
 export function combineSelection(
   base: readonly string[],

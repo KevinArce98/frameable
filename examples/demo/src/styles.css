@@ -59,6 +59,16 @@ input {
   color: inherit;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 kbd {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -425,6 +435,13 @@ kbd {
   }
 }
 
+@media (hover: none) and (pointer: coarse) {
+  .section--keyboard,
+  .statusbar__pointer {
+    display: none;
+  }
+}
+
 .log {
   list-style: none;
   margin: 0;
@@ -489,6 +506,10 @@ kbd {
   font-size: 13px;
   color: var(--fg-muted);
   margin: 0;
+}
+
+.shortcuts > div {
+  display: contents;
 }
 
 .shortcuts dt {
@@ -660,96 +681,6 @@ kbd {
   background: linear-gradient(135deg, rgba(20, 184, 166, 0.6), rgba(36, 84, 255, 0.25));
 }
 
-.handle {
-  position: absolute;
-  width: 24px;
-  height: 24px;
-  transform: translate(-50%, -50%) scale(calc(1 / var(--zoom, 1)));
-  display: grid;
-  place-items: center;
-}
-
-.handle::after {
-  content: '';
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  background: var(--fg);
-  border: 1.5px solid var(--accent);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-  transition: transform var(--duration) var(--ease);
-}
-
-.handle:hover::after {
-  transform: scale(1.2);
-}
-
-.handle[data-frameable-handle='n'] {
-  left: 50%;
-  top: 0;
-}
-.handle[data-frameable-handle='s'] {
-  left: 50%;
-  top: 100%;
-}
-.handle[data-frameable-handle='e'] {
-  left: 100%;
-  top: 50%;
-}
-.handle[data-frameable-handle='w'] {
-  left: 0;
-  top: 50%;
-}
-.handle[data-frameable-handle='ne'] {
-  left: 100%;
-  top: 0;
-}
-.handle[data-frameable-handle='sw'] {
-  left: 0;
-  top: 100%;
-}
-.handle[data-frameable-handle='nw'] {
-  left: 0;
-  top: 0;
-}
-.handle[data-frameable-handle='se'] {
-  left: 100%;
-  top: 100%;
-}
-
-.rotate {
-  position: absolute;
-  left: 50%;
-  top: calc(-30px / var(--zoom, 1));
-  width: 28px;
-  height: 28px;
-  transform: translate(-50%, -50%) scale(calc(1 / var(--zoom, 1)));
-  display: grid;
-  place-items: center;
-  cursor: crosshair;
-}
-
-.rotate::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 100%;
-  width: 1px;
-  height: 16px;
-  margin-top: -6px;
-  background: var(--accent-strong);
-}
-
-.rotate::after {
-  content: '';
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--fg);
-  border: 1.5px solid var(--accent);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-}
-
 .badge {
   position: absolute;
   left: 50%;
@@ -828,6 +759,7 @@ kbd {
   }
 
   .topbar .pill,
+  .topbar__docs,
   .brand__name,
   .zoom__step,
   .zoom__reset {

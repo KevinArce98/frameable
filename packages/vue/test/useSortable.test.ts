@@ -1,10 +1,10 @@
 import { TransitionGroup, defineComponent, h, nextTick, ref } from 'vue';
 import type { Component } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createSurface } from 'frameable-interactions';
 import { arrangeFrames, useSortable } from '../src';
 import type { SortTransaction, SortableList, UseSortableOptions, UseSortableResult } from '../src';
-import { attach, key, mockPointerCapture, nextFrame, phasesOf, pointer } from './helpers';
+import { attach, key, nextFrame, phasesOf, pointer } from './helpers';
 
 type Card = { id: string };
 
@@ -68,10 +68,6 @@ function setup(
     order: () => lists.value.map(({ items }) => items.map(({ id }) => id).join('')).join('|'),
   };
 }
-
-beforeEach(() => {
-  mockPointerCapture();
-});
 
 describe('useSortable', () => {
   it('drags an item to another list', async () => {

@@ -2,6 +2,7 @@ export * from 'frameable-interactions/core';
 export { guideToStyle, toStyle, toWarpedStyle } from './style';
 export type { FrameStyle, GuideStyle } from './style';
 export {
+  INTERACTIVE_SELECTOR,
   describeSort,
   describeTransaction,
   describeWarp,
@@ -15,6 +16,7 @@ export type {
   AnimationOptions,
   AutoPan,
   DrawConstraints,
+  FormatLength,
   Inertia,
   KeyboardSteps,
   PanOnDrag,

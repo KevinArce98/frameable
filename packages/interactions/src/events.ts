@@ -14,9 +14,11 @@ export type FocusInput = EventOrigin;
 export type KeyInput = FocusInput &
   ModifierKeys & {
     readonly key: string;
+    readonly code?: string;
     readonly repeat: boolean;
     readonly defaultPrevented: boolean;
     preventDefault(): void;
+    getModifierState?(key: string): boolean;
   };
 
 export type PointerInput = FocusInput &
@@ -44,7 +46,11 @@ export const EDITABLE = '[contenteditable]:not([contenteditable="false"])';
 
 export const ITEM_ATTRIBUTE = 'data-frameable-item';
 
+const DISABLED_ATTRIBUTE = 'data-frameable-disabled';
+
 export const OWNED_ELEMENT = `[${ITEM_ATTRIBUTE}], [data-frameable]`;
+
+export const LIVE_CONTROL = `[data-frameable]:not([${DISABLED_ATTRIBUTE}])`;
 
 export const KEYS_ATTRIBUTE = 'data-frameable-keys';
 
@@ -61,6 +67,24 @@ export const NO_MODIFIERS: Modifiers = { shift: false, alt: false, meta: false, 
 
 export function readModifiers(event: ModifierKeys): Modifiers {
   return { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey, ctrl: event.ctrlKey };
+}
+
+const KEYS_BY_CODE: Record<string, string> = {
+  Equal: '=',
+  Minus: '-',
+  BracketLeft: '[',
+  BracketRight: ']',
+};
+
+export function shortcutKey({ key, code = '' }: { key: string; code?: string }): string {
+  if (key.length !== 1 || key.charCodeAt(0) < 128) return key;
+  return (
+    KEYS_BY_CODE[code] ?? /^(?:Key|Digit|Numpad)([A-Z0-9])$/.exec(code)?.[1]?.toLowerCase() ?? key
+  );
+}
+
+export function isTypedWithAltGraph(event: Pick<KeyInput, 'getModifierState'>): boolean {
+  return event.getModifierState?.('AltGraph') ?? false;
 }
 
 export function hasCommandKey({ altKey, metaKey, ctrlKey }: ModifierKeys): boolean {
@@ -108,15 +132,11 @@ export function startsOnInteractive(
 export function tryCapture(element: Element, pointerId: number): void {
   try {
     element.setPointerCapture(pointerId);
-  } catch {
-    void 0;
-  }
+  } catch {}
 }
 
 export function tryRelease(element: Element, pointerId: number): void {
   try {
     element.releasePointerCapture(pointerId);
-  } catch {
-    void 0;
-  }
+  } catch {}
 }

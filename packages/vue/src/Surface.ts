@@ -1,7 +1,7 @@
 import type { Viewport } from 'frameable-core';
-import { createSurface } from 'frameable-interactions';
-import type { SurfaceHandle } from 'frameable-interactions';
-import { defineComponent, h, provide, shallowRef } from 'vue';
+import { announceSurface, createSurface } from 'frameable-interactions';
+import type { AutoPan, SurfaceHandle } from 'frameable-interactions';
+import { defineComponent, h, onBeforeUnmount, onMounted, provide, shallowRef } from 'vue';
 import type { PropType } from 'vue';
 import type { PublicComponent } from './component';
 import { afterViewportChange } from './lifecycle';
@@ -9,14 +9,14 @@ import { SURFACE, useSurface } from './useSurface';
 
 export type SurfaceProps = {
   viewport?: Viewport | undefined;
-  autoScroll?: boolean | undefined;
+  autoScroll?: AutoPan | undefined;
 };
 
 const component = defineComponent({
   name: 'FrameableSurface',
   props: {
     viewport: Object as PropType<Viewport>,
-    autoScroll: { type: Boolean, default: true },
+    autoScroll: { type: [Boolean, Object] as PropType<AutoPan>, default: true },
   },
   setup(props, { expose, slots }) {
     const element = shallowRef<HTMLElement | null>(null);
@@ -29,6 +29,11 @@ const component = defineComponent({
       parent: () => parent,
     });
     afterViewportChange(viewport, surface.invalidate);
+    let withdraw = () => {};
+    onMounted(() => {
+      withdraw = announceSurface(surface);
+    });
+    onBeforeUnmount(() => withdraw());
     provide(SURFACE, surface);
     expose(surface);
     return () => h('div', { ref: element, style: { position: 'relative' } }, slots.default?.());

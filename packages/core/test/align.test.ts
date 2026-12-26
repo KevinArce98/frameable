@@ -141,3 +141,12 @@ describe('distributeFrames', () => {
     expect(distributeFrames(frames, 'x', 5).map(frame => frame.x)).toEqual([15, 0, 60]);
   });
 });
+
+it('keeps the frame that really reaches the far end, also with frames on top of it', () => {
+  const at = (x: number, width: number) => ({ x, y: 0, width, height: 10, rotation: 0 });
+  const banner = at(0, 400);
+  const badges = [at(20, 40), at(100, 40), at(300, 40)];
+  expect(distributeFrames([banner, ...badges], 'x')).toEqual([banner, ...badges]);
+  const spread = distributeFrames([at(0, 20), at(50, 200), at(200, 20)], 'x');
+  expect(spread.map(({ x }) => x)).toEqual([0, 50, 25]);
+});

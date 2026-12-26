@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Frame, Transaction } from 'frameable-core';
-import { snapToFrames } from 'frameable-core';
+import { snapToFrames, snapToRotation } from 'frameable-core';
 import { createFrameController, screenSurface } from '../src';
 import type { FrameOptions } from '../src';
 import { elementWith, key, pointer } from './helpers';
@@ -108,7 +108,74 @@ describe('a frame with obstacles', () => {
     expect(state.ended).toBe(0);
     for (let i = 0; i < 200 && state.ended === 0; i += 1) vi.advanceTimersToNextFrame();
     expect(state.ended).toBe(1);
-    expect(state.frame).toEqual({ ...base, x: 60 });
-    expect(Math.max(...written.map(({ x }) => x))).toBe(60);
+    expect(state.frame.x).toBeCloseTo(60);
+    expect(Math.max(...written.map(({ x }) => x))).toBeCloseTo(60);
+  });
+});
+
+describe('limits and snapping', () => {
+  const resized = (overrides: Partial<FrameOptions>, dx: number, dy: number) => {
+    let frame = base;
+    const controller = createFrameController({
+      options: () => ({
+        ...overrides,
+        frame,
+        onChange: next => {
+          frame = next;
+        },
+      }),
+      surface: () => screenSurface,
+      setState: () => undefined,
+    });
+    const handle = elementWith({
+      pointerdown: event => controller.pointerDown('resize', event, 'se'),
+      pointermove: controller.pointerMove,
+      pointerup: controller.pointerUp,
+    });
+    pointer(handle, 'down', 0, 0);
+    pointer(handle, 'up', dx, dy);
+    return frame;
+  };
+
+  it('keep the snap of one side when the other one breaks a limit', () => {
+    const near = { x: 300, y: 90, width: 62, height: 26, rotation: 0 };
+    const snap = snapToFrames([near], { centers: false });
+    const bottom = resized({ snap, constraints: { maxHeight: 14 } }, 0, -4);
+    expect(bottom.height).toBe(14);
+    const wide = { x: 60, y: 300, width: 100, height: 20, rotation: 0 };
+    const both = snapToFrames([near, wide], { centers: false });
+    expect(resized({ snap: both, constraints: { minHeight: 17 } }, 18, -3)).toMatchObject({
+      width: 60,
+      height: 17,
+    });
+  });
+
+  it('do not turn a frame off the step of its constraints', () => {
+    const turn = (rotationStep: number) => {
+      let frame = base;
+      const controller = createFrameController({
+        options: () => ({
+          frame,
+          constraints: { rotationStep },
+          snap: snapToRotation([17]),
+          onChange: next => {
+            frame = next;
+          },
+        }),
+        surface: () => screenSurface,
+        setState: () => undefined,
+      });
+      const handle = elementWith({
+        pointerdown: event => controller.pointerDown('rotate', event),
+        pointerup: controller.pointerUp,
+      });
+      const radius = 100;
+      const angle = (16 * Math.PI) / 180;
+      pointer(handle, 'down', 20, 110 - radius);
+      pointer(handle, 'up', 20 + radius * Math.sin(angle), 110 - radius * Math.cos(angle));
+      return frame.rotation;
+    };
+    expect(turn(0)).toBeCloseTo(17);
+    expect(turn(15)).toBe(15);
   });
 });

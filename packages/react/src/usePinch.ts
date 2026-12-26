@@ -1,5 +1,5 @@
 'use client';
-import type { Constraints, Frame, Guide, Snapper, Transaction } from 'frameable-core';
+import type { Constraints, Frame, Guide, PointPair, Snapper, Transaction } from 'frameable-core';
 import { IDLE_PINCH, createPinchController } from 'frameable-interactions';
 import type { SurfaceHandle } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -15,13 +15,15 @@ export type PinchController = { cancel: () => void; transaction?: Transaction | 
 export type UsePinchOptions = {
   frame: Frame;
   onChange: (frame: Frame) => void;
-  onTransaction?: (transaction: Transaction) => void;
-  constraints?: Constraints;
-  snap?: Snapper | Snapper[];
-  snapThreshold?: number;
-  disabled?: boolean;
-  controller?: PinchController | readonly PinchController[];
-  surface?: RefObject<SurfaceHandle | null>;
+  onTransaction?: ((transaction: Transaction) => void) | undefined;
+  constraints?: Constraints | undefined;
+  snap?: Snapper | readonly Snapper[] | undefined;
+  snapThreshold?: number | undefined;
+  rotationThreshold?: number | undefined;
+  canStart?: ((fingers: PointPair) => boolean) | undefined;
+  disabled?: boolean | undefined;
+  controller?: PinchController | readonly PinchController[] | undefined;
+  surface?: RefObject<SurfaceHandle | null> | undefined;
 };
 
 export type PinchProps = {

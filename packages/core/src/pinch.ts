@@ -6,6 +6,8 @@ import type { Constraints, Frame, Operation, Point } from './types';
 
 export type PointPair = readonly [Point, Point];
 
+export type PinchConstraints = Constraints & { rotationThreshold?: number | undefined };
+
 const TOUCHING = 1e-9;
 
 function distance([a, b]: PointPair): number {
@@ -20,14 +22,21 @@ function scaleLimit(limit: number | undefined, size: number, unlimited: number):
   return limit === undefined || size === 0 ? unlimited : limit / size;
 }
 
+const HALF_TURN = 180;
+
+function turnPast(threshold: number, turn: number): number {
+  const past = Math.abs(turn) - threshold;
+  return past > 0 ? (Math.sign(turn) * past * HALF_TURN) / (HALF_TURN - threshold) : 0;
+}
+
 function pinchInside(
   frame: Frame,
   start: PointPair,
   current: PointPair,
-  constraints: Constraints,
+  constraints: PinchConstraints,
   bounds: Frame | undefined
 ): Frame {
-  const { operations, axis } = constraints;
+  const { operations, axis, rotationThreshold = 0 } = constraints;
   const allows = (operation: Operation) => !operations || operations.includes(operation);
   const startDistance = distance(start);
   const currentDistance = distance(current);
@@ -41,7 +50,7 @@ function pinchInside(
     const rotationBounds = allows('resize') ? undefined : bounds;
     rotation = rotateWithin(
       frame,
-      rotation + turn,
+      rotation + turnPast(rotationThreshold, turn),
       constraints.rotationStep,
       rotationBounds
     ).rotation;
@@ -53,21 +62,25 @@ function pinchInside(
       scaleLimit(constraints.minWidth, frame.width, 0),
       scaleLimit(constraints.minHeight, frame.height, 0)
     );
-    let largest = Math.min(
+    const largest = Math.min(
       scaleLimit(constraints.maxWidth, frame.width, Infinity),
       scaleLimit(constraints.maxHeight, frame.height, Infinity)
     );
+    if (startDistance >= TOUCHING) scale = currentDistance / startDistance;
+    scale = Math.min(Math.max(scale, smallest), largest);
     if (bounds && fitsInside(frame, bounds)) {
       const area = aabb(bounds);
       const box = aabb({ ...frame, rotation });
-      largest = Math.min(
-        largest,
+      const roomiest = Math.min(
         scaleLimit(area.width, box.width, Infinity),
         scaleLimit(area.height, box.height, Infinity)
       );
+      if (scale > roomiest) scale = Math.min(Math.max(roomiest, smallest), largest);
+      if (scale > roomiest) {
+        const shape = { ...frame, width: frame.width * scale, height: frame.height * scale };
+        rotation = rotateWithin(shape, rotation, constraints.rotationStep, bounds).rotation;
+      }
     }
-    if (startDistance >= TOUCHING) scale = currentDistance / startDistance;
-    scale = Math.min(Math.max(scale, smallest), largest);
   }
 
   let origin = center(frame);
@@ -95,7 +108,7 @@ export function pinch(
   frame: Frame,
   start: PointPair,
   current: PointPair,
-  constraints: Constraints = {}
+  constraints: PinchConstraints = {}
 ): Frame {
   return changeAmongObstacles(
     constraints,

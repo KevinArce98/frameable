@@ -2,16 +2,7 @@ import { defineComponent, h, nextTick, reactive, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Transformer, toStyle, toWarpedStyle, useFrame } from '../src';
 import type { Frame, Transaction, TransformerProps, UseFrameOptions } from '../src';
-import {
-  attach,
-  find,
-  key,
-  mockPointerCapture,
-  nextFrame,
-  phasesOf,
-  pointer,
-  start,
-} from './helpers';
+import { attach, find, key, nextFrame, phasesOf, pointer, start } from './helpers';
 
 function setup(
   options: Omit<UseFrameOptions, 'frame' | 'onChange' | 'onTransaction'> = {},
@@ -63,10 +54,6 @@ function renderTransformer(props: TransformerProps) {
   );
   return { wrapper, frame };
 }
-
-beforeEach(() => {
-  mockPointerCapture();
-});
 
 describe('inertia', () => {
   beforeEach(() => {

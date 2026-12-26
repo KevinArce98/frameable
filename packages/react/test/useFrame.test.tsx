@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Surface, aabb, snapToFrames, snapToGrid, useFrame } from '../src';
+import { describe, expect, it, vi } from 'vitest';
+import { Surface, aabb, applyBounds, snapToFrames, snapToGrid, useFrame } from '../src';
 import type {
   Frame,
   Guide,
@@ -13,8 +13,7 @@ import type {
   UseFrameOptions,
   UseFrameResult,
 } from '../src';
-
-const start: Frame = { x: 10, y: 10, width: 100, height: 50, rotation: 0 };
+import { nextFrame, phasesOf, pointer, start } from './helpers';
 
 function Harness({
   initial = start,
@@ -53,26 +52,7 @@ function Harness({
   );
 }
 
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-
-const phasesOf = (onTransaction: { mock: { calls: unknown[][] } }) =>
-  onTransaction.mock.calls.map(([transaction]) => (transaction as Transaction).phase);
-
-const pointer = (clientX: number, clientY: number, extra: object = {}) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-  ...extra,
-});
-
 describe('useFrame', () => {
-  beforeAll(() => {
-    HTMLElement.prototype.setPointerCapture = vi.fn();
-    HTMLElement.prototype.releasePointerCapture = vi.fn();
-  });
-
   it('does not snap keyboard nudges back to the grid', () => {
     let frame = start;
     render(<Harness snap={snapToGrid(24)} expose={next => (frame = next)} />);
@@ -736,12 +716,14 @@ describe('useFrame', () => {
     });
 
     it('rejects a rotation snap that leaves the bounds', async () => {
+      const bounds = { x: 0, y: 0, width: 130, height: 70, rotation: 0 };
       const { frame } = await drag('rotate', [60, 0], [62, 60], {
         dragThreshold: 0,
-        constraints: { bounds: { x: 0, y: 0, width: 130, height: 70, rotation: 0 } },
+        constraints: { bounds },
         snap: candidate => ({ frame: { ...candidate, rotation: 90 }, guides: [] }),
       });
-      expect(frame.rotation).not.toBe(90);
+      expect(frame.rotation).toBeCloseTo(175.43);
+      expect(applyBounds(frame, bounds)).toEqual(frame);
     });
 
     it('snaps a moved frame that is smaller than the minimum size', async () => {
@@ -818,6 +800,7 @@ describe('useFrame', () => {
         );
       };
       const { rerender } = render(element());
+      results.splice(0, results.length - 1);
       rerender(element());
       return results;
     };

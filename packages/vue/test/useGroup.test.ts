@@ -1,8 +1,8 @@
-import { computed, defineComponent, h, nextTick, reactive, ref } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { computed, defineComponent, h, nextTick, reactive, ref, toValue } from 'vue';
+import { describe, expect, it, vi } from 'vitest';
 import { alignFrames, center, useGroup } from '../src';
 import type { Frame, GroupTransaction, UseGroupOptions, UseGroupResult } from '../src';
-import { attach, find, key, mockPointerCapture, nextFrame, phasesOf, pointer } from './helpers';
+import { attach, find, key, nextFrame, phasesOf, pointer } from './helpers';
 
 type Item = { id: string; frame: Frame };
 
@@ -12,7 +12,7 @@ const initial: Item[] = [
 ];
 
 type GroupOptions = Partial<
-  Pick<UseGroupOptions<Item>, 'nonUniformScale' | 'disabled' | 'onDuplicate'>
+  Pick<UseGroupOptions<Item>, 'nonUniformScale' | 'memberConstraints' | 'disabled' | 'onDuplicate'>
 >;
 
 function setup(start = initial, options: GroupOptions = {}) {
@@ -35,6 +35,7 @@ function setup(start = initial, options: GroupOptions = {}) {
       return () =>
         h('div', { 'data-testid': 'root', ...group.getKeyboardProps() }, [
           h('div', { 'data-testid': 'drag', ...group.getDragProps() }),
+          h('div', { 'data-testid': 'handle', ...group.getHandleProps('e') }),
         ]);
     })
   );
@@ -46,15 +47,13 @@ function setup(start = initial, options: GroupOptions = {}) {
     group: result as UseGroupResult,
     root: find(wrapper, 'root'),
     drag: find(wrapper, 'drag'),
+    handle: find(wrapper, 'handle'),
+    widths: () => items.value.map(({ frame }) => Math.round(frame.width)),
     xs: () => items.value.map(({ frame }) => frame.x),
   };
 }
 
 const rotate = (root: Element) => key(root, ']', { ctrlKey: true, shiftKey: true });
-
-beforeEach(() => {
-  mockPointerCapture();
-});
 
 describe('useGroup', () => {
   it('follows the bounding frame of its items', () => {
@@ -219,5 +218,59 @@ describe('useGroup beyond dragging', () => {
       ['a', 0, 30],
       ['b', 200, 230],
     ]);
+  });
+});
+
+it('stops before a member gets smaller than it may be, also in a pinch', () => {
+  const memberConstraints = ref({ minWidth: 30, minHeight: 30 });
+  const { group, items } = setup(initial, { memberConstraints });
+  expect(toValue(group.getPinchOptions().constraints)).toMatchObject({
+    minWidth: 130,
+    minHeight: 108,
+  });
+  group.transform({ width: 1, height: 1 }, { constrain: true });
+  const sizes = () => items.value.map(({ frame }) => [frame.width, frame.height].map(Math.round));
+  expect(sizes()).toEqual([
+    [50, 30],
+    [30, 48],
+  ]);
+  memberConstraints.value = { minWidth: 15, minHeight: 15 };
+  group.transform({ width: 1, height: 1 }, { constrain: true });
+  expect(sizes()).toEqual([
+    [25, 15],
+    [15, 24],
+  ]);
+});
+
+describe('the limits of the members', () => {
+  const drag = (options: GroupOptions) => {
+    const { handle, widths, ids } = setup(initial, options);
+    const to = async (x: number) => {
+      pointer(handle, 'move', x, 0);
+      await nextFrame();
+      return widths();
+    };
+    return { handle, ids, to };
+  };
+
+  it('take a member that started too small back to its size', async () => {
+    const { handle, to } = drag({ memberConstraints: { minWidth: 200 } });
+    pointer(handle, 'down', 0, 0);
+    expect(await to(130)).toEqual([150, 90]);
+    expect(await to(-60)).toEqual([100, 60]);
+    pointer(handle, 'up', -60, 0);
+  });
+
+  it('stay the ones of the start until the drag ends', async () => {
+    const { handle, to, ids } = drag({ memberConstraints: { minWidth: 30 } });
+    pointer(handle, 'down', 0, 0);
+    expect(await to(130)).toEqual([150, 90]);
+    expect(await to(-1000)).toEqual([50, 30]);
+    pointer(handle, 'up', -1000, 0);
+    ids.value = ['a'];
+    await nextTick();
+    pointer(handle, 'down', 0, 0);
+    expect(await to(-1000)).toEqual([30, 30]);
+    pointer(handle, 'up', -1000, 0);
   });
 });

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Transformer, corners, toStyle, useFrame, useGroup } from '../src';
 import type {
   Frame,
@@ -10,6 +10,7 @@ import type {
   TransformerProps,
   UseFrameOptions,
 } from '../src';
+import { pointer } from './helpers';
 
 const start: Frame = { x: 10, y: 20, width: 100, height: 50, rotation: 0 };
 
@@ -50,14 +51,6 @@ function setup(options: BoxOptions = {}) {
   };
 }
 
-const pointer = (clientX: number, clientY: number, extra: object = {}) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-  ...extra,
-});
-
 const advance = (milliseconds: number) => act(() => vi.advanceTimersByTime(milliseconds));
 
 function fling(target: Element) {
@@ -67,11 +60,6 @@ function fling(target: Element) {
   advance(50);
   fireEvent.pointerUp(target, pointer(50, 0));
 }
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = vi.fn();
-  HTMLElement.prototype.releasePointerCapture = vi.fn();
-});
 
 describe('inertia', () => {
   beforeEach(() => {

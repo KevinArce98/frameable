@@ -14,9 +14,10 @@ import {
   createFrameController,
   touchStyle,
 } from 'frameable-interactions';
-import type { Inertia, KeyboardSteps, Transform } from 'frameable-interactions';
+import type { FrameOptions, Inertia, KeyboardSteps, Transform } from 'frameable-interactions';
 import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
+import type { Complete } from './complete';
 import { cancelWhenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
@@ -26,7 +27,7 @@ export type UseFrameOptions = {
   onChange: (frame: Frame) => void;
   onTransaction?: ((transaction: Transaction) => void) | undefined;
   constraints?: MaybeRefOrGetter<Constraints | undefined>;
-  snap?: MaybeRef<Snapper | Snapper[] | undefined>;
+  snap?: MaybeRef<Snapper | readonly Snapper[] | undefined>;
   snapThreshold?: MaybeRefOrGetter<number | undefined>;
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
   pressDelay?: MaybeRefOrGetter<number | undefined>;
@@ -48,6 +49,7 @@ export type PointerProps = {
   style: CSSProperties;
   'data-frameable': Operation;
   'data-frameable-handle'?: Handle;
+  'data-frameable-disabled'?: '';
 };
 
 export type KeyboardProps = {
@@ -90,7 +92,7 @@ export function useFrameWithPress(options: UseFrameOptions, onPress: () => void)
   const state = shallowRef(IDLE_FRAME);
   const { pointerDown, pointerMove, pointerUp, pointerCancel, keyDown, blur, transform, cancel } =
     createFrameController({
-      options: () => ({
+      options: (): Complete<FrameOptions> => ({
         frame: frame.value,
         onChange: options.onChange,
         onTransaction: options.onTransaction,
@@ -104,6 +106,7 @@ export function useFrameWithPress(options: UseFrameOptions, onPress: () => void)
         modifiers: toValue(options.modifiers),
         keyboardSteps: toValue(options.keyboardSteps),
         onDuplicate: options.onDuplicate,
+        onGuidesChange: (options as Pick<FrameOptions, 'onGuidesChange'>).onGuidesChange,
         inertia: toValue(options.inertia),
       }),
       surface: useSurfaceGetter(options.surface),
@@ -126,6 +129,7 @@ export function useFrameWithPress(options: UseFrameOptions, onPress: () => void)
       pressDelay: kind === 'move' ? toValue(options.pressDelay) : 0,
     }),
     'data-frameable': kind,
+    ...(isDisabled() ? { 'data-frameable-disabled': '' } : {}),
     ...(handle ? { 'data-frameable-handle': handle } : {}),
   });
 

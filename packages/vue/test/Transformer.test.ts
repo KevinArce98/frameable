@@ -1,9 +1,9 @@
-import { mount } from '@vue/test-utils';
+import type { mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick, ref } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Transformer, handleCursor, snapToFrames, useGroup } from '../src';
 import type { Constraints, Frame, Guide, Operation, Transaction, TransformerProps } from '../src';
-import { attach, key, mockPointerCapture, nextFrame, phasesOf, pointer, start } from './helpers';
+import { attach, key, nextFrame, phasesOf, pointer, start } from './helpers';
 
 function setup(props: TransformerProps = {}, attrs: Record<string, unknown> = {}) {
   const frame = ref<Frame | null>(start);
@@ -37,10 +37,6 @@ function parts(wrapper: ReturnType<typeof mount>) {
     rotate: () => all('.frameable-rotate')[0],
   };
 }
-
-beforeEach(() => {
-  mockPointerCapture();
-});
 
 describe('Transformer', () => {
   it('renders the frame, eight handles, a rotate handle and its slot by default', () => {
@@ -198,4 +194,11 @@ it('passes keyboard steps on and reports a duplicate only to a listener', () => 
   pointer(plain.root(), 'down', 0, 0, { altKey: true });
   pointer(plain.root(), 'up', 30, 0, { altKey: true });
   expect(onTransaction.mock.lastCall?.[0]).not.toHaveProperty('duplicate');
+});
+
+it('leaves what it contains usable while it is disabled', () => {
+  const wrapper = attach(() => h(Transformer, { frame: start, disabled: true }));
+  const root = wrapper.element as HTMLElement;
+  expect(root.style.pointerEvents).toBe('');
+  expect(root.querySelectorAll('.frameable-handle')).toHaveLength(0);
 });

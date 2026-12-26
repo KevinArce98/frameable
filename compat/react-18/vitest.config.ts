@@ -18,5 +18,11 @@ export default defineConfig({
       'frameable-core': fromRoot('packages/core/src/index.ts'),
     },
   },
-  test: { environment: 'jsdom', globals: true },
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: './test/setup.ts',
+    restoreMocks: true,
+    unstubGlobals: true,
+  },
 });

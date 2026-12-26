@@ -1,4 +1,5 @@
-import { DEG, HANDLE_DIRECTION, aabb, corners, rotateVector } from './geometry';
+import { HANDLE_DIRECTION, aabb, corners, rotateVector } from './geometry';
+import { DEG, clamp } from './numeric';
 import { stopAtObstacles } from './obstacles';
 import type { Frame, Point } from './types';
 
@@ -7,20 +8,16 @@ export type SkewHandle = 'n' | 'e' | 's' | 'w';
 export type SkewOptions = {
   handle: SkewHandle;
   delta: Point;
-  fromCenter?: boolean;
-  step?: number;
-  bounds?: Frame;
-  obstacles?: readonly Frame[];
+  fromCenter?: boolean | undefined;
+  step?: number | undefined;
+  bounds?: Frame | undefined;
+  obstacles?: readonly Frame[] | undefined;
 };
 
 export const SKEW_HANDLES: readonly SkewHandle[] = ['n', 'e', 's', 'w'];
 
 const MAX_SKEW = 80;
 const MIN_AREA = 0.05;
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
-}
 
 function slopeOf(angle: number): number {
   return Math.tan(angle * DEG);

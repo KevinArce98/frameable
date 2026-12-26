@@ -51,7 +51,7 @@ test('a slanted layer flips past the opposite edge and keeps its slant', async (
   await editor.turnOn('Flip past the opposite edge');
   const east = await renderedCorner(editor, 'ne');
   const west = await renderedCorner(editor, 'nw');
-  const handle = await editor.centerOf(editor.layer('card').locator('.handle').nth(3));
+  const handle = await editor.centerOf(editor.handle('se'));
   await editor.drag(handle, shifted(handle, west.x - east.x - 60, 0));
   const { width } = await editor.frame('card');
   expect(Math.abs(width - 60)).toBeLessThanOrEqual(1);

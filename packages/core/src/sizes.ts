@@ -41,10 +41,11 @@ function matchesFor(frames: readonly Frame[], candidate: Frame, ctx: SnapContext
   const [hx, hy] = ctx.handle ? HANDLE_DIRECTION[ctx.handle] : [1, 1];
   const growsBothWays = !ctx.handle || ctx.modifiers?.alt;
   const reach = ctx.threshold * (growsBothWays ? 2 : 1);
-  const width = hx === 0 ? null : closestMatch(frames, 'width', candidate.width, reach);
-  const height = hy === 0 ? null : closestMatch(frames, 'height', candidate.height, reach);
+  const origin = ctx.unsnapped ?? candidate;
+  const width = hx === 0 ? null : closestMatch(frames, 'width', origin.width, reach);
+  const height = hy === 0 ? null : closestMatch(frames, 'height', origin.height, reach);
   if (!lockedRatio(ctx)) return { width, height };
-  const closer = closerOf(candidate, width, height);
+  const closer = closerOf(origin, width, height);
   return { width: closer === 'width' ? width : null, height: closer === 'height' ? height : null };
 }
 

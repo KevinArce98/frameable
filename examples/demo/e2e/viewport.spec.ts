@@ -146,18 +146,18 @@ test('zoom to fit shows every layer or fills the view with the selection', async
 });
 
 test('zoom to fit is animated', async ({ editor, page }) => {
-  const zooms = await page.evaluateHandle(() => {
-    const seen: string[] = [];
-    const content = document.querySelector('.viewport') as HTMLElement;
-    new MutationObserver(() => seen.push(content.style.transform)).observe(content, {
-      attributeFilter: ['style'],
-    });
-    return seen;
-  });
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
+  const zooms: number[] = [];
   await editor.button('Zoom to fit').click();
+  for (let frame = 0; frame < 40; frame += 1) {
+    await page.clock.runFor(16);
+    zooms.push((await editor.viewport()).zoom);
+  }
+  expect(new Set(zooms).size).toBeGreaterThan(10);
+  expect([...zooms].sort((a, b) => a - b)).toEqual(zooms);
   const middle = await editor.centerOf(editor.surface);
-  await expect.poll(() => editor.centerOf(editor.layer('card'))).toEqual(middle);
-  expect(await zooms.evaluate(seen => seen.length)).toBeGreaterThan(3);
+  expect(await editor.centerOf(editor.layer('card'))).toEqual(middle);
 });
 
 test('the keyboard zooms the canvas only while the focus is inside', async ({ editor, page }) => {

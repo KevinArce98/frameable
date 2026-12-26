@@ -2,12 +2,12 @@ import { HANDLES, SKEW_HANDLES, handleCursor } from 'frameable-core';
 import type { Constraints, Frame, Guide, Handle, Snapper, Transaction } from 'frameable-core';
 import { EMPTY_FRAME, roomForHandles } from 'frameable-interactions';
 import type { Inertia, KeyboardSteps, SurfaceHandle } from 'frameable-interactions';
-import { computed, defineComponent, h, mergeProps, onBeforeUnmount, toRefs, watch } from 'vue';
+import { computed, defineComponent, h, mergeProps, onBeforeUnmount, toRefs } from 'vue';
 import type { PropType } from 'vue';
 import type { PublicComponent } from './component';
 import { toStyle } from './style';
 import { useFrame } from './useFrame';
-import type { FrameController } from './useFrame';
+import type { FrameController, UseFrameOptions } from './useFrame';
 
 type DuplicateListener = (transaction: Transaction) => void;
 
@@ -20,7 +20,7 @@ export type TransformerProps = {
   draggable?: boolean | undefined;
   zoom?: number | undefined;
   constraints?: Constraints | undefined;
-  snap?: Snapper | Snapper[] | undefined;
+  snap?: Snapper | readonly Snapper[] | undefined;
   snapThreshold?: number | undefined;
   dragThreshold?: number | undefined;
   pressDelay?: number | undefined;
@@ -48,7 +48,7 @@ const component = defineComponent({
     draggable: { type: Boolean, default: true },
     zoom: { type: Number, default: 1 },
     constraints: Object as PropType<Constraints>,
-    snap: [Function, Array] as PropType<Snapper | Snapper[]>,
+    snap: [Function, Array] as PropType<Snapper | readonly Snapper[]>,
     snapThreshold: Number,
     dragThreshold: Number,
     pressDelay: Number,
@@ -79,29 +79,24 @@ const component = defineComponent({
         if (props.frame !== null) emit('update:frame', frame);
       },
       onTransaction: transaction => emit('transaction', transaction),
-    });
+      onGuidesChange: (guides: Guide[]) => emit('guidesChange', guides),
+    } as UseFrameOptions);
     const ownController: FrameController = {
       ...own,
       frame: computed(() => (props.frame ? own.frame.value : null)),
     };
-    watch(
-      own.guides,
-      (guides, previous) => {
-        if (guides.length > 0 || previous.length > 0) emit('guidesChange', guides);
-      },
-      { flush: 'sync' }
-    );
     onBeforeUnmount(own.cancel);
 
     return () => {
       const { controller = ownController, handles, rotate, skew, draggable, zoom } = props;
       const frame = controller.frame.value;
       if (!frame) return null;
-      const operations = controller.operations.value;
-      const movable = draggable && operations.includes('move');
+      const movable = draggable && controller.operations.value.includes('move');
+      const drag = controller.getDragProps();
+      const operations = 'data-frameable-disabled' in drag ? [] : controller.operations.value;
       const body = mergeProps(
         controller.getKeyboardProps(),
-        movable ? controller.getDragProps() : { style: { pointerEvents: 'none' } },
+        movable ? drag : { style: { pointerEvents: 'none' } },
         {
           class: 'frameable-transformer',
           'data-active': controller.isActive.value ? '' : undefined,

@@ -131,8 +131,7 @@ function createScript(squeeze) {
   wait(0.2);
   reach(0.5, { x: center(frame).x + 150, y: center(frame).y + 20 });
   wait(0.1, { active: 'move' });
-  const guides = dragHome(1.2, { x: 6, y: -5 });
-  wait(0.7, { active: 'move', guides });
+  wait(0.7, { active: 'move', guides: dragHome(1.2, { x: 6, y: -5 }) });
   wait(0.3);
   reach(0.9, OUTSIDE);
   wait(0.3);
@@ -211,9 +210,9 @@ function selection(animator, home, name) {
     const point = handlePosition({ ...upright, rotation: 0 }, handle);
     return [point.x, point.y];
   };
-  const knob = (name, position, shape) => {
+  const knob = (part, position, shape) => {
     const fill = animator.discrete('fill', state =>
-      state.active === name ? COLORS.ink : COLORS.stage
+      state.active === part ? COLORS.ink : COLORS.stage
     );
     return `<g transform="translate(${position(home).join(' ')})">${animator.transform('translate', position)}${shape(fill)}</g>`;
   };

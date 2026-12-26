@@ -13,8 +13,8 @@ const ONE_COLUMN = `
 const test = base.extend<{ fingers: Fingers }>({
   hasTouch: true,
   viewport: PHONE,
-  fingers: async ({ page }, provide) => {
-    await provide(new Fingers(await page.context().newCDPSession(page)));
+  fingers: async ({ page, context }, provide) => {
+    await provide(await Fingers.on(page, context));
   },
 });
 

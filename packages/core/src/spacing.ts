@@ -133,7 +133,7 @@ function snapResizeToSpacing(candidate: Frame, ctx: SnapContext, boxes: Box[]): 
   if (!ctx.handle) return null;
   const isOppositeEdgeFixed =
     !ctx.modifiers?.alt && candidate.rotation % 90 === 0 && !isSkewed(candidate);
-  const box = toBox(candidate);
+  const box = toBox(ctx.unsnapped ?? candidate);
   const spacing = {
     x: edgesAtEqualGaps(box, boxes, 'x', isOppositeEdgeFixed),
     y: edgesAtEqualGaps(box, boxes, 'y', isOppositeEdgeFixed),
@@ -166,11 +166,12 @@ export function snapToSpacing(frames: readonly Frame[]): Snapper {
     if (ctx.kind !== 'move') return null;
     const boxes = boxesOnce();
     const box = toBox(candidate);
-    const spacingX = findSpacing(box, boxes, 'x', ctx.threshold);
-    const spacingY = findSpacing(box, boxes, 'y', ctx.threshold);
+    const origin = toBox(ctx.unsnapped ?? candidate);
+    const spacingX = findSpacing(origin, boxes, 'x', ctx.threshold);
+    const spacingY = findSpacing(origin, boxes, 'y', ctx.threshold);
     if (!spacingX && !spacingY) return null;
-    const dx = spacingX?.offset ?? 0;
-    const dy = spacingY?.offset ?? 0;
+    const dx = spacingX ? origin.x[0] + spacingX.offset - box.x[0] : 0;
+    const dy = spacingY ? origin.y[0] + spacingY.offset - box.y[0] : 0;
     const snapped = { x: shift(box.x, dx), y: shift(box.y, dy) };
     return {
       frame: { ...candidate, x: candidate.x + dx, y: candidate.y + dy },

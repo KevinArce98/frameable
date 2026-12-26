@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { aabb, corners, snapToFrames, snapToLines } from 'frameable-core';
 import type { AnyTransaction, Frame, SortableList, Transaction, Warp } from 'frameable-core';
 import {
+  announceSurface,
   createDrawController,
   createFrameController,
   createPinchController,
@@ -9,6 +11,7 @@ import {
   createSurface,
   createViewportController,
   createWarpController,
+  screenSurface,
 } from '../src';
 import type { FrameOptions, PinchOptions, PointerInput } from '../src';
 import { elementWith, key, nextFrame, phasesOf, pointer, start, transactionSpy } from './helpers';
@@ -367,3 +370,329 @@ it('selects everything right after clearing it', async () => {
   await Promise.resolve();
   expect(selected).toEqual(['a', 'b']);
 });
+
+describe('keys', () => {
+  const focused = (overrides: Partial<FrameOptions> = {}) => {
+    const state = { frame: start };
+    const controller = createFrameController({
+      options: () => ({
+        ...overrides,
+        frame: state.frame,
+        onChange: next => {
+          state.frame = next;
+        },
+      }),
+      surface: () => screenSurface,
+      setState: () => undefined,
+    });
+    const element = elementWith({
+      keydown: controller.keyDown,
+      pointerdown: event => controller.pointerDown('move', event),
+      pointermove: controller.pointerMove,
+    });
+    document.body.append(element);
+    return { state, controller, element };
+  };
+
+  it('leaves the arrows that it does not use to the page', () => {
+    const { state, element } = focused({ constraints: { operations: ['rotate'] } });
+    expect(key(element, 'ArrowRight').defaultPrevented).toBe(false);
+    expect(state.frame).toBe(start);
+    const { element: movable } = focused();
+    expect(key(movable, 'ArrowRight', { metaKey: true }).defaultPrevented).toBe(false);
+    expect(key(movable, 'ArrowRight').defaultPrevented).toBe(true);
+  });
+
+  it('rotates with the bracket keys of any layout, but not with AltGr', () => {
+    const { state, element } = focused();
+    key(element, 'х', { code: 'BracketLeft', ctrlKey: true });
+    key(element, 'х', { code: 'BracketLeft', ctrlKey: true, type: 'keyup' });
+    expect(state.frame.rotation).toBe(-1);
+    key(element, '[', { ctrlKey: true, altKey: true, modifierAltGraph: true });
+    expect(state.frame.rotation).toBe(-1);
+  });
+
+  it('takes Escape before the listeners of the app can see it', () => {
+    const { element, controller } = focused();
+    const wasUsed = vi.fn();
+    const listen = (event: KeyboardEvent) => wasUsed(event.defaultPrevented);
+    document.addEventListener('keydown', listen);
+    pointer(element, 'down', 0, 0);
+    pointer(element, 'move', 20, 0);
+    key(element, 'Escape');
+    document.removeEventListener('keydown', listen);
+    expect(wasUsed).toHaveBeenCalledExactlyOnceWith(true);
+    expect(controller.isLive()).toBe(false);
+  });
+
+  it('ignores values that are not numbers in a change from code', () => {
+    const { state, controller } = focused();
+    controller.transform({ x: NaN, y: 30, width: Infinity });
+    expect(state.frame).toEqual({ ...start, y: 30 });
+  });
+});
+
+it('finds the surface around a pressed element when it was not given one', () => {
+  const root = document.createElement('div');
+  const handle = createSurface({ element: () => root, viewport: () => ({ zoom: 2 }) });
+  const withdraw = announceSurface(handle);
+  let frame = start;
+  const controller = createFrameController({
+    options: () => ({
+      frame,
+      onChange: next => {
+        frame = next;
+      },
+    }),
+    surface: () => screenSurface,
+    setState: () => undefined,
+  });
+  const layer = elementWith({
+    pointerdown: event => controller.pointerDown('move', event),
+    pointerup: controller.pointerUp,
+  });
+  root.append(layer);
+  document.body.append(root);
+  pointer(layer, 'down', 0, 0);
+  pointer(layer, 'up', 40, 0);
+  expect(frame.x).toBe(start.x + 20);
+  withdraw();
+  pointer(layer, 'down', 0, 0);
+  pointer(layer, 'up', 40, 0);
+  expect(frame.x).toBe(start.x + 60);
+});
+
+it('measures the surface it was given before the one around the pressed element', () => {
+  const root = document.createElement('div');
+  const inner = createSurface({ element: () => root, viewport: () => ({ zoom: 2 }) });
+  const outer = createSurface({ element: () => document.body, viewport: () => ({ zoom: 4 }) });
+  const withdraw = announceSurface(inner);
+  let frame = start;
+  const controller = createFrameController({
+    options: () => ({
+      frame,
+      onChange: next => {
+        frame = next;
+      },
+    }),
+    surface: () => outer,
+    setState: () => undefined,
+  });
+  const layer = elementWith({
+    pointerdown: event => controller.pointerDown('move', event),
+    pointerup: controller.pointerUp,
+  });
+  root.append(layer);
+  document.body.append(root);
+  pointer(layer, 'down', 0, 0);
+  pointer(layer, 'up', 40, 0);
+  expect(frame.x).toBe(start.x + 10);
+  withdraw();
+});
+
+describe('a frame that is itself a surface', () => {
+  const TURNED = 'matrix(0, 1, -1, 0, 0, 0)';
+
+  function turnedSurface() {
+    const element = document.createElement('div');
+    element.style.transform = TURNED;
+    element.getBoundingClientRect = () => ({ left: 0, top: 0, width: 50, height: 100 }) as DOMRect;
+    Object.defineProperty(element, 'offsetWidth', { value: 100 });
+    Object.defineProperty(element, 'offsetHeight', { value: 50 });
+    const withdraw = announceSurface(
+      createSurface({ element: () => element, viewport: () => undefined })
+    );
+    document.body.append(element);
+    return { element, withdraw };
+  }
+
+  it('moves and resizes in the coordinates around it, not in its own', () => {
+    const { element, withdraw } = turnedSurface();
+    let frame: Frame = { ...start, rotation: 90 };
+    const controller = createFrameController({
+      options: () => ({
+        frame,
+        onChange: next => {
+          frame = next;
+        },
+      }),
+      surface: () => screenSurface,
+      setState: () => undefined,
+    });
+    element.dataset.frameable = 'move';
+    element.addEventListener('pointerdown', event => controller.pointerDown('move', event));
+    element.addEventListener('pointerup', controller.pointerUp);
+    pointer(element, 'down', 0, 0);
+    pointer(element, 'up', 40, 0);
+    expect(frame).toMatchObject({ x: start.x + 40, y: start.y });
+
+    const handle = elementWith({
+      pointerdown: event => controller.pointerDown('resize', event, 'e'),
+      pointerup: controller.pointerUp,
+    });
+    element.append(handle);
+    pointer(handle, 'down', 0, 0);
+    pointer(handle, 'up', 0, 30);
+    expect(frame.width).toBeCloseTo(start.width + 30);
+    expect(frame.height).toBeCloseTo(start.height);
+    withdraw();
+  });
+
+  it('is sorted in the coordinates around it', () => {
+    const { element, withdraw } = turnedSurface();
+    let lists: SortableList<{ id: string }>[] = [{ id: 'list', items: [{ id: 'a' }, { id: 'b' }] }];
+    const controller = createSortableController<{ id: string }>({
+      options: () => ({
+        lists,
+        getFrame: ({ id }) => ({ ...start, y: id === 'a' ? 0 : 60 }),
+        onChange: next => {
+          lists = next;
+        },
+      }),
+      surface: () => screenSurface,
+      setState: () => undefined,
+    });
+    element.addEventListener('pointerdown', event => controller.pointerDown({ id: 'a' }, event));
+    pointer(element, 'down', 0, 0);
+    pointer(element, 'up', 0, 60);
+    expect(lists[0]?.items.map(({ id }) => id)).toEqual(['b', 'a']);
+    withdraw();
+  });
+
+  it('takes a drawing in its own coordinates', () => {
+    const { element, withdraw } = turnedSurface();
+    const onDraw = vi.fn<(frame: Frame) => void>();
+    const draw = createDrawController({
+      options: () => ({ onDraw }),
+      surface: () => screenSurface,
+      setState: () => undefined,
+    });
+    element.dataset.frameable = 'move';
+    element.addEventListener('pointerdown', draw.pointerDownCapture);
+    element.addEventListener('pointerup', draw.pointerUp);
+    pointer(element, 'down', 50, 0);
+    pointer(element, 'up', 30, 60);
+    const [drawn] = onDraw.mock.lastCall ?? [];
+    expect(drawn?.width).toBeCloseTo(60);
+    expect(drawn?.height).toBeCloseTo(20);
+    withdraw();
+  });
+});
+
+describe('a callback that throws at the release', () => {
+  const ends = (transactions: { mock: { calls: { phase: string }[][] } }) =>
+    transactions.mock.calls.at(-1)?.[0]?.phase;
+  const quietly = (act: () => void) => {
+    const onError = (event: ErrorEvent) => event.preventDefault();
+    window.addEventListener('error', onError);
+    act();
+    window.removeEventListener('error', onError);
+  };
+
+  it('does not keep the end of a drag from the app', async () => {
+    const onTransaction = transactionSpy();
+    let frame = start;
+    const controller = createFrameController({
+      options: () => ({
+        frame,
+        onTransaction,
+        snap: snapToFrames([{ ...start, x: 100, y: 300 }]),
+        onChange: next => {
+          frame = next;
+        },
+        onGuidesChange: guides => {
+          if (guides.length === 0) throw new Error('from the app');
+        },
+      }),
+      surface: () => screenSurface,
+      setState: () => undefined,
+    });
+    const layer = elementWith({
+      pointerdown: event => controller.pointerDown('move', event),
+      pointermove: controller.pointerMove,
+      pointerup: controller.pointerUp,
+    });
+    document.body.append(layer);
+    pointer(layer, 'down', 0, 0);
+    pointer(layer, 'move', 89, 0);
+    await nextFrame();
+    quietly(() => pointer(layer, 'up', 89, 0));
+    expect(ends(onTransaction)).toBe('end');
+    expect(controller.isLive()).toBe(false);
+  });
+
+  it('does not leave a sorted item in the air', () => {
+    const lists = [{ id: 'list', items: [{ id: 'a' }, { id: 'b' }] }];
+    const onTransaction = vi.fn<(transaction: { phase: string }) => void>();
+    const controller = createSortableController<{ id: string }>({
+      options: () => ({
+        lists,
+        onTransaction,
+        getFrame: ({ id }) => ({ ...start, y: id === 'a' ? 0 : 60 }),
+        onChange: () => undefined,
+        canDrop: () => {
+          throw new Error('from the app');
+        },
+      }),
+      surface: () => screenSurface,
+      setState: () => undefined,
+    });
+    const card = elementWith({ pointerdown: event => controller.pointerDown({ id: 'a' }, event) });
+    document.body.append(card);
+    pointer(card, 'down', 0, 0);
+    quietly(() => pointer(card, 'up', 0, 60));
+    expect(ends(onTransaction)).toBe('end');
+  });
+});
+
+it('keeps Alt and an arrow from the browser on a frame that cannot be resized', () => {
+  const controller = createFrameController({
+    options: () => ({ frame: start, onChange: vi.fn(), constraints: { operations: ['move'] } }),
+    surface: () => screenSurface,
+    setState: () => undefined,
+  });
+  const layer = elementWith({ keydown: controller.keyDown });
+  document.body.append(layer);
+  expect(key(layer, 'ArrowLeft', { altKey: true }).defaultPrevented).toBe(true);
+});
+
+it.each([
+  { width: 100, height: 80, skewX: 30, maxWidth: 111, x: 18, y: 10, dx: 14, dy: 7 },
+  { width: 80, height: 100, skewY: 30, maxHeight: 111, x: 10, y: 18, dx: 7, dy: 14 },
+])(
+  'keeps the fixed corner of a slanted frame when a limit refuses its snap: %o',
+  ({ x, y, dx, dy, maxWidth = Infinity, maxHeight = Infinity, ...shape }) => {
+    const slanted: Frame = { x: 100, y: 100, rotation: 0, ...shape };
+    const box = aabb(slanted);
+    let frame = slanted;
+    const controller = createFrameController({
+      options: () => ({
+        frame,
+        onChange: next => {
+          frame = next;
+        },
+        constraints: { maxWidth, maxHeight },
+        snapThreshold: 6,
+        snap: snapToLines([
+          { axis: 'x', position: box.x + box.width + x },
+          { axis: 'y', position: box.y + box.height + y },
+        ]),
+      }),
+      surface: () => screenSurface,
+      setState: () => undefined,
+    });
+    const handle = elementWith({
+      pointerdown: event => controller.pointerDown('resize', event, 'se'),
+      pointerup: controller.pointerUp,
+    });
+    document.body.append(handle);
+    pointer(handle, 'down', 0, 0);
+    pointer(handle, 'up', dx, dy);
+    expect(frame.width).toBeLessThanOrEqual(maxWidth);
+    expect(frame.height).toBeLessThanOrEqual(maxHeight);
+    expect(frame.width * frame.height).toBeGreaterThan(slanted.width * slanted.height);
+    const [before, after] = [corners(slanted)[0], corners(frame)[0]];
+    expect(after.x).toBeCloseTo(before.x);
+    expect(after.y).toBeCloseTo(before.y);
+  }
+);

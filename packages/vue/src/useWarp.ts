@@ -1,9 +1,10 @@
 import { warpedCorners } from 'frameable-core';
 import type { Corner, Frame, Quad, Warp } from 'frameable-core';
 import { CORNER_LABELS, createWarpController } from 'frameable-interactions';
-import type { WarpTransaction } from 'frameable-interactions';
+import type { WarpTransaction, WarpOptions } from 'frameable-interactions';
 import { computed, shallowRef, toValue } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRefOrGetter } from 'vue';
+import type { Complete } from './complete';
 import { cancelWhenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
@@ -15,6 +16,7 @@ export type UseWarpOptions = {
   onTransaction?: ((transaction: WarpTransaction) => void) | undefined;
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
+  keyboardSteps?: MaybeRefOrGetter<WarpOptions['keyboardSteps']>;
   surface?: SurfaceOption;
 };
 
@@ -36,6 +38,7 @@ export type UseWarpResult = {
   corners: ComputedRef<Quad>;
   isActive: ComputedRef<boolean>;
   transaction: ComputedRef<WarpTransaction | null>;
+  transform: (warp: Warp) => void;
   cancel: () => void;
   getCornerProps: (corner: Corner) => CornerProps;
 };
@@ -50,14 +53,15 @@ export function useWarp(options: UseWarpOptions): UseWarpResult {
   const frame = computed(() => ({ ...toValue(options.frame) }));
   const warp = computed(() => copyOf(toValue(options.warp)));
   const transaction = shallowRef<WarpTransaction | null>(null);
-  const { pointerDown, keyDown, cancel } = createWarpController({
-    options: () => ({
+  const { pointerDown, keyDown, transform, cancel } = createWarpController({
+    options: (): Complete<WarpOptions> => ({
       frame: frame.value,
       warp: warp.value,
       onChange: options.onChange,
       onTransaction: options.onTransaction,
       dragThreshold: toValue(options.dragThreshold),
       disabled: toValue(options.disabled),
+      keyboardSteps: toValue(options.keyboardSteps),
     }),
     surface: useSurfaceGetter(options.surface),
     setState: next => {
@@ -71,6 +75,7 @@ export function useWarp(options: UseWarpOptions): UseWarpResult {
     corners: computed(() => warpedCorners(frame.value, warp.value)),
     isActive: computed(() => transaction.value !== null),
     transaction: computed(() => transaction.value),
+    transform,
     cancel,
     getCornerProps: corner => ({
       tabindex: 0,

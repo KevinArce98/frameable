@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, useImperativeHandle, useState } from 'react';
-import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { describeTransaction, snapToGrid, useFrame, useSelection, useWarp } from '../src';
 import type {
   AnyTransaction,
@@ -9,11 +9,7 @@ import type {
   UseFrameOptions,
   UseSelectionResult,
 } from '../src';
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = () => undefined;
-  HTMLElement.prototype.releasePointerCapture = () => undefined;
-});
+import { nextFrame } from './helpers';
 
 const start: Frame = { x: 0, y: 0, width: 100, height: 100, rotation: 0 };
 const at = (clientX: number, clientY = 0, extra: object = {}) => ({
@@ -23,9 +19,6 @@ const at = (clientX: number, clientY = 0, extra: object = {}) => ({
   clientY,
   ...extra,
 });
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-
 const log: string[] = [];
 const ids = new Set<string>();
 const onChange = vi.fn<(value: unknown) => void>();
@@ -202,7 +195,7 @@ it('narrows every transaction by its kind', () => {
       case 'sort':
         return transaction.lists[0]?.items[0]?.id ?? '';
       case 'warp':
-        return transaction.corner;
+        return transaction.corner ?? 'shape';
       default: {
         const unreachable: never = transaction;
         return unreachable;

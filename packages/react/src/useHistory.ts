@@ -7,7 +7,7 @@ import { useLatest } from './useLatest';
 export type UseHistoryOptions<Value> = {
   value: Value;
   onChange: (value: Value) => void;
-  limit?: number;
+  limit?: number | undefined;
 };
 
 export type UseHistoryResult = {

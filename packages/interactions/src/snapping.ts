@@ -11,12 +11,19 @@ import type {
   Snapper,
   SnapResult,
 } from 'frameable-core';
+import { SNAP_THRESHOLD } from './defaults';
 
-const DEFAULT_THRESHOLD = 4;
+const SIZE = { x: 'width', y: 'height' } as const;
+
+function isOnStep(rotation: number, step = 0): boolean {
+  const turns = rotation / step;
+  return !(step > 0) || Math.abs(turns - Math.round(turns)) * step < 1e-6;
+}
 
 function withoutSnapOn(axis: Axis, snapped: SnapResult, unsnapped: Frame): SnapResult {
+  const size = SIZE[axis];
   return {
-    frame: { ...snapped.frame, [axis]: unsnapped[axis] },
+    frame: { ...snapped.frame, [axis]: unsnapped[axis], [size]: unsnapped[size] },
     guides: snapped.guides.filter(guide => guide.axis !== axis),
   };
 }
@@ -25,6 +32,10 @@ function respectsBounds(snapped: Frame, unsnapped: Frame, kind: Operation, bound
   if (kind === 'move') return framesEqual(applyBounds(snapped, bounds), snapped, 1e-6);
   const reach = groupBounds([bounds, unsnapped]);
   return reach === null || satisfiesConstraints(snapped, { bounds: reach });
+}
+
+function isUpright({ rotation, skewX = 0, skewY = 0 }: Frame): boolean {
+  return rotation === 0 && skewX === 0 && skewY === 0;
 }
 
 function keepAllowedSnap(
@@ -37,9 +48,10 @@ function keepAllowedSnap(
   const { bounds, obstacles = [], ...sizeLimits } = constraints ?? {};
   const limits = kind === 'resize' ? sizeLimits : {};
   const candidates = [snapped];
-  if (kind === 'move')
+  if (kind === 'move' || (kind === 'resize' && !lockedRatio && isUpright(unsnapped)))
     candidates.push(withoutSnapOn('x', snapped, unsnapped), withoutSnapOn('y', snapped, unsnapped));
   const isAllowed = ({ frame }: SnapResult) =>
+    (kind !== 'rotate' || isOnStep(frame.rotation, sizeLimits.rotationStep)) &&
     satisfiesConstraints(frame, limits, lockedRatio) &&
     (!bounds || respectsBounds(frame, unsnapped, kind, bounds)) &&
     (!overlapsAny(frame, obstacles) || overlapsAny(unsnapped, obstacles));
@@ -66,12 +78,12 @@ export function crossAxisOf(axis: Axis | undefined): Axis | undefined {
   return axis && (axis === 'x' ? 'y' : 'x');
 }
 
-export function thresholdIn({ a, b }: Matrix, screenPixels = DEFAULT_THRESHOLD): number {
+export function thresholdIn({ a, b }: Matrix, screenPixels = SNAP_THRESHOLD): number {
   return screenPixels / (Math.hypot(a, b) || 1);
 }
 
 type SnapOptions = {
-  snap: Snapper | Snapper[] | undefined;
+  snap: Snapper | readonly Snapper[] | undefined;
   constraints: Constraints | undefined;
   lockedAxis?: Axis | undefined;
   ctx: SnapContext;

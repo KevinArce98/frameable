@@ -2,6 +2,8 @@ import type { AnyTransaction } from 'frameable-core';
 import { IDLE_HISTORY, createHistory } from 'frameable-interactions';
 import { computed, shallowRef, toValue } from 'vue';
 import type { ComputedRef, MaybeRefOrGetter } from 'vue';
+import type { HistoryOptions } from 'frameable-interactions';
+import type { Complete } from './complete';
 
 export type UseHistoryOptions<Value> = {
   value: MaybeRefOrGetter<Value>;
@@ -22,7 +24,7 @@ export type UseHistoryResult = {
 export function useHistory<Value>(options: UseHistoryOptions<Value>): UseHistoryResult {
   const state = shallowRef(IDLE_HISTORY);
   const history = createHistory<Value>({
-    options: () => ({
+    options: (): Complete<HistoryOptions<Value>> => ({
       value: toValue(options.value),
       onChange: options.onChange,
       limit: toValue(options.limit),

@@ -54,7 +54,7 @@ export type SortTransaction<T> = TransactionBase<'sort'> & {
 };
 
 export type WarpTransaction = TransactionBase<'warp'> & {
-  corner: Corner;
+  corner?: Corner | undefined;
   initial: Warp;
   warp: Warp;
 };

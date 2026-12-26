@@ -11,8 +11,11 @@ import {
   startsOutside,
 } from './events';
 import type { PointerInput } from './events';
-import { EMPTY_FRAME, createFrameController } from './frame';
-import type { FrameOptions } from './frame';
+import { createFrameController } from './frame';
+import { EMPTY_FRAME } from './frameGeometry';
+import type { FrameOptions } from './frameOptions';
+import { thresholdIn } from './snapping';
+import { screenSurface, surfaceFor } from './surface';
 import type { Host } from './surface';
 
 export type DrawConstraints = Omit<Constraints, 'operations' | 'rotationStep' | 'axis' | 'flip'>;
@@ -23,9 +26,10 @@ export type DrawOptions = Pick<
 > & {
   onDraw: (frame: Frame) => void;
   constraints?: DrawConstraints | undefined;
+  defaultSize?: { width: number; height: number } | undefined;
 };
 
-export type DrawState = { frame: Frame | null; guides: Guide[] };
+export type DrawState = { isActive: boolean; frame: Frame | null; guides: Guide[] };
 
 export type DrawInteractions = {
   pointerDownCapture: (event: PointerInput) => void;
@@ -35,7 +39,7 @@ export type DrawInteractions = {
   cancel: () => void;
 };
 
-export const IDLE_DRAW: DrawState = { frame: null, guides: [] };
+export const IDLE_DRAW: DrawState = { isActive: false, frame: null, guides: [] };
 
 function isOnControl(event: PointerInput, selector: string | false | undefined): boolean {
   return startsOnInteractive(event, selector) && !matchesAny(elementsInside(event), OWNED_ELEMENT);
@@ -49,6 +53,8 @@ export function createDrawController({
 }: Host<DrawOptions, DrawState>): DrawInteractions {
   let corner = EMPTY_FRAME;
   let drawn: Frame | null = null;
+  let hasDragged = false;
+  let pressedSurface = screenSurface;
 
   const { pointerDown, pointerMove, pointerUp, pointerCancel, cancel, isLive } =
     createFrameController({
@@ -60,25 +66,26 @@ export function createDrawController({
           drawn = width > 0 && height > 0 ? { x, y, width, height, rotation: 0 } : null;
         },
         onTransaction: ({ phase }) => {
+          hasDragged = true;
           if (phase === 'end' && drawn) options().onDraw(drawn);
         },
       }),
-      surface,
+      surface: () => pressedSurface,
       batch,
       setState: ({ transaction, guides }) => {
-        setState({ frame: transaction ? drawn : null, guides });
+        setState({ isActive: transaction !== null, frame: transaction ? drawn : null, guides });
       },
     });
 
   const cornerAt = (event: PointerInput): Frame => {
-    const { constraints, snap, snapThreshold = 4, modifiers: modifiersEnabled } = options();
-    const matrix = surface().getMatrix();
+    const { constraints, snap, snapThreshold, modifiers: modifiersEnabled } = options();
+    const matrix = pressedSurface.getMatrix();
     const pressed = { ...EMPTY_FRAME, ...screenToSurface(clientPoint(event), matrix) };
     const modifiers = readModifiers(event);
     const bypassesSnap = modifiersEnabled !== false && (modifiers.meta || modifiers.ctrl);
     const snapped = runSnappers(pressed, bypassesSnap ? undefined : snap, {
       kind: 'move',
-      threshold: snapThreshold / (Math.hypot(matrix.a, matrix.b) || 1),
+      threshold: thresholdIn(matrix, snapThreshold),
       source: 'pointer',
       modifiers,
       initial: pressed,
@@ -92,10 +99,25 @@ export function createDrawController({
     if (!isMainPress(event) || startsOutside(event)) return;
     if (isOnControl(event, options().interactiveSelector)) return;
     cancel();
+    pressedSurface = surfaceFor(surface(), event.currentTarget as Element);
     corner = cornerAt(event);
     drawn = null;
+    hasDragged = false;
     pointerDown('resize', event, 'se', corner);
   };
 
-  return { pointerDownCapture, pointerMove, pointerUp, pointerCancel, cancel };
+  const drawDefault = () => {
+    const { defaultSize, constraints = {}, onDraw } = options();
+    if (!defaultSize) return;
+    const frame = { ...corner, ...defaultSize };
+    onDraw(placeWithin(frame, constraints, frame));
+  };
+
+  const release = (event: PointerInput) => {
+    const wasPressed = isLive();
+    pointerUp(event);
+    if (wasPressed && !isLive() && !hasDragged) drawDefault();
+  };
+
+  return { pointerDownCapture, pointerMove, pointerUp: release, pointerCancel, cancel };
 }

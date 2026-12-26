@@ -48,6 +48,16 @@ export function key(
   return event;
 }
 
+export const fakeFrames = () =>
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+
+export async function passFrames(count: number): Promise<void> {
+  for (let passed = 0; passed < count; passed += 1) {
+    vi.advanceTimersToNextFrame();
+    await nextTick();
+  }
+}
+
 export async function nextFrame(): Promise<void> {
   await new Promise<void>(resolve => {
     requestAnimationFrame(() => resolve());

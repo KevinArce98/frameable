@@ -1,9 +1,9 @@
 import { defineComponent, h, reactive, ref } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createSurface } from 'frameable-interactions';
 import { CORNERS, useWarp } from '../src';
 import type { Frame, UseWarpOptions, UseWarpResult, Warp, WarpTransaction } from '../src';
-import { attach, find, key, mockPointerCapture, phasesOf, pointer, start } from './helpers';
+import { attach, find, key, phasesOf, pointer, start } from './helpers';
 
 function setup(options: Partial<UseWarpOptions> = {}) {
   const frame = ref<Frame>(start);
@@ -37,10 +37,6 @@ function setup(options: Partial<UseWarpOptions> = {}) {
   );
   return { wrapper, frame, warp, result, onTransaction, corner: (id: string) => find(wrapper, id) };
 }
-
-beforeEach(() => {
-  mockPointerCapture();
-});
 
 describe('useWarp', () => {
   it('moves a corner under zoom and follows the frame', () => {
@@ -85,4 +81,21 @@ describe('useWarp', () => {
     wrapper.unmount();
     expect(phasesOf(onTransaction)).toEqual(['start', 'cancel']);
   });
+});
+
+it('reads reactive keyboard steps', () => {
+  const keyboardSteps = ref({ distance: 10 });
+  const { corner, warp } = setup({ keyboardSteps });
+  key(corner('nw'), 'ArrowRight');
+  expect(warp.value?.nw?.x).toBeCloseTo(0.1);
+  keyboardSteps.value = { distance: 20 };
+  key(corner('nw'), 'ArrowRight');
+  expect(warp.value?.nw?.x).toBeCloseTo(0.3);
+});
+
+it('changes the shape from code in one transaction', () => {
+  const { result, warp, onTransaction } = setup();
+  result.transform({ se: { x: 0.5, y: 0 } });
+  expect(warp.value).toEqual({ se: { x: 0.5, y: 0 } });
+  expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end']);
 });

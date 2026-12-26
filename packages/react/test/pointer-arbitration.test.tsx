@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createRef, useImperativeHandle, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import {
   Surface,
   Transformer,
@@ -15,11 +15,7 @@ import {
   useWarp,
 } from '../src';
 import type { AnyTransaction, Frame, SurfaceHandle, Viewport, Warp } from '../src';
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = () => undefined;
-  HTMLElement.prototype.releasePointerCapture = () => undefined;
-});
+import { nextFrame } from './helpers';
 
 const frameAt = (x: number, extra: Partial<Frame> = {}): Frame => ({
   x,
@@ -38,9 +34,6 @@ const finger = (pointerId: number, clientX: number, clientY = 50) => ({
   clientX,
   clientY,
 });
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-
 const log: string[] = [];
 const record = (transaction: AnyTransaction) =>
   log.push(`${transaction.kind} ${transaction.phase}`);

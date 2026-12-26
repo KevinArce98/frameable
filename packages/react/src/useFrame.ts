@@ -21,6 +21,7 @@ import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent, RefObject 
 import { flushSync } from 'react-dom';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
+import { useStable } from './useStable';
 import { mergeProps } from './mergeProps';
 import type { MergedProps, NoProps, UserProps } from './mergeProps';
 
@@ -29,20 +30,20 @@ export type { KeyboardSteps, TransformOptions } from 'frameable-interactions';
 export type UseFrameOptions = {
   frame: Frame;
   onChange: (frame: Frame) => void;
-  onTransaction?: (transaction: Transaction) => void;
-  constraints?: Constraints;
-  snap?: Snapper | Snapper[];
-  snapThreshold?: number;
-  dragThreshold?: number;
-  pressDelay?: number;
-  disabled?: boolean;
-  interactiveSelector?: string | false;
-  modifiers?: boolean;
-  keyboardSteps?: KeyboardSteps;
-  onDuplicate?: (transaction: Transaction) => void;
-  inertia?: Inertia;
-  label?: string;
-  surface?: RefObject<SurfaceHandle | null>;
+  onTransaction?: ((transaction: Transaction) => void) | undefined;
+  constraints?: Constraints | undefined;
+  snap?: Snapper | readonly Snapper[] | undefined;
+  snapThreshold?: number | undefined;
+  dragThreshold?: number | undefined;
+  pressDelay?: number | undefined;
+  disabled?: boolean | undefined;
+  interactiveSelector?: string | false | undefined;
+  modifiers?: boolean | undefined;
+  keyboardSteps?: KeyboardSteps | undefined;
+  onDuplicate?: ((transaction: Transaction) => void) | undefined;
+  inertia?: Inertia | undefined;
+  label?: string | undefined;
+  surface?: RefObject<SurfaceHandle | null> | undefined;
 };
 
 export type PointerProps = {
@@ -53,6 +54,7 @@ export type PointerProps = {
   style: CSSProperties;
   'data-frameable': Operation;
   'data-frameable-handle'?: Handle;
+  'data-frameable-disabled'?: '';
 };
 
 export type KeyboardProps = {
@@ -96,6 +98,10 @@ export type UseFrameResult = {
 
 export type FrameController = Omit<UseFrameResult, 'frame'> & { frame: Frame | null };
 
+function sameOperations(a: readonly Operation[], b: readonly Operation[]): boolean {
+  return a.join() === b.join();
+}
+
 export function useFrame(options: UseFrameOptions): UseFrameResult {
   const contextSurface = useSurface();
   const latest = useLatest(options);
@@ -123,6 +129,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       onPointerCancel: pointerCancel,
       style: touchStyle({ disabled, pressDelay: kind === 'move' ? pressDelay : 0 }),
       'data-frameable': kind,
+      ...(disabled ? { 'data-frameable-disabled': '' as const } : {}),
       ...(handle ? { 'data-frameable-handle': handle } : {}),
     });
     return {
@@ -153,8 +160,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
     [controller, label, disabled]
   );
 
-  const operationsKey = options.constraints?.operations?.join();
-  const operations = useMemo(() => allowedOperations(operationsKey), [operationsKey]);
+  const operations = useStable(allowedOperations(options.constraints?.operations), sameOperations);
 
   return useMemo(
     () => ({

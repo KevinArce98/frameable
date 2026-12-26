@@ -8,5 +8,11 @@ export default defineConfig({
       'frameable-core': fileURLToPath(new URL('../core/src/index.ts', import.meta.url)),
     },
   },
-  test: { environment: 'jsdom', globals: true },
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: './test/setup.ts',
+    restoreMocks: true,
+    unstubGlobals: true,
+  },
 });

@@ -1,7 +1,7 @@
 import { surfaceToLocal } from './geometry';
 import type { Frame, Point } from './types';
 
-export type HitTestOptions = { margin?: number };
+export type HitTestOptions = { margin?: number | undefined };
 
 export function containsPoint(frame: Frame, point: Point, margin = 0): boolean {
   const local = surfaceToLocal(frame, point);

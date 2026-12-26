@@ -74,15 +74,15 @@ describe('moveCorner', () => {
   });
 
   it('stops before the shape folds over itself', () => {
-    const warp = moveCorner(box, {}, 'nw', { x: 400, y: 200 });
-    expect(warp.nw?.x).toBeCloseTo(0.49);
-    expect(warp.nw?.y).toBeCloseTo(0.49);
+    const warp = moveCorner(box, {}, 'nw', { x: 100, y: 200 });
+    expect(warp.nw?.x).toBeCloseTo(0.196);
+    expect(warp.nw?.y).toBeCloseTo(0.784);
   });
 
   it('can leave the limit again', () => {
-    const stuck = moveCorner(box, {}, 'nw', { x: 400, y: 200 });
-    const [nw] = warpedCorners(box, moveCorner(box, stuck, 'nw', { x: -50, y: -25 }));
-    expect(nw.x).toBeCloseTo(148);
+    const stuck = moveCorner(box, {}, 'nw', { x: 100, y: 200 });
+    const [nw] = warpedCorners(box, moveCorner(box, stuck, 'nw', { x: -10, y: -20 }));
+    expect(nw.x).toBeCloseTo(129.2);
   });
 
   it('leaves a frame without an area as it is', () => {
@@ -152,4 +152,33 @@ describe('toWarpedStyle', () => {
     });
     expectPoints(projected, warpedCorners(box, warp));
   });
+});
+
+it('slides along the limit instead of getting stuck at it', () => {
+  const frame: Frame = { x: 0, y: 0, width: 200, height: 100, rotation: 0 };
+  const pressed = moveCorner(frame, {}, 'nw', { x: 100, y: 200 });
+  const { x = 0, y = 0 } = pressed.nw ?? {};
+  const slid = moveCorner(frame, pressed, 'nw', { x: 40, y: 0 }).nw ?? { x, y };
+  expect(slid.x).toBeGreaterThan(x);
+  expect(slid.y).toBeLessThan(y);
+  const quad = warpedCorners(frame, { nw: slid });
+  const [a, b, c] = [quad[3], quad[0], quad[1]];
+  const turn = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+  expect(turn / (frame.width * frame.height)).toBeCloseTo(0.02);
+  expect(moveCorner(frame, pressed, 'nw', { x: 0, y: 0 })).toEqual(pressed);
+});
+
+it('slides smoothly, one small step per pixel of the pointer', () => {
+  const wide: Frame = { x: 0, y: 0, width: 200, height: 100, rotation: 0 };
+  const cornerAt = (x: number) => moveCorner(wide, {}, 'se', { x, y: -80 }).se ?? { x: 0, y: 0 };
+  let previous = cornerAt(-100);
+  for (let x = -101; x >= -139; x -= 1) {
+    const corner = cornerAt(x);
+    const step = Math.hypot(
+      (corner.x - previous.x) * wide.width,
+      (corner.y - previous.y) * wide.height
+    );
+    expect(step, `at ${x}`).toBeLessThan(2);
+    previous = corner;
+  }
 });

@@ -50,22 +50,25 @@ function isMirroredBetween(initial: Frame, frame: Frame): boolean {
   return flipX !== undefined || flipY !== undefined;
 }
 
-function describeResult({ kind, initial, frame }: Transaction): string {
-  if (kind === 'pinch') return describePinch(initial, frame);
-  const result = describeEnd(kind, frame);
-  return isMirroredBetween(initial, frame) ? `${result}, flipped` : result;
+function describeChanges(initial: Frame, frame: Frame, hasMoved: boolean): string {
+  const kinds: TransactionKind[] = hasMoved ? ['move', 'resize', 'rotate'] : ['resize', 'rotate'];
+  return kinds
+    .filter(kind => describeUpdate(kind, initial) !== describeUpdate(kind, frame))
+    .map(kind => describeEnd(kind, frame))
+    .join('. ');
 }
 
-function describePinch(initial: Frame, frame: Frame): string {
+function centerHasMoved(initial: Frame, frame: Frame): boolean {
   const from = center(initial);
   const to = center(frame);
-  const kinds: TransactionKind[] = [];
-  const hasMoved = Math.hypot(to.x - from.x, to.y - from.y) >= 0.5;
-  if (hasMoved && describeUpdate('move', initial) !== describeUpdate('move', frame))
-    kinds.push('move');
-  if (describeUpdate('resize', initial) !== describeUpdate('resize', frame)) kinds.push('resize');
-  if (describeUpdate('rotate', initial) !== describeUpdate('rotate', frame)) kinds.push('rotate');
-  return kinds.map(kind => describeEnd(kind, frame)).join('. ');
+  return Math.hypot(to.x - from.x, to.y - from.y) >= 0.5;
+}
+
+function describeResult({ kind, source, initial, frame }: Transaction): string {
+  if (kind === 'pinch') return describeChanges(initial, frame, centerHasMoved(initial, frame));
+  const result =
+    (source === 'keyboard' && describeChanges(initial, frame, true)) || describeEnd(kind, frame);
+  return isMirroredBetween(initial, frame) ? `${result}, flipped` : result;
 }
 
 const KEYBOARD_START: Partial<Record<TransactionKind, string>> = {

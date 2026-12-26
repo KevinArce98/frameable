@@ -1,4 +1,5 @@
 import type { Transaction } from 'frameable-core';
+import { shared } from './shared';
 
 type Claim = {
   cancel: () => void;
@@ -9,7 +10,7 @@ type Claim = {
   slack?: number;
 };
 
-const claimsByPointer = new Map<number, Set<Claim>>();
+const claimsByPointer = shared('pointers', () => new Map<number, Set<Claim>>());
 
 function claimsOn(pointerId: number): Claim[] {
   return [...(claimsByPointer.get(pointerId) ?? [])];

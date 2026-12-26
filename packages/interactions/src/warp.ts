@@ -8,12 +8,14 @@ import type {
   Warp,
   WarpTransaction,
 } from 'frameable-core';
+import { ARROWS } from './defaults';
 import { focusQuietly } from './dom';
 import { createDrag } from './drag';
 import type { DragState } from './drag';
 import { evenIfItThrows } from './evenIfItThrows';
-import { hasCommandKey, isMainPress, readModifiers, startsOutside } from './events';
+import { NO_MODIFIERS, hasCommandKey, isMainPress, readModifiers, startsOutside } from './events';
 import type { KeyInput, PointerInput } from './events';
+import type { KeyboardSteps } from './frameOptions';
 import type { Host } from './surface';
 import { nextTransactionId } from './transactionId';
 
@@ -24,11 +26,13 @@ export type WarpOptions = {
   onTransaction?: ((transaction: WarpTransaction) => void) | undefined;
   dragThreshold?: number | undefined;
   disabled?: boolean | undefined;
+  keyboardSteps?: Pick<KeyboardSteps, 'distance' | 'largeDistance'> | undefined;
 };
 
 export type WarpInteractions = {
   pointerDown: (corner: Corner, event: PointerInput) => void;
   keyDown: (corner: Corner, event: KeyInput) => void;
+  transform: (warp: Warp) => void;
   cancel: () => void;
 };
 
@@ -42,6 +46,7 @@ export const CORNER_LABELS: Record<Corner, string> = {
 };
 
 export function describeWarp({ phase, corner, initial, warp }: WarpTransaction): string | null {
+  if (!corner) return null;
   const label = CORNER_LABELS[corner];
   if (phase === 'cancel') return `${label} is back where it was`;
   const { x = 0, y = 0 } = warp[corner] ?? {};
@@ -51,13 +56,6 @@ export function describeWarp({ phase, corner, initial, warp }: WarpTransaction):
 }
 
 const NO_WARP: Warp = {};
-
-const ARROWS: Record<string, Point> = {
-  ArrowLeft: { x: -1, y: 0 },
-  ArrowRight: { x: 1, y: 0 },
-  ArrowUp: { x: 0, y: -1 },
-  ArrowDown: { x: 0, y: 1 },
-};
 
 function sameWarp(a: Warp, b: Warp): boolean {
   return CORNERS.every(corner => {
@@ -75,9 +73,9 @@ export function createWarpController({
 }: Host<WarpOptions, WarpTransaction | null>): WarpInteractions {
   let session: Session | null = null;
 
-  const open = (corner: Corner, source: Session['source']): Session => ({
+  const open = (source: Session['source'], corner?: Corner): Session => ({
     id: nextTransactionId(),
-    corner,
+    ...(corner ? { corner } : {}),
     initial: options().warp ?? NO_WARP,
     written: options().warp ?? NO_WARP,
     source,
@@ -87,7 +85,7 @@ export function createWarpController({
     const { id, corner, initial, source } = s;
     const transaction: WarpTransaction = {
       id,
-      corner,
+      ...(corner ? { corner } : {}),
       initial,
       source,
       kind: 'warp',
@@ -100,7 +98,15 @@ export function createWarpController({
   };
 
   const warpAt = ({ corner, initial }: Session, delta: Point | null): Warp =>
-    delta ? moveCorner(options().frame, initial, corner, delta) : initial;
+    delta && corner ? moveCorner(options().frame, initial, corner, delta) : initial;
+
+  const changeAtOnce = (s: Session, warp: Warp, modifiers: Modifiers) => {
+    if (sameWarp(warp, s.initial)) return;
+    emit(s, 'start', s.initial, modifiers);
+    options().onChange(warp);
+    emit(s, 'update', warp, modifiers);
+    emit(s, 'end', warp, modifiers);
+  };
 
   const drag = createDrag({
     surface,
@@ -139,7 +145,7 @@ export function createWarpController({
     event.preventDefault();
     event.stopPropagation();
     focusQuietly(event.currentTarget);
-    session = open(corner, 'pointer');
+    session = open('pointer', corner);
     drag.start(event);
   };
 
@@ -149,15 +155,16 @@ export function createWarpController({
     if (options().disabled || drag.isLive()) return;
     event.preventDefault();
     const modifiers = readModifiers(event);
-    const amount = modifiers.shift ? 10 : 1;
-    const s = open(corner, 'keyboard');
-    const warp = warpAt(s, { x: arrow.x * amount, y: arrow.y * amount });
-    if (sameWarp(warp, s.initial)) return;
-    emit(s, 'start', s.initial, modifiers);
-    options().onChange(warp);
-    emit(s, 'update', warp, modifiers);
-    emit(s, 'end', warp, modifiers);
+    const { distance = 1, largeDistance = 10 } = options().keyboardSteps ?? {};
+    const amount = modifiers.shift ? largeDistance : distance;
+    const s = open('keyboard', corner);
+    changeAtOnce(s, warpAt(s, { x: arrow.x * amount, y: arrow.y * amount }), modifiers);
   };
 
-  return { pointerDown, keyDown, cancel: drag.cancel };
+  const transform = (warp: Warp) => {
+    if (options().disabled || drag.isLive()) return;
+    changeAtOnce(open('programmatic'), warp, NO_MODIFIERS);
+  };
+
+  return { pointerDown, keyDown, transform, cancel: drag.cancel };
 }

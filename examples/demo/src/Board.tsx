@@ -14,6 +14,7 @@ const CARD = { width: 140, height: 44 };
 const GAP = 12;
 const PADDING = 12;
 const HEADER = 32;
+const MOST_PINNED = 3;
 
 export const BOARD: Frame = { x: 752, y: 48, width: 516, height: 504, rotation: 0 };
 
@@ -90,10 +91,14 @@ export function Board({
   );
   const getFrame = ({ id }: Card) => frames.get(id) ?? { x: 0, y: 0, ...CARD, rotation: 0 };
 
+  const pinned = lists.find(({ id }) => id === 'pinned')?.items ?? [];
+
   const { activeId, draggedFrame, transaction, getItemProps, getListProps } = useSortable<Card>({
     lists,
     getFrame,
     getLabel: ({ title }) => title,
+    canDrop: (item, { list }) =>
+      list !== 'pinned' || pinned.filter(({ id }) => id !== item.id).length < MOST_PINNED,
     onChange: setContents,
     onTransaction: next => {
       onTransaction(next);
@@ -114,7 +119,11 @@ export function Board({
           data-target={transaction?.to.list === id}
           style={toStyle(frame)}
         >
-          {label} <span className="board__count">{items.length}</span>
+          {label}{' '}
+          <span className="board__count">
+            {items.length}
+            {id === 'pinned' && ` of ${MOST_PINNED}`}
+          </span>
         </div>
       ))}
       {stableOrder.map(item => {

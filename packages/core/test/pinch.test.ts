@@ -234,3 +234,52 @@ describe('pinch limits', () => {
     expect(checked).toBeGreaterThan(300);
   });
 });
+
+it('limits the turn, not the size, when the frame is already as small as it can be', () => {
+  const banner: Frame = { x: 10, y: 100, width: 300, height: 40, rotation: 0 };
+  const bounds: Frame = { x: 0, y: 0, width: 320, height: 240, rotation: 0 };
+  const start = [
+    { x: 110, y: 120 },
+    { x: 210, y: 120 },
+  ] as const;
+  const turned = [
+    { x: 160, y: 70 },
+    { x: 160, y: 170 },
+  ] as const;
+  const pinched = pinch(banner, start, turned, { bounds, minWidth: 300 });
+  expect(pinched.width).toBe(300);
+  expect(pinched.rotation).toBeGreaterThan(5);
+  expect(pinched.rotation).toBeLessThan(60);
+  expect(pinch(banner, start, turned, { bounds }).width).toBeLessThan(300);
+});
+
+describe('the threshold of a turn', () => {
+  const square: Frame = { x: 0, y: 0, width: 100, height: 100, rotation: 0 };
+  const turnedBy = (angle: number, rotationThreshold?: number) =>
+    pinch(square, fingers(100, 0), fingers(100, angle), { rotationThreshold }).rotation;
+
+  it('leaves a small turn out and goes on from there without a jump', () => {
+    expect(turnedBy(8)).toBeCloseTo(8);
+    expect(turnedBy(8, 10)).toBe(0);
+    expect(turnedBy(-10, 10)).toBeCloseTo(0);
+    expect(turnedBy(12, 10)).toBeCloseTo(2.1, 1);
+    expect(turnedBy(-30, 10)).toBeCloseTo(-21.2, 1);
+    expect(turnedBy(90, 180)).toBe(0);
+  });
+
+  it('turns without a jump all the way round', () => {
+    let previous = turnedBy(0, 10);
+    for (let angle = 1; angle <= 360; angle += 1) {
+      const rotation = turnedBy(angle, 10);
+      expect(Math.abs(normalizeAngle(rotation - previous))).toBeLessThan(1.1);
+      previous = rotation;
+    }
+    expect(Math.abs(turnedBy(180, 10))).toBeCloseTo(180);
+  });
+
+  it('does not hold the size back', () => {
+    const pinched = pinch(square, fingers(100, 0), fingers(150, 5), { rotationThreshold: 10 });
+    expect(pinched.width).toBeCloseTo(150);
+    expect(pinched.rotation).toBe(0);
+  });
+});

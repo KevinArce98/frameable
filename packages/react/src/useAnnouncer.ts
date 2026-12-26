@@ -8,7 +8,7 @@ import { mergeProps } from './mergeProps';
 import type { MergedProps, NoProps, UserProps } from './mergeProps';
 
 export type UseAnnouncerOptions = {
-  format?: (transaction: AnyTransaction) => string | null;
+  format?: ((transaction: AnyTransaction) => string | null) | undefined;
 };
 
 export type LiveRegionProps = {

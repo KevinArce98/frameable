@@ -37,7 +37,7 @@
   "scripts": {
     "build": "tsup src/index.ts src/internal.ts --format esm,cjs --dts --clean",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
   },
   "devDependencies": {
     "tsup": "^9.0.0",

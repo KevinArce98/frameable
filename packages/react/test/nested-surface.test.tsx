@@ -1,24 +1,12 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
-import { beforeAll, expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { Surface, useFrame, useViewport } from '../src';
-import type { Frame, SurfaceHandle, Viewport } from '../src';
+import type { SurfaceHandle, Viewport } from '../src';
+import { fakeFrames, nextFrame, passFrames, start } from './helpers';
 
-const start: Frame = { x: 10, y: 10, width: 100, height: 50, rotation: 0 };
 const OUTER = { left: 0, top: 0, width: 400, height: 400 };
 const INSET = 50;
-
-beforeAll(() => {
-  Element.prototype.setPointerCapture = vi.fn<(pointerId: number) => void>();
-  Element.prototype.releasePointerCapture = vi.fn<(pointerId: number) => void>();
-});
-
-const nextFrame = () =>
-  act(async () => {
-    await new Promise<void>(resolve => {
-      requestAnimationFrame(() => resolve());
-    });
-  });
 
 const at = (clientX: number, clientY = 200) => ({ pointerId: 1, button: 0, clientX, clientY });
 
@@ -77,11 +65,13 @@ it('keeps a frame of a nested surface under the pointer while the outer one pans
   expect(state.frame.x).toBe(start.x + 50);
 });
 
-it('pans the outer surface when a nested frame reaches its edge', async () => {
+it('pans the outer surface when a nested frame reaches its edge', () => {
+  fakeFrames();
   const { state, panX, layer } = setup();
   fireEvent.pointerDown(layer, at(200));
   fireEvent.pointerMove(layer, at(399));
-  await vi.waitFor(() => expect(panX()).toBeLessThan(-40), { interval: 10 });
+  passFrames(6);
+  expect(panX()).toBeLessThan(-40);
   expect(state.frame.x).toBeCloseTo(start.x + 199 - panX());
   fireEvent.pointerUp(layer, at(399));
   expect(state.frame.x).toBeCloseTo(start.x + 199 - panX());

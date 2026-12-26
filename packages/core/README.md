@@ -14,7 +14,7 @@ Pure functions with no framework, no DOM and no dependencies.
 
 [![npm version](https://img.shields.io/npm/v/frameable-core?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-core)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![14.3 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-14.3%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![16.0 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-16.0%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
 [![types included](https://img.shields.io/npm/types/frameable-core?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-core)
 [![MIT license](https://img.shields.io/npm/l/frameable-core?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable-core
 ```
 
-Runs in browsers, workers and Node. The whole package is 14.3 kB min+gzip and tree-shakeable. For ready-made hooks and handles, install [`frameable`](https://www.npmjs.com/package/frameable) for React or [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) for Vue 3.
+Runs in workers, Node and [browsers](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#browser-support). The whole package is 16.0 kB min+gzip and tree-shakeable. For ready-made hooks and handles, install [`frameable`](https://www.npmjs.com/package/frameable) for React or [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) for Vue 3.
 
 ## Quick start
 
@@ -182,7 +182,7 @@ pinch(frame, [fingerA, fingerB], [movedA, movedB], { minWidth: 40, bounds });
 
 `resize` keeps the handle opposite to the one being dragged fixed in surface space, for any rotation. `fromCenter: true` keeps the center fixed instead. `bounds` takes a `Frame` and stops the dragged edge there instead of shifting the frame. `obstacles` takes a list of frames and stops it at them. `flip: true` mirrors the frame when the handle goes past the opposite edge, and `mirroredHandle(handle, before, after)` tells which handle the pointer holds then.
 
-`rotate` also takes `bounds` and `obstacles`: the frame turns around its center, is pushed back inside, and stops at the closest angle that fits. `pinch` applies the move, uniform scale and rotation of two fingers, within the same `Constraints` as the hooks.
+`rotate` also takes `bounds` and `obstacles`: the frame turns around its center, is pushed back inside, and stops at the closest angle that fits. `pinch` applies the move, uniform scale and rotation of two fingers, within the same `Constraints` as the hooks. `rotationThreshold`, in degrees, leaves a small turn out.
 
 ### Skew and warp
 
@@ -197,12 +197,12 @@ warpedBounds(frame, warp);
 toWarpedStyle(frame, warp);
 ```
 
-`skew` slants the frame from one edge and keeps the opposite edge in place. A `Warp` holds how far each corner is from the frame, as a fraction of its size, so it stays valid when the frame changes. `moveCorner` stops before the shape folds. `toWarpedStyle` adds a `matrix3d` to the transform of `toStyle`.
+`skew` slants the frame from one edge and keeps the opposite edge in place. A `Warp` holds how far each corner is from the frame, as a fraction of its size, so it stays valid when the frame changes. `moveCorner` stops before the shape folds, and slides along that limit. `toWarpedStyle` adds a `matrix3d` to the transform of `toStyle`.
 
 ### Sorting
 
 ```ts
-import { arrangeFrames, moveItem, sortPositionAt, sortTargets } from 'frameable-core';
+import { arrangeFrames, center, moveItem, sortPositionAt, sortTargets } from 'frameable-core';
 
 const targets = sortTargets(lists, item => item.frame);
 const to = sortPositionAt(center(draggedFrame), targets, from);
@@ -211,7 +211,7 @@ const next = moveItem(lists, from, to);
 arrangeFrames(sizes, { x: 0, y: 0, columns: 3, gap: 8 });
 ```
 
-A position is `{ list, index }`. `sortTargets` takes a snapshot of the lists and `sortPositionAt` finds the position for a point in it. `nextSortPosition` does the same for an arrow key. `arrangeFrames` lays out sizes in a column, a grid, or a row with `columns: Infinity`.
+A position is `{ list, index }`. `sortTargets` takes a snapshot of the lists and `sortPositionAt` finds the position for a point in it, half way between two places. `nextSortPosition` does the same for an arrow key. `arrangeFrames` lays out sizes in a column, a grid, or a row with `columns: Infinity`.
 
 ### Inertia
 
@@ -257,7 +257,7 @@ const { frame, guides } = runSnappers(candidate, [snapToGrid(8)], { kind: 'move'
 applyBounds(frame, { x: 0, y: 0, width: 1200, height: 800, rotation: 0 });
 ```
 
-`snapToGrid(size)` rounds the position when moving. When resizing, pass `handle` in the context so it rounds only the dimension being dragged and keeps the opposite edge fixed. Pass `aspectRatio` when the ratio is locked, and snappers keep it.
+`snapToGrid(size, { origin })` puts the top left corner of the box on the lines of a grid when moving. When resizing, pass `handle` in the context, so that it moves only the edges being dragged. The size of a turned frame goes to steps instead. Pass `aspectRatio` when the ratio is locked, and snappers keep it. Put the grid first in the list.
 
 - `snapToFrames(frames, { edges, centers })` aligns to other frames and returns guides.
 - `snapToBounds(bounds, { edges, centers })` aligns to one container.
@@ -283,7 +283,7 @@ distributeFrames(frames, 'x');
 distributeFrames(frames, 'y', 24);
 ```
 
-Both return the new frames in the same order. Without a gap, `distributeFrames` keeps the outermost frames in place.
+Both return the new frames in the same order. Without a gap, `distributeFrames` keeps the first frame and the one that ends last in place.
 
 ### Groups and selection
 
@@ -292,14 +292,18 @@ import {
   groupBounds,
   applyToGroup,
   groupScaleIsExact,
+  groupSizeLimits,
   marqueeFrame,
   selectInMarquee,
   combineSelection,
 } from 'frameable-core';
 
 const group = groupBounds(frames);
-const next = applyToGroup(frames, group, { ...group, rotation: 30 });
-const exact = groupScaleIsExact(frames, group);
+if (group) {
+  const next = applyToGroup(frames, group, { ...group, rotation: 30 });
+  const exact = groupScaleIsExact(frames, group);
+  const { minWidth, minHeight } = groupSizeLimits(frames, group, { minWidth: 48 });
+}
 
 const hits = selectInMarquee(items, marqueeFrame(start, end), item => item.frame, 'intersect');
 const selected = combineSelection(
@@ -308,6 +312,8 @@ const selected = combineSelection(
   { shift: true }
 );
 ```
+
+`groupBounds` returns `null` for no frames. `groupSizeLimits` returns how small or large the group can get before one of its frames passes the limits.
 
 `hitTest(items, point, getFrame, { margin })` returns the items under a point, the last one of the list first, because it is the one drawn on top. `containsPoint(frame, point, margin)` checks a single frame. Both follow the rotation and the skew.
 
@@ -319,7 +325,7 @@ const selected = combineSelection(
 
 ## Where it is going
 
-`0.5` adds `hitTest`, `constrain`, `avoidFrames`, `snapToSizes`, `revealViewport`, `visibleFrame` and the functions for nested frames. `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
+`0.5` adds `hitTest`, `constrain`, `avoidFrames`, `snapToSizes`, `groupSizeLimits`, `revealViewport`, `visibleFrame` and the functions for nested frames. `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
 
 `HANDLES` and `SKEW_HANDLES` list the names of the handles. `frameable-core/internal` is for the packages of this repository and can change in any release.
 

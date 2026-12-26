@@ -1,22 +1,18 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import type { HTMLAttributes } from 'react';
-import { beforeAll, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   useAnnouncer,
   useDraw,
   useFrame,
+  useGroup,
   usePinch,
   useSelection,
   useSortable,
   useWarp,
 } from '../src';
 import type { Frame } from '../src';
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = () => undefined;
-  HTMLElement.prototype.releasePointerCapture = () => undefined;
-});
 
 const frame: Frame = { x: 0, y: 0, width: 100, height: 100, rotation: 0 };
 const items = [{ id: 'a b', frame }];
@@ -154,4 +150,47 @@ it('explains a missing id', () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   expect(() => render(<Wrong />)).toThrow('Pass the item itself');
   vi.restoreAllMocks();
+});
+
+it('gives an item the same props again, so that a memoized one does not render', () => {
+  const seen: { selection: object; sort: object }[] = [];
+  const pair = [{ id: 'a' }, { id: 'b' }];
+  const pairLists = [{ id: 'list', items: pair }];
+  const getFrame = () => ({ x: 0, y: 0, width: 10, height: 10, rotation: 0 });
+  function Items({ selected }: { selected: string[] }) {
+    const selection = useSelection({ items: pair, selected, getFrame, onChange: () => undefined });
+    const sort = useSortable({ lists: pairLists, getFrame, onChange: () => undefined });
+    const [first] = pair;
+    if (first)
+      seen.push({ selection: selection.getItemProps(first), sort: sort.getItemProps(first) });
+    return null;
+  }
+  const { rerender } = render(<Items selected={[]} />);
+  const before = seen.at(-1);
+  rerender(<Items selected={['b']} />);
+  const after = seen.at(-1);
+  expect(after).not.toBe(before);
+  for (const kind of ['selection', 'sort'] as const) {
+    const names = Object.keys(before?.[kind] ?? {}) as never[];
+    expect(names.length).toBeGreaterThan(1);
+    for (const name of names) expect(after?.[kind][name]).toBe(before?.[kind][name]);
+  }
+});
+
+it('takes items of any type with an id, and marks a disabled group', () => {
+  function Wrapped<T extends { id: string }>({ members }: { members: T[] }) {
+    const group = useGroup({
+      items: members,
+      getFrame: () => ({ x: 0, y: 0, width: 10, height: 10, rotation: 0 }),
+      onChange: () => undefined,
+      disabled: true,
+    });
+    const { style, ...props } = group.getDragProps();
+    return (
+      <div data-testid="off" data-operations={group.operations.length} style={style} {...props} />
+    );
+  }
+  render(<Wrapped members={[{ id: 'a' }]} />);
+  const off = screen.getByTestId('off');
+  expect(off.dataset).toMatchObject({ operations: '4', frameableDisabled: '' });
 });

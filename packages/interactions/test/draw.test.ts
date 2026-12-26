@@ -122,3 +122,51 @@ describe('createDrawController', () => {
     expect(onDraw).not.toHaveBeenCalled();
   });
 });
+
+describe('a click with a default size', () => {
+  const defaultSize = { width: 80, height: 40 };
+
+  it('draws at the press, on the grid and inside the bounds', () => {
+    const { drag } = setup({ defaultSize, snap: snapToGrid(10) });
+    expect(drag([102, 51], [102, 51])).toEqual(frame(100, 50, 80, 40));
+    const inside = setup({ defaultSize, constraints: { bounds: frame(0, 0, 200, 200) } });
+    expect(inside.drag([190, 190], [190, 190])).toEqual(frame(120, 160, 80, 40));
+  });
+
+  it('draws once for a drag, and nothing after Escape or without a size', () => {
+    const { drag, element, onDraw } = setup({ defaultSize });
+    drag([0, 0], [50, 50]);
+    expect(onDraw).toHaveBeenCalledExactlyOnceWith(frame(0, 0, 50, 50));
+    pointer(element, 'down', 0, 0);
+    key(window, 'Escape');
+    pointer(element, 'up', 0, 0);
+    expect(onDraw).toHaveBeenCalledOnce();
+    const plain = setup();
+    plain.drag([5, 5], [5, 5]);
+    expect(plain.onDraw).not.toHaveBeenCalled();
+  });
+});
+
+it('is active from the first movement to the release, also while the frame is flat', async () => {
+  const { element, state } = setup();
+  pointer(element, 'down', 0, 0);
+  expect(state().isActive).toBe(false);
+  pointer(element, 'move', 50, 0);
+  await nextFrame();
+  expect(state()).toMatchObject({ isActive: true, frame: null });
+  pointer(element, 'up', 50, 0);
+  expect(state().isActive).toBe(false);
+});
+
+it('draws over the controls of a disabled frame, as over those of any other', () => {
+  const { element, onDraw } = setup();
+  const layer = document.createElement('div');
+  layer.dataset.frameable = 'move';
+  layer.dataset.frameableDisabled = '';
+  const field = document.createElement('textarea');
+  layer.append(field);
+  element.append(layer);
+  pointer(field, 'down', 0, 0);
+  pointer(field, 'up', 50, 40);
+  expect(onDraw).toHaveBeenCalledExactlyOnceWith(frame(0, 0, 50, 40));
+});

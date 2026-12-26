@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   Surface,
   snapToFrames,
@@ -21,11 +21,7 @@ import type {
   UseFrameOptions,
   UseFrameResult,
 } from '../src';
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = () => undefined;
-  HTMLElement.prototype.releasePointerCapture = () => undefined;
-});
+import { nextFrame } from './helpers';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -44,9 +40,6 @@ const mouse = (clientX: number, clientY: number, extra: object = {}) => ({
 });
 
 const released = { buttons: 0 };
-
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
 
 describe('useFrame', () => {
   let live = start;

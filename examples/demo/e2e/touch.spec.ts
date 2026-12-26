@@ -4,10 +4,13 @@ import { Fingers } from './fingers';
 
 const test = base.extend<{ fingers: Fingers }>({
   hasTouch: true,
-  fingers: async ({ page }, provide) => {
-    await provide(new Fingers(await page.context().newCDPSession(page)));
+  fingers: async ({ page, context }, provide) => {
+    await provide(await Fingers.on(page, context));
   },
 });
+
+const TURN_THRESHOLD = 8;
+const turnedBy = (degrees: number) => ((degrees - TURN_THRESHOLD) * 180) / (180 - TURN_THRESHOLD);
 
 const around = (middle: Point, radius: number, degrees = 0): [Point, Point] => {
   const angle = (degrees * Math.PI) / 180;
@@ -23,7 +26,7 @@ test('a pinch scales and rotates the selected layer', async ({ editor, fingers }
   await expect.poll(async () => (await editor.frame('card')).width).toBeCloseTo(390, 0);
   await fingers.glideTo(...around(middle, 90, 45));
   await fingers.glideTo(...around(middle, 90, 90));
-  await expect.poll(async () => (await editor.frame('card')).rotation).toBeCloseTo(90, 0);
+  await expect.poll(async () => (await editor.frame('card')).rotation).toBeCloseTo(turnedBy(90), 0);
   await fingers.lift();
   await expect(editor.active).toHaveCount(0);
   await expect(editor.log.first()).toContainText('pinchend');
@@ -96,7 +99,7 @@ test('a pinch scales and rotates a whole group', async ({ editor, fingers }) => 
   await fingers.glideTo(...around(middle, 48, 30));
   await expect
     .poll(() => change(async id => (await editor.frame(id)).rotation - before[id].rotation))
-    .toEqual([30, 30, 30]);
+    .toEqual([30, 30, 30].map(turn => Math.round(turnedBy(turn) * 10) / 10));
   await fingers.lift();
   await editor.expectSelection(...LAYERS);
 });
@@ -181,9 +184,9 @@ test('a second finger turns a marquee into a zoom and keeps the selection empty'
   await fingers.glideTo({ x: 700, y: 400 });
   await expect(editor.page.locator('.marquee')).toBeVisible();
   await fingers.press({ x: 800, y: 400 });
+  await fingers.glideTo({ x: 700, y: 400 }, { x: 900, y: 400 });
   await expect(editor.page.locator('.marquee')).toHaveCount(0);
   await editor.expectSelection();
-  await fingers.glideTo({ x: 700, y: 400 }, { x: 900, y: 400 });
   await expect.poll(async () => (await editor.viewport()).zoom).toBeCloseTo(2, 1);
   await fingers.lift();
   await editor.expectSelection();
@@ -210,28 +213,18 @@ test('a second finger turns the drag of a sortable card into a zoom', async ({
   await expect(editor.log).toHaveCount(2);
 });
 
-test('a second finger turns the drag of a sortable card into a pinch of the selected layer', async ({
+test('two fingers far from the selected layer zoom the canvas and leave the layer alone', async ({
   editor,
   fingers,
 }) => {
-  await editor.turnOn('Sortable board');
-  await editor.click(await editor.centerOf(editor.layer('image')));
-  await editor.expectSelection('image');
-  const { width } = await editor.frame('image');
-  const card = editor.page.getByRole('listitem', { name: 'Write docs', exact: true });
-  const from = await editor.centerOf(card);
-  await fingers.press(from);
-  await fingers.glideTo(shifted(from, 0, 60));
-  await expect(card).toHaveAttribute('data-frameable-sorting');
-  await fingers.press(shifted(from, 100, 60));
-  await expect(card).not.toHaveAttribute('data-frameable-sorting');
-  await expect(editor.log.nth(0)).toContainText(/sort\s*cancel/);
-  await fingers.glideTo(shifted(from, 0, 60), shifted(from, 200, 60));
-  await expect(editor.log.nth(0)).toContainText(/pinch\s*start/);
-  await expect.poll(async () => (await editor.frame('image')).width / width).toBeCloseTo(2, 1);
+  const before = await editor.frame('card');
+  const middle = { x: 1100, y: 600 };
+  await fingers.press(...around(middle, 50));
+  await fingers.glideTo(...around(middle, 100));
+  await expect.poll(async () => (await editor.viewport()).zoom).toBeCloseTo(2, 1);
   await fingers.lift();
-  await expect(editor.log.first()).toContainText(/pinch\s*end/);
-  await expect.poll(() => editor.centerOf(card)).toEqual(from);
+  expect(await editor.frame('card')).toEqual(before);
+  await editor.expectSelection('card');
 });
 
 test('a second finger turns a slant into a pinch without a jump', async ({ editor, fingers }) => {

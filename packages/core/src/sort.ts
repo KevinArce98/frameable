@@ -10,20 +10,27 @@ export type SortableList<T> = {
   frame?: Frame | undefined;
   direction?: SortDirection | undefined;
   label?: string | undefined;
+  reversed?: boolean | undefined;
 };
 
 export type SortPosition = { list: string; index: number };
 
-type Slot = { center: Point; height: number };
+type Slot = { center: Point; width: number; height: number };
 
 export type SortTarget = {
   id: string;
   direction: SortDirection;
   frame: Frame;
   slots: readonly Slot[];
+  flow?: Point | undefined;
 };
 
-export type ArrangeOptions = { x?: number; y?: number; columns?: number; gap?: number };
+export type ArrangeOptions = {
+  x?: number | undefined;
+  y?: number | undefined;
+  columns?: number | undefined;
+  gap?: number | undefined;
+};
 
 export function moveItem<T>(
   lists: readonly SortableList<T>[],
@@ -41,19 +48,44 @@ export function moveItem<T>(
   });
 }
 
+function flowOf(slots: readonly Slot[], direction: SortDirection, isReversed: boolean): Point {
+  const fallback = isReversed ? -1 : 1;
+  const steps = slots.slice(1).map((next, index) => {
+    const previous = slots[index] ?? next;
+    const y = next.center.y - previous.center.y;
+    const reach = (previous.height + next.height) / 2;
+    return { x: next.center.x - previous.center.x, y, staysInRow: Math.abs(y) < reach - 1e-6 };
+  });
+  if (direction === 'horizontal') return { x: Math.sign(steps[0]?.x ?? 0) || fallback, y: 1 };
+  const down = (moves: typeof steps) => Math.sign(moves.reduce((sum, { y }) => sum + y, 0));
+  if (direction === 'vertical') return { x: 1, y: down(steps) || fallback };
+  const inRow = steps.find(({ x, y, staysInRow }) => x !== 0 && (staysInRow || y === 0));
+  return {
+    x: Math.sign(inRow?.x ?? fallback),
+    y: down(steps.filter(({ staysInRow }) => !staysInRow)) || 1,
+  };
+}
+
+function inFlow({ x, y }: Point, flow: Point = { x: 1, y: 1 }): Point {
+  return { x: x * flow.x, y: y * flow.y };
+}
+
 export function sortTargets<T>(
   lists: readonly SortableList<T>[],
   getFrame: (item: T) => Frame
 ): SortTarget[] {
-  return lists.flatMap(({ id, items, direction = 'vertical', ...list }) => {
+  return lists.flatMap(({ id, items, direction = 'vertical', reversed = false, ...list }) => {
     const frames = items.map(getFrame);
     const frame = list.frame ?? groupBounds(frames);
     if (!frame) return [];
-    const slots = frames.map(item => ({
+    const placed = frames.map(item => ({
       center: surfaceToLocal(frame, center(item)),
+      width: item.width,
       height: item.height,
     }));
-    return [{ id, direction, frame, slots }];
+    const flow = flowOf(placed, direction, reversed);
+    const slots = placed.map(slot => ({ ...slot, center: inFlow(slot.center, flow) }));
+    return [{ id, direction, frame, slots, flow }];
   });
 }
 
@@ -103,6 +135,15 @@ function countPassed(point: Point, { slots, direction }: SortTarget): number {
   return slots.filter(slot => point[axis] > slot.center[axis]).length;
 }
 
+function restingCenter(slots: readonly Slot[], index: number, origin: number, axis: Axis): number {
+  const size = axis === 'x' ? 'width' : 'height';
+  const slot = slots[index];
+  const own = slots[origin];
+  if (!slot || !own) return NaN;
+  const side = Math.sign(origin - index);
+  return slot.center[axis] - (side * (slot[size] - own[size])) / 2;
+}
+
 export function sortPositionAt(
   point: Point,
   targets: readonly SortTarget[],
@@ -110,16 +151,21 @@ export function sortPositionAt(
 ): SortPosition {
   const target = targets[closest(targets, candidate => distanceTo(candidate, point))];
   if (!target) return from;
-  const { id: list, direction, slots, frame } = target;
-  const local = surfaceToLocal(frame, point);
+  const { id: list, direction, slots, frame, flow } = target;
+  const local = inFlow(surfaceToLocal(frame, point), flow);
   const passed = countPassed(local, target);
   if (list !== from.list) return { list, index: passed };
   if (passed === slots.length) return { list, index: Math.max(slots.length - 1, 0) };
-  const index = closest(slots, slot => {
-    const x = direction === 'vertical' ? 0 : local.x - slot.center.x;
-    const y = direction === 'horizontal' ? 0 : local.y - slot.center.y;
-    return Math.hypot(x, y);
-  });
+  if (direction !== 'grid') {
+    const axis = direction === 'horizontal' ? 'x' : 'y';
+    const distances = slots.map((_, index) =>
+      Math.abs(local[axis] - restingCenter(slots, index, from.index, axis))
+    );
+    return { list, index: closest(distances, distance => distance) };
+  }
+  const index = closest(slots, slot =>
+    Math.hypot(local.x - slot.center.x, local.y - slot.center.y)
+  );
   return { list, index };
 }
 
@@ -129,7 +175,7 @@ function trailingCell(slots: readonly Slot[]): Slot | null {
   const column = rows[0]?.[lastRow?.length ?? 0];
   const neighbor = lastRow?.[0];
   if (!column || !neighbor) return null;
-  return { center: { x: column.center.x, y: neighbor.center.y }, height: neighbor.height };
+  return { ...neighbor, center: { x: column.center.x, y: neighbor.center.y } };
 }
 
 function slotInNextRow(
@@ -174,7 +220,9 @@ function listBeside(
 ): SortTarget | undefined {
   const [along, across] = arrow.x !== 0 ? (['x', 'y'] as const) : (['y', 'x'] as const);
   const slot = current.slots[Math.min(slotIndex, current.slots.length - 1)];
-  const item = slot ? localToSurface(current.frame, slot.center) : center(current.frame);
+  const item = slot
+    ? localToSurface(current.frame, inFlow(slot.center, current.flow))
+    : center(current.frame);
   const from = extentsOf(current.frame);
   const index = closest(targets, target => {
     const to = extentsOf(target.frame);
@@ -196,7 +244,7 @@ export function nextSortPosition(
   if (!target) return current;
   const lastIndexOf = ({ id, slots }: SortTarget) =>
     id === from.list ? slots.length - 1 : slots.length;
-  const index = indexWithin(target, current.index, lastIndexOf(target), arrow);
+  const index = indexWithin(target, current.index, lastIndexOf(target), inFlow(arrow, target.flow));
   if (index !== null) return { list: target.id, index };
 
   const beside = listBeside(targets, target, current.index, arrow);
@@ -205,13 +253,15 @@ export function nextSortPosition(
   const crossStep = beside.direction === 'vertical' ? arrow.x : arrow.y;
   if (beside.direction !== 'grid' && crossStep !== 0)
     return { list: beside.id, index: Math.min(current.index, lastIndex) };
-  return { list: beside.id, index: arrow.x + arrow.y > 0 ? 0 : lastIndex };
+  const entry = inFlow(arrow, beside.flow);
+  return { list: beside.id, index: entry.x + entry.y > 0 ? 0 : lastIndex };
 }
 
 export function arrangeFrames(
   sizes: readonly Pick<Frame, 'width' | 'height'>[],
-  { x = 0, y = 0, columns = 1, gap = 0 }: ArrangeOptions = {}
+  { x = 0, y = 0, columns: requestedColumns = 1, gap = 0 }: ArrangeOptions = {}
 ): Frame[] {
+  const columns = Math.max(1, Math.floor(requestedColumns)) || 1;
   const columnOf = (index: number) => index % columns;
   const rowOf = (index: number) => Math.floor(index / columns);
   const widths: number[] = [];

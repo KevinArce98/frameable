@@ -18,6 +18,7 @@ import type {
   PinchController,
   UseGroupResult,
 } from '../src';
+import { nextFrame } from './helpers';
 
 type Item = { id: string; frame: Frame };
 
@@ -107,9 +108,6 @@ const finger = (pointerId: number, clientX: number, clientY: number) => ({
   clientY,
 });
 
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-
 function setup(props: EditorProps = {}) {
   const onUpdates = vi.fn<(updates: GroupUpdate[]) => void>();
   const onTransaction = vi.fn<(transaction: GroupTransaction) => void>();
@@ -140,8 +138,6 @@ const expectClose = (actual: Frame | null | undefined, expected: Frame) => {
 
 beforeEach(() => {
   rendered.length = 0;
-  HTMLElement.prototype.setPointerCapture = vi.fn();
-  HTMLElement.prototype.releasePointerCapture = vi.fn();
 });
 
 describe('usePinch with the options of a group', () => {

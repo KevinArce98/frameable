@@ -1,11 +1,10 @@
 'use client';
 import { HANDLES, SKEW_HANDLES, handleCursor, toStyle } from 'frameable-core';
-import type { Frame, Guide, Handle } from 'frameable-core';
+import type { Frame, Guide, Handle, Operation } from 'frameable-core';
 import { EMPTY_FRAME, roomForHandles } from 'frameable-interactions';
-import { useCallback, useEffect, useRef } from 'react';
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 import { useFrame } from './useFrame';
-import type { FrameController, UseFrameOptions } from './useFrame';
+import type { FrameController, PointerProps, UseFrameOptions } from './useFrame';
 import { useLatest } from './useLatest';
 
 type RootAttributes = Omit<
@@ -22,13 +21,13 @@ type TransformerChrome = {
   zoom?: number | undefined;
   className?: string | undefined;
   style?: CSSProperties | undefined;
-  children?: ReactNode;
+  children?: ReactNode | undefined;
 };
 
 type StandaloneProps = Omit<UseFrameOptions, 'frame'> & {
   frame: Frame | null;
   controller?: undefined;
-  onGuidesChange?: (guides: Guide[]) => void;
+  onGuidesChange?: ((guides: Guide[]) => void) | undefined;
 };
 
 type ControlledProps = { controller: FrameController; frame?: undefined };
@@ -36,6 +35,13 @@ type ControlledProps = { controller: FrameController; frame?: undefined };
 export type TransformerProps = Omit<TransformerChrome, 'attributes'> &
   RootAttributes &
   (StandaloneProps | ControlledProps);
+
+function operationsWithHandles(
+  { operations }: FrameController,
+  grip: Pick<PointerProps, 'data-frameable-disabled'>
+): readonly Operation[] {
+  return grip['data-frameable-disabled'] === undefined ? operations : [];
+}
 
 function TransformerView({
   controller,
@@ -49,10 +55,11 @@ function TransformerView({
   children,
   attributes = {},
 }: TransformerChrome & { controller: FrameController }) {
-  const { frame, operations } = controller;
+  const { frame } = controller;
   if (!frame) return null;
-  const movable = draggable && operations.includes('move');
+  const movable = draggable && controller.operations.includes('move');
   const grip = controller.getDragProps(attributes);
+  const operations = operationsWithHandles(controller, grip);
   const root = controller.getKeyboardProps(movable ? grip : attributes);
   const rotateProps = controller.getRotateProps();
   const classes = ['frameable-transformer', className].filter(Boolean).join(' ');
@@ -160,21 +167,6 @@ function splitProps<P extends FrameOptionProps>({
   return { frameOptions, attributes };
 }
 
-function useGuidesReport(guides: Guide[], onGuidesChange: StandaloneProps['onGuidesChange']) {
-  const latest = useLatest(onGuidesChange);
-  const reported = useRef<Guide[]>([]);
-  const report = useCallback(
-    (next: Guide[]) => {
-      if (next.length === 0 && reported.current.length === 0) return;
-      reported.current = next;
-      latest.current?.(next);
-    },
-    [latest]
-  );
-  useEffect(() => report(guides), [guides, report]);
-  useEffect(() => () => report([]), [report]);
-}
-
 function StandaloneTransformer({
   frame,
   onGuidesChange,
@@ -190,9 +182,8 @@ function StandaloneTransformer({
     onChange: next => {
       if (latestFrame.current !== null) onChange(next);
     },
-  });
-  useGuidesReport(result.guides, onGuidesChange);
-
+    ...(onGuidesChange ? { onGuidesChange } : {}),
+  } as UseFrameOptions);
   return <TransformerView controller={{ ...result, frame }} {...chrome} />;
 }
 

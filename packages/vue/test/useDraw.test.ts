@@ -1,12 +1,8 @@
 import { defineComponent, h, mergeProps, nextTick, ref } from 'vue';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { useDraw, useSelection } from '../src';
 import type { Frame, UseDrawResult } from '../src';
-import { attach, find, mockPointerCapture, nextFrame, pointer, start } from './helpers';
-
-beforeEach(() => {
-  mockPointerCapture();
-});
+import { attach, find, nextFrame, pointer, start } from './helpers';
 
 const items = [{ id: 'a', frame: start }];
 

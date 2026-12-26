@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { snapToSpacing } from '../src';
+import { runSnappers, snapToGrid, snapToSpacing } from '../src';
 import type { Frame, SnapContext } from '../src';
 
 const ctx: SnapContext = { kind: 'move', threshold: 4, source: 'pointer' };
@@ -167,4 +167,12 @@ describe('snapToSpacing while resizing', () => {
     const modifiers = { shift: false, alt: true, meta: false, ctrl: false };
     expect(between(box(100, 0, 147), { ...resizing, handle: 'e', modifiers })).toBeNull();
   });
+});
+
+it('finds the neighbors of a resized frame from where the pointer is, not from an earlier grid', () => {
+  const others = [box(0, 0, 26), box(32, 0, 20), box(167, 0, 60)];
+  const snap = [snapToGrid(8), snapToSpacing(others)];
+  const { frame } = runSnappers(box(58, 3, 106), snap, { ...ctx, kind: 'resize', handle: 'e' });
+  expect(frame.x).toBe(58);
+  expect(frame.width).toBeCloseTo(103);
 });

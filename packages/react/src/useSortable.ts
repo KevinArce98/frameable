@@ -1,5 +1,5 @@
 'use client';
-import type { Frame, SortableList } from 'frameable-core';
+import type { Frame, SortPosition, SortableList } from 'frameable-core';
 import {
   createSortableController,
   idOf,
@@ -10,6 +10,7 @@ import {
 } from 'frameable-interactions';
 import type {
   IdOption,
+  OptionalId,
   SortListAttributes,
   SortTransaction,
   SurfaceHandle,
@@ -27,14 +28,15 @@ export type { SortTransaction } from 'frameable-interactions';
 type SortableOptionsBase<T> = {
   lists: readonly SortableList<T>[];
   getFrame: (item: T) => Frame;
-  getLabel?: (item: T) => string;
+  getLabel?: ((item: T) => string) | undefined;
   onChange: (lists: SortableList<T>[]) => void;
-  onTransaction?: (transaction: SortTransaction<T>) => void;
-  dragThreshold?: number;
-  pressDelay?: number;
-  disabled?: boolean;
-  interactiveSelector?: string | false;
-  surface?: RefObject<SurfaceHandle | null>;
+  onTransaction?: ((transaction: SortTransaction<T>) => void) | undefined;
+  canDrop?: ((item: T, to: SortPosition, from: SortPosition) => boolean) | undefined;
+  dragThreshold?: number | undefined;
+  pressDelay?: number | undefined;
+  disabled?: boolean | undefined;
+  interactiveSelector?: string | false | undefined;
+  surface?: RefObject<SurfaceHandle | null> | undefined;
 };
 
 export type UseSortableOptions<T> = SortableOptionsBase<T> & IdOption<T>;
@@ -73,9 +75,18 @@ export type UseSortableResult<T> = {
   ) => MergedProps<P, SortListProps>;
 };
 
-export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResult<T> {
+export function useSortable<T extends { id: string }>(
+  options: SortableOptionsBase<T> & OptionalId<T>
+): UseSortableResult<T>;
+export function useSortable<T>(
+  options: SortableOptionsBase<T> & { getId: (item: T) => string }
+): UseSortableResult<T>;
+export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResult<T>;
+export function useSortable<T>(
+  options: SortableOptionsBase<T> & OptionalId<T>
+): UseSortableResult<T> {
   const contextSurface = useSurface();
-  const latest = useLatest(options as SortableOptionsBase<T> & { getId?: (item: T) => string });
+  const latest = useLatest(options);
   const [transaction, setTransaction] = useState<SortTransaction<T> | null>(null);
   const [controller] = useState(() =>
     createSortableController<T>({
@@ -92,6 +103,25 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
 
   const activeId = transaction?.itemId ?? null;
   const { getId, getLabel, pressDelay } = options;
+  const { onPointerDown, onKeyDown } = useMemo(() => {
+    const pressedItem = ({ currentTarget }: { currentTarget: Element }) => {
+      const { lists, getId: idFrom } = latest.current;
+      const id = currentTarget.getAttribute('data-frameable-sortable');
+      return lists.flatMap(({ items }) => items).find(item => idOf(item, idFrom) === id);
+    };
+    return {
+      onPointerDown: (event: PointerEvent<Element>) => {
+        const item = pressedItem(event);
+        if (item !== undefined) controller.pointerDown(item, event);
+      },
+      onKeyDown: (event: KeyboardEvent<Element>) => {
+        const item = pressedItem(event);
+        if (item !== undefined) controller.keyDown(item, event);
+      },
+    };
+  }, [controller, latest]);
+  const style = useMemo(() => touchStyle({ disabled, pressDelay }), [disabled, pressDelay]);
+
   const getItemProps = useCallback(
     <P extends object = NoProps>(item: T, userProps?: P & UserProps) => {
       const id = idOf(item, getId);
@@ -103,16 +133,16 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
         'aria-roledescription': 'sortable item',
         'aria-keyshortcuts': 'Enter',
         ...(disabled ? { 'aria-disabled': true as const } : {}),
-        onPointerDown: event => controller.pointerDown(item, event),
-        onKeyDown: event => controller.keyDown(item, event),
+        onPointerDown,
+        onKeyDown,
         onBlur: controller.blur,
-        style: touchStyle({ disabled, pressDelay }),
+        style,
         'data-frameable': 'sort',
         'data-frameable-sortable': id,
         ...(id === activeId ? { 'data-frameable-sorting': '' as const } : {}),
       });
     },
-    [controller, activeId, getId, getLabel, disabled, pressDelay]
+    [controller, activeId, getId, getLabel, disabled, onPointerDown, onKeyDown, style]
   );
 
   const { lists } = options;

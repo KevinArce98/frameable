@@ -1,7 +1,8 @@
 import type { Axis, Matrix, Point } from 'frameable-core';
 import { onNextFrame } from './batch';
 import type { Batch } from './batch';
-import { viewOf } from './dom';
+import { composedAncestors, viewOf } from './dom';
+import { shared } from './shared';
 import type { SurfaceHandle } from './surface';
 
 export type EdgeDrag = {
@@ -19,11 +20,19 @@ export type EdgePanner = (drag: PannedDrag) => () => void;
 
 type Edges = { left: number; top: number; right: number; bottom: number };
 
-export const EDGE_MARGIN = 40;
-export const EDGE_SPEED = 800;
+export type AutoPan = boolean | { margin?: number | undefined; speed?: number | undefined };
+
+type EdgeZone = { margin: number; speed: number };
+
 const MAX_FRAME_MS = 50;
 
-const panners = new WeakMap<Element, EdgePanner>();
+const panners = shared('panners', () => new WeakMap<Element, EdgePanner>());
+
+export function edgeZoneOf(option: AutoPan = true): EdgeZone | null {
+  if (option === false) return null;
+  const { margin = 40, speed = 800 } = option === true ? {} : option;
+  return { margin, speed };
+}
 
 export function registerEdgePanner(element: Element, panner: EdgePanner): () => void {
   panners.set(element, panner);
@@ -33,9 +42,16 @@ export function registerEdgePanner(element: Element, panner: EdgePanner): () => 
 }
 
 function pannerAround(element: Element): EdgePanner | undefined {
-  const { parentElement } = element;
-  if (!parentElement || isScroller(element, 'x') || isScroller(element, 'y')) return undefined;
-  return panners.get(parentElement) ?? pannerAround(parentElement);
+  for (const node of composedAncestors(element)) {
+    const panner = panners.get(node);
+    if (panner) return panner;
+    if (isScroller(node, 'x') || isScroller(node, 'y')) return undefined;
+  }
+  return undefined;
+}
+
+export function isOnPannedCanvas(element: Element): boolean {
+  return composedAncestors(element).some(node => panners.has(node));
 }
 
 function shifted(inner: Matrix, outer: Matrix, previous: Matrix): Matrix {
@@ -47,14 +63,15 @@ export function startEdgePan(surface: SurfaceHandle, drag: EdgeDrag): () => void
   if (!element) return () => undefined;
   const panner = panners.get(element);
   if (panner) return panner(drag);
-  if (surface.autoScrolls?.() === false) return () => undefined;
+  const zone = edgeZoneOf(surface.autoScrolls?.());
+  if (!zone) return () => undefined;
   const outerPanner = pannerAround(element);
   if (outerPanner)
     return outerPanner({
       ...drag,
       follow: (outer, previous) => drag.follow(shifted(surface.getMatrix(), outer, previous)),
     });
-  return scrollAtEdges(element, drag, () => drag.follow(surface.getMatrix()));
+  return scrollAtEdges(element, zone, drag, () => drag.follow(surface.getMatrix()));
 }
 
 export function everyFrame(
@@ -92,15 +109,21 @@ function isScroller(node: Element, axis: Axis): boolean {
 
 function scrollersAround(element: Element, axis: Axis, drag: EdgeDrag): Scroller[] {
   const scrollers: Scroller[] = [];
-  for (let node: Element | null = element; node; node = node.parentElement) {
-    if (!isScroller(node, axis)) continue;
+  for (const node of composedAncestors(element)) {
     const limit = hiddenLength(node, axis);
-    scrollers.push({ element: node, limit, pullOf: createEdgePull(node, drag) });
+    if (isScroller(node, axis))
+      scrollers.push({ element: node, limit, pullOf: createEdgePull(node, drag) });
+    if (getComputedStyle(node).position === 'fixed') break;
   }
   return scrollers;
 }
 
-function scrollAtEdges(surface: Element, drag: EdgeDrag, onScroll: () => void): () => void {
+function scrollAtEdges(
+  surface: Element,
+  { margin, speed }: EdgeZone,
+  drag: EdgeDrag,
+  onScroll: () => void
+): () => void {
   const scrollers = {
     x: scrollersAround(surface, 'x', drag),
     y: scrollersAround(surface, 'y', drag),
@@ -110,9 +133,9 @@ function scrollAtEdges(surface: Element, drag: EdgeDrag, onScroll: () => void): 
   const scrollFirstWithRoom = (axis: Axis, seconds: number): boolean => {
     const side = axis === 'x' ? 'scrollLeft' : 'scrollTop';
     for (const { element, limit, pullOf } of scrollers[axis]) {
-      const pull = pullOf(EDGE_MARGIN)[axis];
+      const pull = pullOf(margin)[axis];
       if (!pull) continue;
-      const pixels = Math.max(1, Math.round(Math.abs(pull) * EDGE_SPEED * seconds));
+      const pixels = Math.max(1, Math.round(Math.abs(pull) * speed * seconds));
       const before = element[side];
       const next = Math.min(limit, Math.max(-limit, before - Math.sign(pull) * pixels));
       element.scrollTo({ [axis === 'x' ? 'left' : 'top']: next, behavior: 'instant' });

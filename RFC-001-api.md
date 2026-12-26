@@ -1,6 +1,6 @@
 # RFC 001: Frameable — direct-manipulation primitives for React
 
-- Status: Implemented through 0.3 with the changes listed in [Implementation status](#implementation-status). The rest is still a draft.
+- Status: Implemented, with the changes listed in [Implementation status](#implementation-status).
 - Name: `frameable` (final)
 - Scope of this RFC: public API of v1. Implementation details are out of scope unless they constrain the API.
 
@@ -18,9 +18,15 @@ Added for 0.4:
 - `constraints.axis`, `constraints.flip` with `flipX` and `flipY` on `Frame`, `keyboardSteps`, `snapToLines`, `snapToRotation` and spacing guides while resizing.
 - Selecting with the keyboard, and `Cmd` or `Ctrl` to turn snapping off during an interaction.
 
-Also added for 0.4, and listed as non-goals in the first version of this RFC: skew (`skewX` and `skewY` on `Frame`, `getSkewProps`, `skew`), warp (`useWarp`, `moveCorner`, `warpedCorners`, `warpedBounds`, `toWarpedStyle`), sortable lists (`useSortable`, `moveItem`, `arrangeFrames`, `describeSort`) and `inertia` for moves. They keep the model of the RFC: controlled values, one transaction per interaction, coordinates through `Surface`. With them, all of `frameable-core` is 11.0 kB, over the 8 kB of goal 6. It is still tree-shakeable.
+Also added for 0.4, and listed as non-goals in the first version of this RFC: skew (`skewX` and `skewY` on `Frame`, `getSkewProps`, `skew`), warp (`useWarp`, `moveCorner`, `warpedCorners`, `warpedBounds`, `toWarpedStyle`), sortable lists (`useSortable`, `moveItem`, `arrangeFrames`, `describeSort`) and `inertia` for moves. They keep the model of the RFC: controlled values, one transaction per interaction, coordinates through `Surface`. With them, all of `frameable-core` is over the 8 kB of goal 6: its README has the size of today. It is still tree-shakeable.
 
-Added after 0.4: `useHistory`, which was a non-goal, `hitTest`, `constrain` with the `constrain` option of `transform`, and snapping in `usePinch`.
+Added after 0.4:
+
+- `useHistory`, which was a non-goal, `hitTest`, and `constrain` with the `constrain` option of `transform`.
+- `constraints.obstacles` with `avoidFrames`, and nested frames with `toChildSpace` and `toParentSpace`.
+- `pressDelay`, for frames on a page that scrolls. `panOnDrag`, `wheel`, `reveal` and `inertia` in `useViewport`.
+- Snapping, `canStart` and `rotationThreshold` in `usePinch`, and `snapToSizes`.
+- `additive` in `useSelection`, `memberConstraints` in `useGroup`, `defaultSize` in `useDraw`, `canDrop` in `useSortable`, and `transform` in `useWarp`.
 
 Where the shipped API differs from the sections below:
 
@@ -30,7 +36,7 @@ Where the shipped API differs from the sections below:
 - **`useGroup`** takes `items`, `getFrame` and `getId` instead of `frames`, calls `onChange` with `{ id, frame }[]`, and adds `nonUniformScale`. It calls `useFrame` internally and returns its prop getters. The group transaction carries per-member `members`.
 - **`Transformer`** accepts a `controller` (the result of `useGroup`) besides `frame` and `onChange`, and takes a `zoom` prop. Its CSS ships as `frameable/transformer.css`.
 - **`useSelection`** takes `items`, `getFrame` and `getId`, and adds `surface`, `viewport`, `onTransaction` and `interactiveSelector`.
-- **`SnapContext`** is `{ kind, handle, threshold, source, modifiers, initial, aspectRatio }`, not `{ transaction, surface, threshold }`. `snapThreshold` is in screen pixels. Keyboard nudges are not snapped.
+- **`SnapContext`** is `{ kind, handle, threshold, source, modifiers, initial, unsnapped, aspectRatio }`, not `{ transaction, surface, threshold }`. `snapThreshold` is in screen pixels. Keyboard nudges are not snapped.
 - **`Frame`** has optional `flipX` and `flipY`. `toStyle` ignores them, and `toFlipTransform` mirrors the content.
 - **`Transaction`** has the kind `'pinch'` and an optional `duplicate`.
 - **`Constraints.bounds`** is a `Frame`. The `'parent'` form is not implemented.
@@ -87,7 +93,6 @@ Secondary motivation: the incumbents have no keyboard story, no React 19 or Stri
 - Rendering. Frameable does not draw anything. It works with DOM, SVG, Canvas or WebGL through the same props.
 - Persistence and collaboration. The transaction model makes them easy to add on top.
 - Clip paths, bezier editing. Possible later as plugins.
-- Multi-touch pinch and rotate gestures. Planned for v1.1 once the pointer model is stable.
 - Physics and spring animations beyond the `inertia` of a move. Compose with `motion` or `react-spring` on the resulting `Frame`.
 
 ## Core concepts
@@ -186,7 +191,7 @@ function Box({ frame, onChange }) {
   const f = useFrame({ frame, onChange });
 
   return (
-    <div {...f.getDragProps()} {...f.getKeyboardProps()} style={toStyle(f.frame)}>
+    <div {...f.getDragProps(f.getKeyboardProps({ style: toStyle(f.frame) }))}>
       <span {...f.getHandleProps('se')} />
       <span {...f.getHandleProps('n')} />
       <span {...f.getRotateProps()} />
@@ -388,12 +393,15 @@ Sizes measured September 2026: `react-moveable` from its bundled ESM entry, `@us
 
 ## Open questions
 
-1. **Rotation origin.** Center is the right default. Should `origin` be configurable per frame, or only per transaction? Per frame complicates groups.
+1. **Rotation origin.** Every rotation turns around the center. Should `origin` be configurable per frame, or only per transaction? Per frame complicates groups, and changes what `x` and `y` mean.
 2. **Units.** Should `Frame` allow `width: 'auto'` for text boxes that size to content? Leaning no for v1. Measure once, store a number.
-3. **Surface auto-measurement.** Measuring the transform chain on every pointer down is cheap. Measuring it on every frame is not. Proposal: measure on `start`, assume stable during a transaction, expose `surface.invalidate()` for apps that zoom mid-drag.
-4. **Name.** `frameable` is available on npm. Alternatives welcome.
-5. **Touch gestures.** Pinch to resize and two-finger rotate are natural on tablets. Separate hook `usePinch` in 1.1, or fold into `useFrame` with a `touch` option?
-6. **Server Components.** Hooks carry `'use client'`. Should `frameable-core` be usable during SSR for layout precomputation? It has no DOM dependency, so yes by construction, but it needs to be documented.
+
+## Decided
+
+- **Surface measurement.** The transform chain is measured at the start of an interaction and again on scroll, resize and `viewport` changes. `surface.invalidate()` is for apps that move the surface in another way.
+- **Name.** `frameable`.
+- **Touch gestures.** A separate hook, `usePinch`, since 0.3.
+- **Server Components.** The functions of `frameable-core` run on the server, also when they are imported from `frameable`. The hooks are client modules.
 
 ## Roadmap
 

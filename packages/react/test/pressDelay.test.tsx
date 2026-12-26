@@ -1,18 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Transformer, arrangeFrames, useFrame, useGroup, useSortable } from '../src';
-import type { Frame, Transaction } from '../src';
+import type { Transaction } from '../src';
+import { start } from './helpers';
 
-const start: Frame = { x: 10, y: 10, width: 100, height: 50, rotation: 0 };
 const DELAY = 250;
 const finger = { pointerId: 5, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 };
 const at = (clientX: number, clientY = 0) => ({ ...finger, clientX, clientY });
-
-beforeAll(() => {
-  Element.prototype.setPointerCapture = vi.fn<(pointerId: number) => void>();
-  Element.prototype.releasePointerCapture = vi.fn<(pointerId: number) => void>();
-});
 
 beforeEach(() => {
   vi.useFakeTimers();

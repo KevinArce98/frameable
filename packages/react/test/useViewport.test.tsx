@@ -1,15 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode, useRef, useState } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { Surface, useFrame, useViewport } from '../src';
 import type { Frame, SurfaceHandle, UseViewportOptions, UseViewportResult, Viewport } from '../src';
-
-const start: Frame = { x: 10, y: 10, width: 100, height: 50, rotation: 0 };
-
-beforeAll(() => {
-  Element.prototype.setPointerCapture = vi.fn<(pointerId: number) => void>();
-  Element.prototype.releasePointerCapture = vi.fn<(pointerId: number) => void>();
-});
+import { fakeFrames, passFrames, start } from './helpers';
 
 type Options = Partial<UseViewportOptions> & { showSurface?: boolean };
 
@@ -18,7 +12,6 @@ function setup(initial: Options = {}) {
     viewport: {} as Viewport,
     frame: start,
     view: {} as UseViewportResult,
-    identities: new Set<UseViewportResult['fit']>(),
   };
 
   function Layer() {
@@ -33,7 +26,6 @@ function setup(initial: Options = {}) {
     const [viewport, setViewport] = useState<Viewport>({});
     const view = useViewport({ viewport, onChange: setViewport, surface, ...options });
     Object.assign(state, { viewport, view });
-    state.identities.add(view.fit);
     return showSurface ? (
       <Surface ref={surface} viewport={viewport} data-testid="surface">
         <Layer />
@@ -78,7 +70,8 @@ describe('useViewport', () => {
 
   it('reports the pan state and keeps its functions stable', () => {
     const { state } = setup();
-    expect(state.view.panState).toBe('idle');
+    const { panState, ...functions } = state.view;
+    expect(panState).toBe('idle');
     fireEvent.keyDown(document.body, { key: ' ' });
     expect(state.view.panState).toBe('ready');
     fireEvent.keyUp(document.body, { key: ' ' });
@@ -89,7 +82,8 @@ describe('useViewport', () => {
     expect(state.view.panState).toBe('idle');
     expect(state.viewport.pan).toEqual({ x: 30, y: 10 });
     expect(state.frame).toEqual(start);
-    expect(state.identities.size).toBeLessThanOrEqual(2);
+    for (const [name, value] of Object.entries(functions))
+      expect(state.view[name as keyof typeof functions], name).toBe(value);
   });
 
   it('cancels a pan when it is disabled', () => {
@@ -146,7 +140,8 @@ describe('useViewport', () => {
     expect(viewport.pan).toEqual({ x: 0, y: -10 });
   });
 
-  it('pans at the edge while a frame is dragged', async () => {
+  it('pans at the edge while a frame is dragged', () => {
+    fakeFrames();
     const { state } = setup();
     const surface = screen.getByTestId('surface');
     surface.getBoundingClientRect = () =>
@@ -155,14 +150,19 @@ describe('useViewport', () => {
     const at = (clientX: number) => ({ pointerId: 1, button: 0, clientX, clientY: 200 });
     fireEvent.pointerDown(layer, at(200));
     fireEvent.pointerMove(layer, at(399));
-    await vi.waitFor(() => expect(state.viewport.pan?.x).toBeLessThan(-40), { interval: 10 });
+    passFrames(6);
+    const pan = state.viewport.pan?.x ?? 0;
+    expect(pan).toBeLessThan(-40);
+    expect(state.frame.x).toBeCloseTo(start.x + 199 - pan);
     fireEvent.pointerUp(layer, at(399));
-    expect(state.frame.x).toBeGreaterThan(start.x + 199 + 20);
-    expect(state.frame.y).toBe(start.y);
+    passFrames(3);
+    expect(state.viewport.pan).toEqual({ x: pan, y: 0 });
+    expect(state.frame).toMatchObject({ x: expect.closeTo(start.x + 199 - pan), y: start.y });
   });
 });
 
-it('passes the bounds, the shortcuts and an animation on to the viewport', async () => {
+it('passes the bounds, the shortcuts and an animation on to the viewport', () => {
+  fakeFrames();
   const bounds: Frame = { x: 0, y: 0, width: 500, height: 500, rotation: 0 };
   const { state, update } = setup({ bounds });
   const surface = screen.getByTestId('surface');
@@ -179,7 +179,35 @@ it('passes the bounds, the shortcuts and an animation on to the viewport', async
   expect(state.viewport.zoom).toBe(1.25);
   act(() => state.view.zoomTo(2, undefined, { duration: 60 }));
   expect(state.viewport.zoom).toBe(1.25);
-  await vi.waitFor(() => expect(state.viewport.zoom).toBe(2), { interval: 10 });
+  passFrames(3);
+  expect(state.viewport.zoom).toBeGreaterThan(1.25);
+  expect(state.viewport.zoom).toBeLessThan(2);
+  passFrames(3);
+  expect(state.viewport.zoom).toBe(2);
+});
+
+it('animates from a viewport that is set in the same handler', () => {
+  fakeFrames();
+  function Canvas() {
+    const surface = useRef<SurfaceHandle>(null);
+    const [viewport, setViewport] = useState<Viewport>({ zoom: 1, pan: { x: 0, y: 0 } });
+    const view = useViewport({ viewport, onChange: setViewport, surface });
+    const jump = () => {
+      setViewport({ zoom: 2, pan: { x: 500, y: 0 } });
+      view.zoomTo(4, undefined, { duration: 60 });
+    };
+    return (
+      <Surface ref={surface} viewport={viewport}>
+        <button onClick={jump}>{viewport.zoom}</button>
+      </Surface>
+    );
+  }
+  render(<Canvas />);
+  const button = screen.getByRole('button');
+  fireEvent.click(button);
+  expect(button.textContent).toBe('2');
+  passFrames(6);
+  expect(button.textContent).toBe('4');
 });
 
 it('passes the wheel mode, drag to pan and reveal on to the viewport', () => {
@@ -208,4 +236,25 @@ it('passes the wheel mode, drag to pan and reveal on to the viewport', () => {
   expect(state.viewport.pan?.x).toBeCloseTo(x + 30);
   expect(state.viewport.pan?.y).toBeCloseTo(y + 10);
   expect(state.frame).toEqual(start);
+});
+
+it('attaches to a surface that mounts later in a child', () => {
+  let viewport: Viewport = {};
+  let show: () => void = () => undefined;
+  const surface = { current: null as SurfaceHandle | null };
+  function Late() {
+    const [isShown, setIsShown] = useState(false);
+    show = () => setIsShown(true);
+    return isShown ? <Surface ref={surface} data-testid="surface" /> : null;
+  }
+  function Shell() {
+    const [value, setValue] = useState<Viewport>({});
+    useViewport({ viewport: value, onChange: setValue, surface });
+    viewport = value;
+    return <Late />;
+  }
+  render(<Shell />);
+  act(() => show());
+  expect(wheel({ deltaY: 10 })).toBe(true);
+  expect(viewport.pan).toEqual({ x: 0, y: -10 });
 });

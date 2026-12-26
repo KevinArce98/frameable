@@ -1,0 +1,15 @@
+type Item = { id: string; frame: Frame };
+declare const addItem: (frame: Frame) => void;
+declare const computed: typeof import('vue').computed;
+declare const frame: import('vue').Ref<Frame>;
+declare const frames: import('vue').Ref<Map<string, Frame>>;
+declare const group: UseGroupResult;
+declare const items: import('vue').Ref<Item[]>;
+declare const lists: import('vue').Ref<SortableList<Item>[]>;
+declare const onChange: (frame: Frame) => void;
+declare const others: import('vue').Ref<Frame[]>;
+declare const ref: typeof import('vue').ref;
+declare const selected: import('vue').Ref<string[]>;
+declare const surface: import('vue').Ref<SurfaceHandle | null>;
+declare const tool: import('vue').Ref<string>;
+declare const updateMany: (updates: GroupUpdate[]) => void;

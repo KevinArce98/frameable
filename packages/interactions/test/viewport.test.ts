@@ -98,12 +98,14 @@ describe('wheel', () => {
     expect(state.viewport.pan).toEqual({ x: -50, y: -20 });
   });
 
-  it('pans sideways with shift and reads line units', () => {
+  it('pans sideways with shift and reads lines and pages', () => {
     const { state, wheel } = setup();
     wheel({ deltaY: 10, shiftKey: true });
     expect(state.viewport.pan).toEqual({ x: -10, y: 0 });
     wheel({ deltaY: 3, deltaMode: WheelEvent.DOM_DELTA_LINE });
     expect(state.viewport.pan).toEqual({ x: -10, y: -48 });
+    wheel({ deltaY: 1, deltaMode: WheelEvent.DOM_DELTA_PAGE });
+    expect(state.viewport.pan).toEqual({ x: -10, y: -48 - window.innerHeight });
   });
 
   it.each(['ctrlKey', 'metaKey'])('zooms around the pointer with %s', modifier => {
@@ -141,7 +143,7 @@ describe('wheel', () => {
     expect(onChange).toHaveBeenCalledOnce();
   });
 
-  it('adds up events that arrive before the app renders', () => {
+  it('adds up events until the app renders, or gives up on it', async () => {
     const { controller, options, state, wheel } = setup();
     const received: Required<Viewport>[] = [];
     options.onChange = next => received.push(next);
@@ -149,6 +151,9 @@ describe('wheel', () => {
     wheel({ deltaY: 10 });
     expect(received.at(-1)?.pan).toEqual({ x: 0, y: -20 });
     vi.advanceTimersToNextFrame();
+    wheel({ deltaY: 10 });
+    expect(received.at(-1)?.pan).toEqual({ x: 0, y: -30 });
+    await new Promise(resolve => setTimeout(resolve, 160));
     wheel({ deltaY: 10 });
     expect(received.at(-1)?.pan).toEqual({ x: 0, y: -10 });
     state.viewport = { zoom: 2 };
@@ -807,6 +812,16 @@ describe('panOnDrag', () => {
     expect(marquee).toHaveBeenCalled();
   });
 
+  it('pans over a button that is a disabled frame', () => {
+    const { element, state } = setup({ panOnDrag: true });
+    const frame = document.createElement('button');
+    frame.dataset.frameable = 'move';
+    frame.dataset.frameableDisabled = '';
+    element.append(frame);
+    drag(frame);
+    expect(state.viewport.pan).toEqual({ x: 40, y: 20 });
+  });
+
   it.each([true, 'background'] as const)('leaves inputs alone with %s', panOnDrag => {
     const { element, onChange } = setup({ panOnDrag });
     drag(child(element, 'input'));
@@ -925,6 +940,7 @@ describe('panOnDrag', () => {
     element.addEventListener('pointerdown', controller.pointerDownCapture);
     element.addEventListener('pointermove', controller.pointerMoveCapture);
     element.addEventListener('pointerup', controller.pointerUpCapture);
+    cleanups.push(controller.cancel);
     pointer(element, 'down', 300, 300, finger(1));
     pointer(element, 'move', 340, 300, finger(1));
     const { viewport } = state;
@@ -975,4 +991,272 @@ describe('reveal', () => {
     for (let i = 0; i < 10; i += 1) vi.advanceTimersToNextFrame();
     expect(state.viewport.pan).toEqual({ x: -200, y: 0 });
   });
+});
+
+describe('the arrow keys', () => {
+  it('pan the canvas while the surface itself has the focus', () => {
+    const { element, options, state } = setup();
+    expect(key(element, 'ArrowRight').defaultPrevented).toBe(true);
+    key(element, 'ArrowUp', { shiftKey: true });
+    expect(state.viewport.pan).toEqual({ x: -40, y: 200 });
+    expect(key(child(element, 'div'), 'ArrowRight').defaultPrevented).toBe(false);
+    key(element, 'ArrowRight', { altKey: true });
+    options.shortcuts = false;
+    key(element, 'ArrowRight');
+    expect(state.viewport.pan).toEqual({ x: -40, y: 200 });
+  });
+
+  it('leave a key alone that something else used', () => {
+    const { element, onChange } = setup();
+    element.addEventListener('keydown', event => event.preventDefault());
+    key(element, 'ArrowRight');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+it('zooms with the digits of a keyboard that types something else there', () => {
+  const { element, state } = setup();
+  key(element, 'Ā', { ctrlKey: true, code: 'Equal' });
+  expect(state.viewport.zoom).toBe(1.25);
+  key(element, 'à', { ctrlKey: true, code: 'Digit0' });
+  expect(state.viewport.zoom).toBe(1);
+});
+
+describe('an animation', () => {
+  const frames = (count: number) => {
+    for (let i = 0; i < count; i += 1) vi.advanceTimersToNextFrame();
+  };
+
+  it.each([{ zoom: 0.5 }, { pan: { x: 7, y: 7 } }])(
+    'gives way to a viewport that the app sets: %o',
+    change => {
+      const { controller, state } = setup();
+      controller.zoomTo(3, undefined, { duration: 200 });
+      frames(4);
+      const jump = { ...state.viewport, ...change };
+      state.viewport = jump;
+      frames(20);
+      expect(state.viewport).toBe(jump);
+    }
+  );
+
+  it('starts from a viewport that the app set in the same handler', () => {
+    const { controller, state } = setup();
+    controller.zoomTo(3, undefined, { duration: 200 });
+    state.viewport = { zoom: 2, pan: { x: 500, y: 0 } };
+    frames(3);
+    expect(state.viewport.zoom).toBeGreaterThan(2);
+    expect(state.viewport.pan?.x).toBeGreaterThan(-800);
+    frames(17);
+    expect(state.viewport).toEqual({ zoom: 3, pan: { x: -800, y: -600 } });
+  });
+
+  it('reaches the end in an app that answers late, and still gives way to it', async () => {
+    const { controller, state, options } = setup();
+    const asked: Viewport[] = [];
+    const jump = { zoom: 1, pan: { x: 0, y: 0 } };
+    options.onChange = next => asked.push(next);
+    const answerLate = async (count: number) => {
+      for (let passed = 0; passed < count; passed += 1) {
+        frames(1);
+        await Promise.resolve();
+        state.viewport = asked.at(-3) ?? state.viewport;
+      }
+    };
+    controller.zoomTo(3, undefined, { duration: 200 });
+    await answerLate(20);
+    expect(asked.at(-1)?.zoom).toBe(3);
+
+    asked.length = 0;
+    state.viewport = jump;
+    controller.zoomTo(3, undefined, { duration: 200 });
+    await answerLate(6);
+    state.viewport = jump;
+    const { length } = asked;
+    frames(20);
+    expect(asked).toHaveLength(length);
+  });
+
+  it('gives way to a return to where it started', async () => {
+    const { controller, state } = setup();
+    const back = { zoom: 1, pan: { x: 0, y: 0 } };
+    controller.zoomTo(3, undefined, { duration: 200 });
+    for (let passed = 0; passed < 4; passed += 1) {
+      frames(1);
+      await Promise.resolve();
+    }
+    state.viewport = back;
+    frames(20);
+    expect(state.viewport).toBe(back);
+  });
+
+  it('gives way to an app that changes in place the object it received', async () => {
+    const { controller, state } = setup();
+    controller.zoomTo(3, undefined, { duration: 200 });
+    for (let passed = 0; passed < 4; passed += 1) {
+      frames(1);
+      await Promise.resolve();
+    }
+    Object.assign(state.viewport.pan ?? {}, { x: 70, y: 7 });
+    frames(20);
+    expect(state.viewport.pan).toEqual({ x: 70, y: 7 });
+  });
+
+  it('goes on in an app that passes another object on every render', async () => {
+    const { controller, state, options } = setup();
+    options.onChange = ({ zoom, pan }) => {
+      state.viewport = { zoom, pan: { x: Math.max(pan.x, -150), y: pan.y } };
+    };
+    controller.zoomTo(3, undefined, { duration: 200 });
+    for (let passed = 0; passed < 20; passed += 1) {
+      frames(1);
+      await Promise.resolve();
+      state.viewport = { ...state.viewport };
+    }
+    expect(state.viewport).toEqual({ zoom: 3, pan: { x: -150, y: -600 } });
+  });
+
+  it('goes on in an app that rounds or limits what it is asked for', async () => {
+    const { controller, state, options } = setup();
+    const answers: ((viewport: Required<Viewport>) => Viewport)[] = [
+      ({ zoom, pan }) => ({
+        zoom: Math.round(zoom * 100) / 100,
+        pan: { x: Math.round(pan.x), y: Math.round(pan.y) },
+      }),
+      ({ zoom, pan }) => ({ zoom, pan: { x: Math.max(pan.x, -150), y: pan.y } }),
+    ];
+    for (const answer of answers) {
+      state.viewport = { zoom: 1, pan: { x: 0, y: 0 } };
+      options.onChange = next => {
+        state.viewport = answer(next);
+      };
+      controller.zoomTo(3, undefined, { duration: 200 });
+      for (let passed = 0; passed < 20; passed += 1) {
+        frames(1);
+        await Promise.resolve();
+      }
+      expect(state.viewport.zoom).toBe(3);
+    }
+  });
+
+  it('goes on when the window loses the focus', () => {
+    const { controller, state } = setup();
+    controller.zoomTo(3, undefined, { duration: 200 });
+    frames(4);
+    window.dispatchEvent(new Event('blur'));
+    frames(16);
+    expect(state.viewport.zoom).toBe(3);
+  });
+});
+
+describe('inertia', () => {
+  const passFrames = (count: number) => {
+    for (let passed = 0; passed < count; passed += 1) vi.advanceTimersToNextFrame();
+  };
+  const throwCanvas = (element: Element, distance = 80) => {
+    pointer(element, 'down', 300, 300);
+    for (let step = 1; step <= 4; step += 1) {
+      passFrames(1);
+      pointer(element, 'move', 300 + (distance * step) / 4, 300);
+    }
+    pointer(element, 'up', 300 + distance, 300);
+  };
+
+  it('goes on after a pan and slows down until it rests', () => {
+    const { element, state } = setup({ panOnDrag: true, inertia: true });
+    throwCanvas(element);
+    expect(state.viewport.pan?.x).toBe(80);
+    passFrames(5);
+    const early = state.viewport.pan?.x ?? 0;
+    expect(early).toBeGreaterThan(100);
+    passFrames(5);
+    const later = state.viewport.pan?.x ?? 0;
+    expect(later - early).toBeLessThan(early - 80);
+    passFrames(200);
+    const { pan, zoom } = state.viewport;
+    expect(pan?.x).toBeGreaterThan(later);
+    expect(pan?.y).toBe(0);
+    expect(zoom).toBe(1);
+    passFrames(5);
+    expect(state.viewport.pan).toEqual(pan);
+  });
+
+  it('stops at a press, at the bounds and at a change from the app', () => {
+    const { element, state } = setup({ panOnDrag: true, inertia: true });
+    throwCanvas(element);
+    passFrames(3);
+    const caught = state.viewport.pan;
+    pointer(element, 'down', 300, 300);
+    passFrames(10);
+    expect(state.viewport.pan).toEqual(caught);
+    pointer(element, 'up', 300, 300);
+
+    throwCanvas(element);
+    passFrames(3);
+    state.viewport = { zoom: 1, pan: { x: 5, y: 5 } };
+    passFrames(10);
+    expect(state.viewport.pan).toEqual({ x: 5, y: 5 });
+
+    const bounds = { x: 0, y: 0, width: 2000, height: 2000, rotation: 0 };
+    const limited = setup({ panOnDrag: true, inertia: true, bounds });
+    throwCanvas(limited.element, -80);
+    throwCanvas(limited.element, 120);
+    passFrames(200);
+    expect(limited.state.viewport.pan).toEqual({ x: 0, y: 0 });
+  });
+
+  it('does not go on when the browser takes the finger away', () => {
+    const { element, state } = setup({ panOnDrag: true, inertia: true });
+    pointer(element, 'down', 300, 300);
+    for (const x of [320, 340, 360]) {
+      passFrames(1);
+      pointer(element, 'move', x, 300);
+    }
+    pointer(element, 'cancel', 360, 300);
+    passFrames(20);
+    expect(state.viewport.pan).toEqual({ x: 60, y: 0 });
+  });
+
+  it('is off by default, after a slow drag and with reduced motion', () => {
+    const { element, state, options } = setup({ panOnDrag: true });
+    throwCanvas(element);
+    passFrames(20);
+    expect(state.viewport.pan?.x).toBe(80);
+
+    options.inertia = true;
+    pointer(element, 'down', 300, 300);
+    passFrames(1);
+    pointer(element, 'move', 320, 300);
+    passFrames(20);
+    pointer(element, 'up', 320, 300);
+    passFrames(20);
+    expect(state.viewport.pan?.x).toBe(100);
+
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    throwCanvas(element);
+    passFrames(20);
+    expect(state.viewport.pan?.x).toBe(180);
+  });
+});
+
+it('does not save up what an app refuses', () => {
+  vi.useFakeTimers();
+  const refused = { zoom: 1, pan: { x: 0, y: 0 } };
+  const { state, options, wheel } = setup();
+  state.viewport = refused;
+  options.onChange = ({ pan }) => {
+    if (pan.y >= 0) state.viewport = { zoom: 1, pan };
+  };
+  for (let turn = 0; turn < 60; turn += 1) {
+    wheel({ deltaY: 10 });
+    vi.advanceTimersByTime(16);
+  }
+  expect(state.viewport).toBe(refused);
+  let turnsBack = 0;
+  while (state.viewport === refused && turnsBack < 60) {
+    wheel({ deltaY: -10 });
+    vi.advanceTimersByTime(16);
+    turnsBack += 1;
+  }
+  expect(turnsBack).toBeLessThanOrEqual(10);
 });

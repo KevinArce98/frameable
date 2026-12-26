@@ -56,7 +56,13 @@ export type {
   UseSortableOptions,
   UseSortableResult,
 } from './useSortable';
-export { describeSort, describeTransaction, describeWarp } from 'frameable-interactions';
+export {
+  INTERACTIVE_SELECTOR,
+  describeSort,
+  describeTransaction,
+  describeWarp,
+} from 'frameable-interactions';
+export type { FormatLength } from 'frameable-interactions';
 export { useWarp } from './useWarp';
 export type { CornerProps, UseWarpOptions, UseWarpResult, WarpTransaction } from './useWarp';
 export { useHistory } from './useHistory';

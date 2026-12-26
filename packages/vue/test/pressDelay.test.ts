@@ -2,13 +2,12 @@ import { defineComponent, h, nextTick, ref } from 'vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Transformer, arrangeFrames, useFrame, useGroup, useSortable } from '../src';
 import type { Frame } from '../src';
-import { attach, find, mockPointerCapture, pointer, start } from './helpers';
+import { attach, find, pointer, start } from './helpers';
 
 const DELAY = 250;
 const finger = { pointerType: 'touch', isPrimary: true, buttons: 1 };
 
 beforeEach(() => {
-  mockPointerCapture();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
 

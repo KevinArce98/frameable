@@ -20,7 +20,10 @@
         "default": "./dist/index.cjs"
       }
     },
-    "./transformer.css": "./dist/transformer.css",
+    "./transformer.css": {
+      "types": "./dist/transformer.css.d.ts",
+      "default": "./dist/transformer.css"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -28,7 +31,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && cp src/transformer.css.d.ts dist/",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
