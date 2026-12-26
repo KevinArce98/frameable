@@ -141,3 +141,19 @@ describe('applyToGroup across an edge', () => {
     expect(aabb(member)).toMatchObject({ x: 100, y: 100, width: 100, height: 50 });
   });
 });
+
+it('flips with a locked ratio without jumping', () => {
+  const wide: Frame = { x: 0, y: 0, width: 400, height: 300, rotation: 0 };
+  const corners = ['se', 'sw', 'ne', 'nw'] as const;
+  const paths = corners.flatMap(handle => [-120, 60, 120, 700].map(y => ({ handle, y })));
+  for (const { handle, y } of paths) {
+    const widths = Array.from({ length: 2400 }, (_, step) => {
+      const delta = { x: step - 1200, y };
+      const next = resize(wide, { handle, delta, aspectRatio: 4 / 3, flip: true });
+      expect(next.height).toBeCloseTo(next.width * 0.75);
+      return next.width;
+    });
+    const jumps = widths.map((width, step) => Math.abs(width - (widths[step - 1] ?? width)));
+    expect(Math.max(...jumps)).toBeLessThan(8);
+  }
+});

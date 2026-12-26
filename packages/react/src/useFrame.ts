@@ -13,10 +13,11 @@ import { IDLE_FRAME, allowedOperations, createFrameController } from 'frameable-
 import type { Inertia, KeyboardSteps, SurfaceHandle, Transform } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent, RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
 import { mergeProps } from './mergeProps';
-import type { MergedProps, UserProps } from './mergeProps';
+import type { MergedProps, NoProps, UserProps } from './mergeProps';
 
 export type { KeyboardSteps, TransformOptions } from 'frameable-interactions';
 
@@ -68,17 +69,23 @@ export type UseFrameResult = {
   operations: readonly Operation[];
   transform: Transform;
   cancel: () => void;
-  getDragProps: <P extends UserProps>(userProps?: P) => MergedProps<P, PointerProps>;
-  getHandleProps: <P extends UserProps>(
+  getDragProps: <P extends object = NoProps>(
+    userProps?: P & UserProps
+  ) => MergedProps<P, PointerProps>;
+  getHandleProps: <P extends object = NoProps>(
     handle: Handle,
-    userProps?: P
+    userProps?: P & UserProps
   ) => MergedProps<P, PointerProps>;
-  getRotateProps: <P extends UserProps>(userProps?: P) => MergedProps<P, PointerProps>;
-  getSkewProps: <P extends UserProps>(
+  getRotateProps: <P extends object = NoProps>(
+    userProps?: P & UserProps
+  ) => MergedProps<P, PointerProps>;
+  getSkewProps: <P extends object = NoProps>(
     handle: SkewHandle,
-    userProps?: P
+    userProps?: P & UserProps
   ) => MergedProps<P, PointerProps>;
-  getKeyboardProps: <P extends UserProps>(userProps?: P) => MergedProps<P, KeyboardProps>;
+  getKeyboardProps: <P extends object = NoProps>(
+    userProps?: P & UserProps
+  ) => MergedProps<P, KeyboardProps>;
 };
 
 export type FrameController = Omit<UseFrameResult, 'frame'> & { frame: Frame | null };
@@ -92,6 +99,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       options: () => latest.current,
       surface: () => latest.current.surface?.current ?? contextSurface,
       setState,
+      batch: flushSync,
     })
   );
   const { transform, cancel } = controller;
@@ -111,20 +119,20 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       ...(handle ? { 'data-frameable-handle': handle } : {}),
     });
     return {
-      getDragProps: <P extends UserProps>(userProps?: P) =>
+      getDragProps: <P extends object = NoProps>(userProps?: P & UserProps) =>
         mergeProps(userProps, pointerProps('move')),
-      getHandleProps: <P extends UserProps>(handle: Handle, userProps?: P) =>
+      getHandleProps: <P extends object = NoProps>(handle: Handle, userProps?: P & UserProps) =>
         mergeProps(userProps, pointerProps('resize', handle)),
-      getRotateProps: <P extends UserProps>(userProps?: P) =>
+      getRotateProps: <P extends object = NoProps>(userProps?: P & UserProps) =>
         mergeProps(userProps, pointerProps('rotate')),
-      getSkewProps: <P extends UserProps>(handle: SkewHandle, userProps?: P) =>
+      getSkewProps: <P extends object = NoProps>(handle: SkewHandle, userProps?: P & UserProps) =>
         mergeProps(userProps, pointerProps('skew', handle)),
     };
   }, [controller, disabled]);
 
   const { frame, label } = options;
   const getKeyboardProps = useCallback(
-    <P extends UserProps>(userProps?: P) =>
+    <P extends object = NoProps>(userProps?: P & UserProps) =>
       mergeProps<P, KeyboardProps>(userProps, {
         tabIndex: 0,
         role: 'group',

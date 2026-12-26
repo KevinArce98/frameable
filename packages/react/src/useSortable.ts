@@ -15,10 +15,11 @@ import type {
 } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent, RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
 import { mergeProps } from './mergeProps';
-import type { MergedProps, UserProps } from './mergeProps';
+import type { MergedProps, NoProps, UserProps } from './mergeProps';
 
 export type { SortTransaction } from 'frameable-interactions';
 
@@ -60,10 +61,13 @@ export type UseSortableResult<T> = {
   draggedFrame: Frame | null;
   transaction: SortTransaction<T> | null;
   cancel: () => void;
-  getItemProps: <P extends UserProps>(item: T, userProps?: P) => MergedProps<P, SortItemProps>;
-  getListProps: <P extends UserProps>(
+  getItemProps: <P extends object = NoProps>(
+    item: T,
+    userProps?: P & UserProps
+  ) => MergedProps<P, SortItemProps>;
+  getListProps: <P extends object = NoProps>(
     listId: string,
-    userProps?: P
+    userProps?: P & UserProps
   ) => MergedProps<P, SortListProps>;
 };
 
@@ -76,6 +80,7 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
       options: () => latest.current,
       surface: () => latest.current.surface?.current ?? contextSurface,
       setState: setTransaction,
+      batch: flushSync,
     })
   );
   const { cancel } = controller;
@@ -86,7 +91,7 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
   const activeId = transaction?.itemId ?? null;
   const { getId, getLabel } = options;
   const getItemProps = useCallback(
-    <P extends UserProps>(item: T, userProps?: P) => {
+    <P extends object = NoProps>(item: T, userProps?: P & UserProps) => {
       const id = idOf(item, getId);
       return mergeProps<P, SortItemProps>(userProps, {
         id: sortableElementId(id),
@@ -110,7 +115,7 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
 
   const { lists } = options;
   const getListProps = useCallback(
-    <P extends UserProps>(listId: string, userProps?: P) => {
+    <P extends object = NoProps>(listId: string, userProps?: P & UserProps) => {
       const list = lists.find(({ id }) => id === listId);
       if (!list) throw new Error(`frameable: useSortable has no list "${listId}".`);
       return mergeProps<P, SortListProps>(userProps, listAttributes(list, getId));

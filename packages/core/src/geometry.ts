@@ -137,7 +137,8 @@ export function aabb(frame: Frame): Frame {
 
 export function fitsInside(frame: Frame, bounds: Frame): boolean {
   const box = aabb({ ...frame, x: 0, y: 0 });
-  return box.width <= bounds.width + 1e-9 && box.height <= bounds.height + 1e-9;
+  const area = aabb(bounds);
+  return box.width <= area.width + 1e-9 && box.height <= area.height + 1e-9;
 }
 
 export function pointerAngle(origin: Point, point: Point): number {

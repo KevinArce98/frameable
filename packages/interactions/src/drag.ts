@@ -1,5 +1,9 @@
 import { screenToSurface } from 'frameable-core';
 import type { Matrix, Modifiers, Point } from 'frameable-core';
+import { onNextFrame } from './batch';
+import type { Batch } from './batch';
+import { swallowClickAfter } from './clicks';
+import { viewOf } from './dom';
 import { startEdgePan } from './edgePan';
 import { claimPointer } from './pointerClaims';
 import { clientPoint, distance, isHovering, readModifiers, tryCapture, tryRelease } from './events';
@@ -10,6 +14,7 @@ export type DragState = { delta: Point | null; modifiers: Modifiers };
 
 export type DragHost = {
   surface: () => SurfaceHandle;
+  batch?: Batch | undefined;
   dragThreshold: () => number | undefined;
   begin: (state: DragState) => void;
   update: (state: DragState) => void;
@@ -47,24 +52,33 @@ function stateOf({ isMoving, lastScreen, matrix, start, modifiers }: Session): D
   return { delta: { x: x - start.x, y: y - start.y }, modifiers };
 }
 
-export function createDrag({ surface, dragThreshold, begin, update, finish }: DragHost): Drag {
+export function createDrag({
+  surface,
+  batch,
+  dragThreshold,
+  begin,
+  update,
+  finish,
+}: DragHost): Drag {
   let session: Session | null = null;
 
   const flush = () => {
-    if (!session) return;
-    session.raf = 0;
-    update(stateOf(session));
+    const s = session;
+    if (!s) return;
+    if (s.raf) viewOf(s.target).cancelAnimationFrame(s.raf);
+    s.raf = 0;
+    update(stateOf(s));
   };
 
   const schedule = (s: Session) => {
-    if (s.isMoving && !s.raf) s.raf = requestAnimationFrame(flush);
+    if (s.isMoving && !s.raf) s.raf = onNextFrame(viewOf(s.target), flush, batch);
   };
 
   const close = (phase: 'end' | 'cancel') => {
     const s = session;
     if (!s) return;
     session = null;
-    if (s.raf) cancelAnimationFrame(s.raf);
+    if (s.raf) viewOf(s.target).cancelAnimationFrame(s.raf);
     s.listeners.abort();
     s.stopEdgePan();
     s.releaseClaim();
@@ -80,7 +94,16 @@ export function createDrag({ surface, dragThreshold, begin, update, finish }: Dr
     const traveled = distance(s.startScreen, s.lastScreen);
     s.isMoving = traveled > 0 && traveled >= (dragThreshold() ?? DEFAULT_DRAG_THRESHOLD);
     if (!s.isMoving) return;
-    s.stopEdgePan = startEdgePan(s.surface, { start: s.startScreen, client: () => s.lastScreen });
+    s.stopEdgePan = startEdgePan(s.surface, {
+      start: s.startScreen,
+      client: () => s.lastScreen,
+      batch,
+      follow: matrix => {
+        s.matrix = matrix;
+        flush();
+      },
+    });
+    swallowClickAfter(event, s.target);
     begin(stateOf(s));
   };
 
@@ -120,11 +143,12 @@ export function createDrag({ surface, dragThreshold, begin, update, finish }: Dr
     const startScreen = clientPoint(event);
     const listeners = new AbortController();
     const { signal } = listeners;
+    const view = viewOf(target);
     tryCapture(target, pointerId);
     for (const type of ['pointermove', 'pointerup', 'pointercancel'] as const)
-      window.addEventListener(type, onPointer, { capture: true, signal });
-    window.addEventListener('keydown', onKey, { signal });
-    window.addEventListener('keyup', onKey, { signal });
+      view.addEventListener(type, onPointer, { capture: true, signal });
+    view.addEventListener('keydown', onKey, { signal });
+    view.addEventListener('keyup', onKey, { signal });
     session = {
       pointerId,
       target,

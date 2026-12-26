@@ -1,10 +1,14 @@
 import { glideFrom, glideOffset, screenDeltaToSurface, velocityAt } from 'frameable-core';
 import type { Glide, InertiaOptions, Matrix, Point, PointSample } from 'frameable-core';
+import { onNextFrame } from './batch';
+import type { Batch } from './batch';
 import { prefersReducedMotion } from './motion';
 
 export type Inertia = boolean | InertiaOptions;
 
 type GlideListeners = {
+  view: Window;
+  batch?: Batch | undefined;
   onStep: (offset: Point, isLast: boolean) => void;
   onPress: () => void;
 };
@@ -20,18 +24,29 @@ export function planGlide(
   return glide && { ...glide, offset: screenDeltaToSurface(glide.offset, matrix) };
 }
 
-export function startGlide(glide: Glide, { onStep, onPress }: GlideListeners): () => void {
+const endings = new Set<() => void>();
+
+export function endGlides(): void {
+  for (const end of [...endings]) end();
+}
+
+export function startGlide(
+  glide: Glide,
+  { view, batch, onStep, onPress }: GlideListeners
+): () => void {
   const startedAt = performance.now();
   let raf = 0;
   const step = () => {
-    raf = requestAnimationFrame(step);
+    raf = onNextFrame(view, step, batch);
     const elapsed = performance.now() - startedAt;
     onStep(glideOffset(glide, elapsed), elapsed >= glide.duration);
   };
-  raf = requestAnimationFrame(step);
-  window.addEventListener('pointerdown', onPress, true);
+  raf = onNextFrame(view, step, batch);
+  endings.add(onPress);
+  view.addEventListener('pointerdown', onPress, true);
   return () => {
-    cancelAnimationFrame(raf);
-    window.removeEventListener('pointerdown', onPress, true);
+    endings.delete(onPress);
+    view.cancelAnimationFrame(raf);
+    view.removeEventListener('pointerdown', onPress, true);
   };
 }

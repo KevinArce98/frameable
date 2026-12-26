@@ -4,10 +4,11 @@ import { IDLE_PINCH, createPinchController } from 'frameable-interactions';
 import type { SurfaceHandle } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, PointerEvent, RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
 import { mergeProps } from './mergeProps';
-import type { MergedProps, UserProps } from './mergeProps';
+import type { MergedProps, NoProps, UserProps } from './mergeProps';
 
 export type PinchController = { cancel: () => void; transaction?: Transaction | null };
 
@@ -35,7 +36,9 @@ export type UsePinchResult = {
   isActive: boolean;
   guides: Guide[];
   cancel: () => void;
-  getPinchProps: <P extends UserProps>(userProps?: P) => MergedProps<P, PinchProps>;
+  getPinchProps: <P extends object = NoProps>(
+    userProps?: P & UserProps
+  ) => MergedProps<P, PinchProps>;
 };
 
 export function usePinch(options: UsePinchOptions): UsePinchResult {
@@ -50,6 +53,7 @@ export function usePinch(options: UsePinchOptions): UsePinchResult {
       }),
       surface: () => latest.current.surface?.current ?? contextSurface,
       setState,
+      batch: flushSync,
     })
   );
   const { cancel } = controller;
@@ -58,7 +62,7 @@ export function usePinch(options: UsePinchOptions): UsePinchResult {
   useEffect(() => cancel, [disabled, cancel]);
 
   const getPinchProps = useCallback(
-    <P extends UserProps>(userProps?: P) =>
+    <P extends object = NoProps>(userProps?: P & UserProps) =>
       mergeProps<P, PinchProps>(userProps, {
         onPointerDownCapture: controller.pointerDownCapture,
         onPointerMoveCapture: controller.pointerMoveCapture,

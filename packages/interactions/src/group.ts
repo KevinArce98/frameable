@@ -143,17 +143,17 @@ export function createGroupController({
   let interrupted: Origin | null = null;
   let isTransforming = false;
   const pendingWrite = createPendingWrite<
-    GroupHostOptions,
+    GroupMember[],
     { members: GroupMember[]; group: Frame }
   >();
 
-  const members = () => pendingWrite.read(options())?.members ?? renderedMembers();
-  const currentFrame = () => pendingWrite.read(options())?.group ?? renderedFrame();
+  const pending = () => pendingWrite.read(renderedMembers());
+  const members = () => pending()?.members ?? renderedMembers();
+  const currentFrame = () => pending()?.group ?? renderedFrame();
 
   const write = (changed: GroupMember[], group: Frame) => {
-    const target = options();
-    pendingWrite.remember(target, { members: changed, group });
-    target.onChange(changed);
+    pendingWrite.remember(renderedMembers(), { members: changed, group });
+    options().onChange(changed);
   };
 
   const drivesWholeGroup = (current: readonly GroupMember[]) => {
@@ -182,8 +182,12 @@ export function createGroupController({
       write(moveMembers(origin.members, origin.group, group), group);
     };
 
-    const begin = ({ initial, frame: group }: Transaction) => {
-      const takesOver = group !== initial && !framesEqual(group, initial);
+    const takesOverFrom = ({ initial, frame }: Transaction) =>
+      frame !== initial && !framesEqual(frame, initial);
+
+    const begin = (transaction: Transaction) => {
+      const { initial, frame: group } = transaction;
+      const takesOver = takesOverFrom(transaction);
       let startMembers = members();
       const resumesOwn = interrupted?.group === initial;
       const isForeign = isPinch && takesOver && !resumesOwn && !drivesWholeGroup(startMembers);
@@ -204,7 +208,6 @@ export function createGroupController({
         replacedInitial: isForeign ? initial : null,
       };
       if (isPinch) report({ pinchedIds: memberIds(startMembers) });
-      if (takesOver) change(group);
     };
 
     const transact = (transaction: Transaction) => {
@@ -234,6 +237,7 @@ export function createGroupController({
         delta: frameDelta(initial, group),
         members: changesBetween(current.members, moved),
       });
+      if (phase === 'start' && origin === current && takesOverFrom(transaction)) change(group);
     };
 
     const duplicate = (transaction: Transaction) => {

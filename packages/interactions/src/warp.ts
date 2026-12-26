@@ -8,8 +8,10 @@ import type {
   Warp,
   WarpTransaction,
 } from 'frameable-core';
+import { focusQuietly } from './dom';
 import { createDrag } from './drag';
 import type { DragState } from './drag';
+import { evenIfItThrows } from './evenIfItThrows';
 import { hasCommandKey, isMainPress, readModifiers, startsOutside } from './events';
 import type { KeyInput, PointerInput } from './events';
 import type { Host } from './surface';
@@ -39,8 +41,6 @@ export const CORNER_LABELS: Record<Corner, string> = {
   sw: 'Bottom left corner',
 };
 
-const NO_WARP: Warp = {};
-
 export function describeWarp({ phase, corner, initial, warp }: WarpTransaction): string | null {
   const label = CORNER_LABELS[corner];
   if (phase === 'cancel') return `${label} is back where it was`;
@@ -49,6 +49,8 @@ export function describeWarp({ phase, corner, initial, warp }: WarpTransaction):
   if (phase !== 'end' || (x === initialX && y === initialY)) return null;
   return `${label} moved, x ${Math.round(x * 100)}%, y ${Math.round(y * 100)}%`;
 }
+
+const NO_WARP: Warp = {};
 
 const ARROWS: Record<string, Point> = {
   ArrowLeft: { x: -1, y: 0 },
@@ -69,6 +71,7 @@ export function createWarpController({
   options,
   surface,
   setState: setTransaction,
+  batch,
 }: Host<WarpOptions, WarpTransaction | null>): WarpInteractions {
   let session: Session | null = null;
 
@@ -101,9 +104,12 @@ export function createWarpController({
 
   const drag = createDrag({
     surface,
+    batch,
     dragThreshold: () => options().dragThreshold,
     begin: ({ modifiers }: DragState) => {
-      if (session) emit(session, 'start', session.initial, modifiers);
+      if (!session) return;
+      session.initial = session.written = options().warp ?? NO_WARP;
+      emit(session, 'start', session.initial, modifiers);
     },
     update: ({ delta, modifiers }: DragState) => {
       const s = session;
@@ -120,8 +126,10 @@ export function createWarpController({
       session = null;
       if (!delta) return;
       const warp = phase === 'end' ? warpAt(s, delta) : s.initial;
-      if (!sameWarp(warp, s.written)) options().onChange(warp);
-      emit(s, phase, warp, modifiers);
+      const settle = () => {
+        if (!sameWarp(warp, s.written)) options().onChange(warp);
+      };
+      evenIfItThrows(settle, () => emit(s, phase, warp, modifiers));
     },
   });
 
@@ -130,15 +138,15 @@ export function createWarpController({
     if (!isMainPress(event) || startsOutside(event)) return;
     event.preventDefault();
     event.stopPropagation();
-    const target = event.currentTarget;
-    if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+    focusQuietly(event.currentTarget);
     session = open(corner, 'pointer');
     drag.start(event);
   };
 
   const keyDown = (corner: Corner, event: KeyInput) => {
     const arrow = ARROWS[event.key];
-    if (!arrow || hasCommandKey(event) || options().disabled || drag.isLive()) return;
+    if (!arrow || event.defaultPrevented || hasCommandKey(event)) return;
+    if (options().disabled || drag.isLive()) return;
     event.preventDefault();
     const modifiers = readModifiers(event);
     const amount = modifiers.shift ? 10 : 1;

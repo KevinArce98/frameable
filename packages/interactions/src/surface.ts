@@ -1,6 +1,8 @@
 import { fromViewport, identity, multiply } from 'frameable-core';
 import { translation } from 'frameable-core/internal';
 import type { Matrix, Viewport } from 'frameable-core';
+import type { Batch } from './batch';
+import { viewOf } from './dom';
 import { accumulatedLinearTransform } from './linearTransform';
 
 export type SurfaceHandle = {
@@ -15,6 +17,7 @@ export type Host<Options, State> = {
   options: () => Options;
   surface: () => SurfaceHandle;
   setState: (state: State) => void;
+  batch?: Batch | undefined;
 };
 
 export const screenSurface: SurfaceHandle = {
@@ -66,16 +69,17 @@ export function measureSurface(
 }
 
 function watchLayout(element: () => HTMLElement | null, listener: () => void): () => void {
+  const view = viewOf(element());
   const onScroll = ({ target }: Event) => {
     const current = element();
-    if (current && target instanceof Node && target.contains(current)) listener();
+    if (current && (target as Partial<Node> | null)?.contains?.(current)) listener();
   };
   const onResize = () => listener();
-  window.addEventListener('scroll', onScroll, true);
-  window.addEventListener('resize', onResize);
+  view.addEventListener('scroll', onScroll, true);
+  view.addEventListener('resize', onResize);
   return () => {
-    window.removeEventListener('scroll', onScroll, true);
-    window.removeEventListener('resize', onResize);
+    view.removeEventListener('scroll', onScroll, true);
+    view.removeEventListener('resize', onResize);
   };
 }
 

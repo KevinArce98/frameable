@@ -21,7 +21,7 @@ export default defineConfig({
   dts: { entry: 'src/index.ts' },
   clean: true,
   splitting: false,
-  external: ['react', /^frameable-core/],
+  external: ['react', 'react-dom', /^frameable-core/],
   noExternal: [/^frameable-interactions/],
   esbuildPlugins: [keepClientSeparate],
   onSuccess: async () => {

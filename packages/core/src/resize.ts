@@ -1,5 +1,7 @@
 import { HANDLE_DIRECTION, aabb, flipped, resizeAround, rotateVector } from './geometry';
 import { unshearVector } from './shear';
+import { SIDES, sizeThatFits } from './fit';
+import type { Edges, Size } from './fit';
 import type { Frame, Handle, Point } from './types';
 
 export type ResizeOptions = {
@@ -16,16 +18,28 @@ export type ResizeOptions = {
   flip?: boolean;
 };
 
-type Size = { width: number; height: number };
-
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-const SIDES = [0, 1, 2, 3] as const;
-
-function outwardEdges(box: Frame): readonly [number, number, number, number] {
+function outwardEdges(box: Frame): Edges {
   return [-box.x, -box.y, box.x + box.width, box.y + box.height];
+}
+
+function roomAround(frame: Frame, bounds: Frame): Edges {
+  const area = aabb(bounds);
+  const own = outwardEdges(aabb({ ...frame, x: 0, y: 0 }));
+  const [left, top, right, bottom] = outwardEdges({
+    ...area,
+    x: area.x - frame.x,
+    y: area.y - frame.y,
+  });
+  return [
+    Math.max(left, own[0]),
+    Math.max(top, own[1]),
+    Math.max(right, own[2]),
+    Math.max(bottom, own[3]),
+  ];
 }
 
 export function resize(frame: Frame, options: ResizeOptions): Frame {
@@ -52,8 +66,12 @@ export function resize(frame: Frame, options: ResizeOptions): Frame {
 
   if (keepRatio) {
     const followsWidth = hy === 0 || (hx !== 0 && Math.abs(widthChange) >= Math.abs(heightChange));
-    if (widthChange * heightChange < 0 && !acrossX && !acrossY) {
-      if (followsWidth) width += heightChange * Math.max(frame.width, 1);
+    const isFlat = frame.width < 1 || frame.height < 1;
+    if (widthChange * heightChange < 0 && !(options.flip && isFlat)) {
+      if (options.flip) {
+        width *= Math.abs(1 + heightChange);
+        height *= Math.abs(1 + widthChange);
+      } else if (followsWidth) width += heightChange * Math.max(frame.width, 1);
       else height += widthChange * Math.max(frame.height, 1);
     }
     if (followsWidth) height = width / ratio;
@@ -71,8 +89,8 @@ export function resize(frame: Frame, options: ResizeOptions): Frame {
   const anchor = options.fromCenter ? ([0, 0] as const) : ([-hx, -hy] as const);
   const signX = acrossX ? -1 : 1;
   const signY = acrossY ? -1 : 1;
-  const place = (size: Size): Frame => {
-    const signed = resizeAround(frame, anchor, size.width * signX, size.height * signY);
+  const placeFrom = (origin: Frame, size: Size): Frame => {
+    const signed = resizeAround(origin, anchor, size.width * signX, size.height * signY);
     return {
       ...flipped(signed, acrossX, acrossY),
       x: acrossX ? signed.x - size.width : signed.x,
@@ -81,47 +99,23 @@ export function resize(frame: Frame, options: ResizeOptions): Frame {
       height: size.height,
     };
   };
-  const { bounds } = options;
-  if (!bounds) return place({ width, height });
+  const place = (size: Size) => placeFrom(frame, size);
+  if (!options.bounds) return place({ width, height });
 
-  const boundsEdges = outwardEdges(bounds);
-  const initialEdges = outwardEdges(aabb(frame));
-  const growInside = (from: Size, to: Size): Size => {
-    const start = outwardEdges(aabb(place(from)));
-    const end = outwardEdges(aabb(place(to)));
-    let excess = 0;
-    for (const side of SIDES) {
-      const growth = end[side] - start[side];
-      const room = Math.max(Math.max(boundsEdges[side], initialEdges[side]) - start[side], 0);
-      if (growth > room + 1e-10) excess = Math.max(excess, (growth - room) / growth);
-    }
-    return {
-      width: to.width - (to.width - from.width) * excess,
-      height: to.height - (to.height - from.height) * excess,
-    };
-  };
-
-  const placeInside = (): Frame => {
-    if (keepRatio) {
-      const smallest = Math.min(1, Math.max(minWidth / width || 0, minHeight / height || 0));
-      return place(
-        growInside({ width: width * smallest, height: height * smallest }, { width, height })
-      );
-    }
-    const start = {
-      width: acrossX ? minWidth : Math.min(width, clamp(frame.width, minWidth, maxWidth)),
-      height: acrossY ? minHeight : Math.min(height, clamp(frame.height, minHeight, maxHeight)),
-    };
-    const both = growInside(start, { width, height });
-    const wider = growInside(both, { width, height: both.height });
-    return place(growInside(wider, { width: wider.width, height }));
-  };
-
-  const placed = placeInside();
+  const atOrigin = { ...frame, x: 0, y: 0 };
+  const edgesAt = (size: Size) => outwardEdges(aabb(placeFrom(atOrigin, size)));
+  const room = roomAround(frame, options.bounds);
+  const smallestScale = Math.min(1, Math.max(minWidth / width || 0, minHeight / height || 0));
+  const smallest = keepRatio
+    ? { width: width * smallestScale, height: height * smallestScale }
+    : {
+        width: hx === 0 ? width : Math.min(minWidth, width),
+        height: hy === 0 ? height : Math.min(minHeight, height),
+      };
+  const size = sizeThatFits({ wanted: { width, height }, smallest, keepRatio, room, edgesAt });
+  const placed = place(size);
   if (!acrossX && !acrossY) return placed;
-  const edges = outwardEdges(aabb(placed));
-  const fits = SIDES.every(
-    side => edges[side] <= Math.max(boundsEdges[side], initialEdges[side]) + 1e-6
-  );
+  const edges = edgesAt(size);
+  const fits = SIDES.every(side => edges[side] <= room[side] + 1e-6);
   return fits ? placed : resize(frame, { ...options, flip: false });
 }

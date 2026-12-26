@@ -325,7 +325,7 @@ export function snapToRotation(
       const toParallel = turn - Math.round(turn / 90) * 90;
       if (Math.abs(toParallel) < Math.abs(nearestTurn)) nearestTurn = toParallel;
     }
-    if (Math.abs(nearestTurn) > threshold) return null;
+    if (nearestTurn === Infinity || Math.abs(nearestTurn) > threshold) return null;
     const rotation = normalizeAngle(candidate.rotation + nearestTurn);
     return { frame: { ...candidate, rotation }, guides: [] };
   };

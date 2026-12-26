@@ -80,14 +80,18 @@ const touch = (type: 'Down' | 'Move' | 'Up', pointerId: number, clientX: number)
   act(() => void vi.advanceTimersToNextFrame());
 };
 
-it('undoes a drag, a held key and an arrangement', () => {
+const nextTask = () => act(() => new Promise<void>(resolve => setTimeout(resolve)));
+
+it('undoes a drag, a held key and an arrangement', async () => {
   touch('Down', 1, 0);
   touch('Move', 1, 40);
   touch('Up', 1, 40);
+  await nextTask();
   const box = screen.getByTestId('box');
   fireEvent.keyDown(box, { key: 'ArrowRight' });
   fireEvent.keyDown(box, { key: 'ArrowRight', repeat: true });
   fireEvent.keyUp(box, { key: 'ArrowRight' });
+  await nextTask();
   act(() => rendered.group.arrange(all => all.map(frame => ({ ...frame, x: 7 }))));
   expect(frames()).toEqual([7, 7]);
   act(() => rendered.history.undo());

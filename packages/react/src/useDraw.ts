@@ -4,10 +4,11 @@ import { IDLE_DRAW, createDrawController } from 'frameable-interactions';
 import type { DrawConstraints, SurfaceHandle } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, PointerEvent, RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
 import { mergeProps } from './mergeProps';
-import type { MergedProps, UserProps } from './mergeProps';
+import type { MergedProps, NoProps, UserProps } from './mergeProps';
 
 export type { DrawConstraints } from 'frameable-interactions';
 
@@ -35,7 +36,9 @@ export type UseDrawResult = {
   frame: Frame | null;
   guides: Guide[];
   cancel: () => void;
-  getDrawProps: <P extends UserProps>(userProps?: P) => MergedProps<P, DrawProps>;
+  getDrawProps: <P extends object = NoProps>(
+    userProps?: P & UserProps
+  ) => MergedProps<P, DrawProps>;
 };
 
 export function useDraw(options: UseDrawOptions): UseDrawResult {
@@ -47,6 +50,7 @@ export function useDraw(options: UseDrawOptions): UseDrawResult {
       options: () => latest.current,
       surface: () => latest.current.surface?.current ?? contextSurface,
       setState,
+      batch: flushSync,
     })
   );
   const { cancel } = controller;
@@ -55,7 +59,7 @@ export function useDraw(options: UseDrawOptions): UseDrawResult {
   useEffect(() => cancel, [disabled, cancel]);
 
   const getDrawProps = useCallback(
-    <P extends UserProps>(userProps?: P) =>
+    <P extends object = NoProps>(userProps?: P & UserProps) =>
       mergeProps<P, DrawProps>(userProps, {
         onPointerDownCapture: controller.pointerDownCapture,
         onPointerMove: controller.pointerMove,

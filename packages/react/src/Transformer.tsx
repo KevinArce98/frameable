@@ -2,10 +2,11 @@
 import { HANDLES, SKEW_HANDLES, handleCursor, toStyle } from 'frameable-core';
 import type { Frame, Guide, Handle } from 'frameable-core';
 import { EMPTY_FRAME, roomForHandles } from 'frameable-interactions';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 import { useFrame } from './useFrame';
 import type { FrameController, UseFrameOptions } from './useFrame';
+import { useLatest } from './useLatest';
 
 type RootAttributes = Omit<
   HTMLAttributes<HTMLDivElement>,
@@ -157,29 +158,38 @@ function splitProps<P extends FrameOptionProps>({
   return { frameOptions, attributes };
 }
 
+function useGuidesReport(guides: Guide[], onGuidesChange: StandaloneProps['onGuidesChange']) {
+  const latest = useLatest(onGuidesChange);
+  const reported = useRef<Guide[]>([]);
+  const report = useCallback(
+    (next: Guide[]) => {
+      if (next.length === 0 && reported.current.length === 0) return;
+      reported.current = next;
+      latest.current?.(next);
+    },
+    [latest]
+  );
+  useEffect(() => report(guides), [guides, report]);
+  useEffect(() => () => report([]), [report]);
+}
+
 function StandaloneTransformer({
   frame,
   onGuidesChange,
+  onChange,
   chrome,
   ...frameOptions
 }: Omit<StandaloneProps, 'controller'> & { chrome: TransformerChrome }) {
+  const latestFrame = useLatest(frame);
   const result = useFrame({
     ...frameOptions,
     frame: frame ?? EMPTY_FRAME,
     disabled: frameOptions.disabled || frame === null,
-  });
-  const { guides } = result;
-
-  useEffect(() => {
-    onGuidesChange?.(guides);
-  }, [guides, onGuidesChange]);
-
-  useEffect(
-    () => () => {
-      onGuidesChange?.([]);
+    onChange: next => {
+      if (latestFrame.current !== null) onChange(next);
     },
-    [onGuidesChange]
-  );
+  });
+  useGuidesReport(result.guides, onGuidesChange);
 
   return <TransformerView controller={{ ...result, frame }} {...chrome} />;
 }

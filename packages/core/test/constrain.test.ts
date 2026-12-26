@@ -60,6 +60,29 @@ describe('constrain', () => {
     expect(constrain(frame, changes, { operations: [] })).toEqual(frame);
   });
 
+  it('measures a new size at the new angle', () => {
+    const upright = { x: 30, y: 60, width: 60, height: 50, rotation: 90 };
+    const room = { x: 0, y: 0, width: 130, height: 390, rotation: 0 };
+    expect(constrain(upright, { height: 240, rotation: 0 }, { bounds: room })).toMatchObject({
+      width: 60,
+      height: 240,
+      rotation: 0,
+    });
+  });
+
+  it('grows both sides of a turned frame as far as they fit', () => {
+    const upright = { x: 20, y: -40, width: 30, height: 30, rotation: 90 };
+    const room = { x: 0, y: 0, width: 280, height: 80, rotation: 0 };
+    const grown = constrain(upright, { width: 120, height: 350 }, { bounds: room });
+    expect(grown.width).toBeCloseTo(80);
+    expect(grown.height).toBeCloseTo(280);
+  });
+
+  it('leaves the side that did not change alone', () => {
+    const tilted = { x: 100, y: 60, width: 80, height: 60, rotation: 30 };
+    expect(constrain(tilted, { width: 900 }, { bounds }).height).toBe(60);
+  });
+
   it('keeps every random frame inside the limits', () => {
     let state = 7;
     const random = (min: number, max: number) => {

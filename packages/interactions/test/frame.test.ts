@@ -239,9 +239,11 @@ describe('transform', () => {
     controller.transform({ x: start.x });
     expect(onTransaction).not.toHaveBeenCalled();
     pointer(element, 'down', 0, 0);
+    pointer(element, 'move', 9, 0);
+    onTransaction.mockClear();
     controller.transform({ x: 90 });
-    pointer(element, 'up', 0, 0);
     expect(onTransaction).not.toHaveBeenCalled();
+    controller.cancel();
     const locked = setup({ disabled: true });
     locked.controller.transform({ x: 90 });
     expect(locked.frame()).toEqual(start);

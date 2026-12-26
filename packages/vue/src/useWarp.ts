@@ -40,9 +40,15 @@ export type UseWarpResult = {
   getCornerProps: (corner: Corner) => CornerProps;
 };
 
+function copyOf(warp: Warp = {}): Warp {
+  return Object.fromEntries(
+    Object.entries(warp).map(([corner, offset]) => [corner, { ...offset }])
+  );
+}
+
 export function useWarp(options: UseWarpOptions): UseWarpResult {
   const frame = computed(() => ({ ...toValue(options.frame) }));
-  const warp = computed(() => ({ ...toValue(options.warp) }));
+  const warp = computed(() => copyOf(toValue(options.warp)));
   const transaction = shallowRef<WarpTransaction | null>(null);
   const { pointerDown, keyDown, cancel } = createWarpController({
     options: () => ({

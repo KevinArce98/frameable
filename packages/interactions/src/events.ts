@@ -1,4 +1,6 @@
 import type { Modifiers, Point } from 'frameable-core';
+import { elementsInside, matchesAny } from './dom';
+import type { EventOrigin } from './dom';
 
 type ModifierKeys = {
   readonly shiftKey: boolean;
@@ -7,10 +9,7 @@ type ModifierKeys = {
   readonly ctrlKey: boolean;
 };
 
-export type FocusInput = {
-  readonly target: EventTarget | null;
-  readonly currentTarget: EventTarget | null;
-};
+export type FocusInput = EventOrigin;
 
 export type KeyInput = FocusInput &
   ModifierKeys & {
@@ -36,6 +35,10 @@ export type PointerInput = FocusInput &
 
 export const INTERACTIVE =
   'input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [data-frameable-ignore]';
+
+const PRESSABLE = 'button, a';
+
+export const EDITABLE = '[contenteditable]:not([contenteditable="false"])';
 
 export const ITEM_ATTRIBUTE = 'data-frameable-item';
 
@@ -74,7 +77,7 @@ function opensContextMenu({ pointerType, ctrlKey }: PointerInput): boolean {
 }
 
 export function isMainPress(event: PointerInput): boolean {
-  return event.button === 0 && !opensContextMenu(event);
+  return event.button === 0 && !event.defaultPrevented && !opensContextMenu(event);
 }
 
 export function isHovering({ pointerType, buttons }: PointerInput): boolean {
@@ -85,11 +88,10 @@ export function startsOnInteractive(
   event: FocusInput,
   selector: string | false = INTERACTIVE
 ): boolean {
-  const target = event.target as Element;
-  const currentTarget = event.currentTarget as Element;
-  if (!selector || target === currentTarget) return false;
-  const match = target.closest(selector);
-  return match !== null && (match === currentTarget || !match.contains(currentTarget));
+  const host = event.currentTarget as Element;
+  if (!selector || event.target === host) return false;
+  const holdsContent = host.matches(selector) && !host.matches(PRESSABLE);
+  return holdsContent || matchesAny(elementsInside(event), selector);
 }
 
 export function tryCapture(element: Element, pointerId: number): void {

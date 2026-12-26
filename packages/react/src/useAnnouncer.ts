@@ -5,7 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useLatest } from './useLatest';
 import { mergeProps } from './mergeProps';
-import type { MergedProps, UserProps } from './mergeProps';
+import type { MergedProps, NoProps, UserProps } from './mergeProps';
 
 export type UseAnnouncerOptions = {
   format?: (transaction: AnyTransaction) => string | null;
@@ -22,7 +22,9 @@ export type LiveRegionProps = {
 export type UseAnnouncerResult = {
   announce: (message: string) => void;
   onTransaction: (transaction: AnyTransaction) => void;
-  getLiveRegionProps: <P extends UserProps>(userProps?: P) => MergedProps<P, LiveRegionProps>;
+  getLiveRegionProps: <P extends object = NoProps>(
+    userProps?: P & UserProps
+  ) => MergedProps<P, LiveRegionProps>;
 };
 
 export function useAnnouncer(options: UseAnnouncerOptions = {}): UseAnnouncerResult {
@@ -44,7 +46,7 @@ export function useAnnouncer(options: UseAnnouncerOptions = {}): UseAnnouncerRes
   );
 
   const getLiveRegionProps = useCallback(
-    <P extends UserProps>(userProps?: P) =>
+    <P extends object = NoProps>(userProps?: P & UserProps) =>
       mergeProps<P, LiveRegionProps>(userProps, {
         role: 'status',
         'aria-live': 'polite',

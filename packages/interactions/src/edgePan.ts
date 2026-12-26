@@ -1,7 +1,15 @@
-import type { Axis, Point } from 'frameable-core';
+import type { Axis, Matrix, Point } from 'frameable-core';
+import { onNextFrame } from './batch';
+import type { Batch } from './batch';
+import { viewOf } from './dom';
 import type { SurfaceHandle } from './surface';
 
-export type EdgeDrag = { start: Point; client: () => Point };
+export type EdgeDrag = {
+  start: Point;
+  client: () => Point;
+  follow: (matrix: Matrix) => void;
+  batch?: Batch | undefined;
+};
 
 export type EdgePanner = (drag: EdgeDrag) => () => void;
 
@@ -25,20 +33,26 @@ export function startEdgePan(surface: SurfaceHandle, drag: EdgeDrag): () => void
   if (!element) return () => undefined;
   const panner = panners.get(element);
   if (panner) return panner(drag);
-  return surface.autoScrolls?.() === false ? () => undefined : scrollAtEdges(element, drag);
+  return surface.autoScrolls?.() === false
+    ? () => undefined
+    : scrollAtEdges(element, drag, () => drag.follow(surface.getMatrix()));
 }
 
-export function everyFrame(step: (seconds: number) => void): () => void {
+export function everyFrame(
+  view: Window,
+  step: (seconds: number) => void,
+  batch?: Batch
+): () => void {
   let raf = 0;
   let previous = 0;
   const tick = (now: number) => {
-    raf = requestAnimationFrame(tick);
+    raf = onNextFrame(view, tick, batch);
     const elapsed = Math.min(now - (previous || now), MAX_FRAME_MS);
     previous = now;
     step(elapsed / 1000);
   };
-  raf = requestAnimationFrame(tick);
-  return () => cancelAnimationFrame(raf);
+  raf = onNextFrame(view, tick, batch);
+  return () => view.cancelAnimationFrame(raf);
 }
 
 type Scroller = { element: Element; limit: number; pullOf: (margin: number) => Point };
@@ -49,7 +63,7 @@ function scrollersAround(element: Element, axis: Axis, drag: EdgeDrag): Scroller
     const { overflowX, overflowY } = getComputedStyle(node);
     const overflow = axis === 'x' ? overflowX : overflowY;
     const scrolls =
-      node === document.scrollingElement
+      node === node.ownerDocument.scrollingElement
         ? !/hidden|clip/.test(overflow)
         : /auto|scroll/.test(overflow);
     const limit =
@@ -60,14 +74,14 @@ function scrollersAround(element: Element, axis: Axis, drag: EdgeDrag): Scroller
   return scrollers;
 }
 
-function scrollAtEdges(surface: Element, drag: EdgeDrag): () => void {
+function scrollAtEdges(surface: Element, drag: EdgeDrag, onScroll: () => void): () => void {
   const scrollers = {
     x: scrollersAround(surface, 'x', drag),
     y: scrollersAround(surface, 'y', drag),
   };
   if (scrollers.x.length + scrollers.y.length === 0) return () => undefined;
 
-  const scrollFirstWithRoom = (axis: Axis, seconds: number) => {
+  const scrollFirstWithRoom = (axis: Axis, seconds: number): boolean => {
     const side = axis === 'x' ? 'scrollLeft' : 'scrollTop';
     for (const { element, limit, pullOf } of scrollers[axis]) {
       const pull = pullOf(EDGE_MARGIN)[axis];
@@ -76,26 +90,35 @@ function scrollAtEdges(surface: Element, drag: EdgeDrag): () => void {
       const before = element[side];
       const next = Math.min(limit, Math.max(-limit, before - Math.sign(pull) * pixels));
       element.scrollTo({ [axis === 'x' ? 'left' : 'top']: next, behavior: 'instant' });
-      if (element[side] !== before) return;
+      if (element[side] !== before) return true;
     }
+    return false;
   };
-  return everyFrame(seconds => {
-    scrollFirstWithRoom('x', seconds);
-    scrollFirstWithRoom('y', seconds);
-  });
+  return everyFrame(
+    viewOf(surface),
+    seconds => {
+      const hasScrolled = [scrollFirstWithRoom('x', seconds), scrollFirstWithRoom('y', seconds)];
+      if (hasScrolled.includes(true)) onScroll();
+    },
+    drag.batch
+  );
 }
 
 function distancesToEdges({ x, y }: Point, element: Element): Edges {
   const rect = element.getBoundingClientRect();
+  const { innerWidth, innerHeight } = viewOf(element);
   return {
     left: x - Math.max(rect.left, 0),
     top: y - Math.max(rect.top, 0),
-    right: Math.min(rect.right, window.innerWidth) - x,
-    bottom: Math.min(rect.bottom, window.innerHeight) - y,
+    right: Math.min(rect.right, innerWidth) - x,
+    bottom: Math.min(rect.bottom, innerHeight) - y,
   };
 }
 
-export function createEdgePull(element: Element, { start, client }: EdgeDrag) {
+export function createEdgePull(
+  element: Element,
+  { start, client }: Pick<EdgeDrag, 'start' | 'client'>
+) {
   const farthest = distancesToEdges(start, element);
   return (margin: number): Point => {
     const distances = distancesToEdges(client(), element);

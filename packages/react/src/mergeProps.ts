@@ -2,6 +2,8 @@ import type { HTMLAttributes } from 'react';
 
 export type UserProps = HTMLAttributes<Element>;
 
+export type NoProps = Record<never, never>;
+
 export type MergedProps<P, Own> = Omit<P, keyof Own> & Own;
 
 type Handler = (event: unknown) => void;
@@ -11,15 +13,17 @@ const isHandler = (value: unknown): value is Handler => typeof value === 'functi
 function mergeValue(name: string, theirs: unknown, own: unknown): unknown {
   if (own === undefined || theirs === undefined) return theirs ?? own;
   if (name === 'style') return { ...(theirs as object), ...(own as object) };
-  if (isHandler(theirs) && isHandler(own))
+  if (isHandler(own)) {
+    if (!isHandler(theirs)) return own;
     return (event: unknown) => {
       theirs(event);
       own(event);
     };
+  }
   return name.startsWith('data-frameable') ? own : theirs;
 }
 
-export function mergeProps<P extends UserProps, Own extends object>(
+export function mergeProps<P extends object, Own extends object>(
   userProps: P | undefined,
   own: Own
 ): MergedProps<P, Own> {

@@ -32,8 +32,12 @@ import type {
   TransactionPhase,
   TransactionSource,
 } from 'frameable-core';
+import { onNextFrame } from './batch';
+import { swallowClickAfter } from './clicks';
+import { focusQuietly, viewOf } from './dom';
 import { startEdgePan } from './edgePan';
 import {
+  EDITABLE,
   KEYS_ATTRIBUTE,
   NO_MODIFIERS,
   clientPoint,
@@ -51,6 +55,7 @@ import type { FocusInput, KeyInput, PointerInput } from './events';
 import { planGlide, startGlide } from './inertia';
 import type { Inertia } from './inertia';
 import { createPendingWrite } from './pendingWrite';
+import { evenIfItThrows } from './evenIfItThrows';
 import { claimPointer } from './pointerClaims';
 import { followStrayPointer } from './strayPointer';
 import { crossAxisOf, sameGuides, snapWithin, thresholdIn } from './snapping';
@@ -87,7 +92,7 @@ export type Transform = (changes: Partial<Frame>, options?: TransformOptions) =>
 export type FrameState = { transaction: Transaction | null; guides: Guide[] };
 
 export type FrameInteractions = {
-  pointerDown: (kind: Operation, event: PointerInput, handle?: Handle, start?: Point) => void;
+  pointerDown: (kind: Operation, event: PointerInput, handle?: Handle, start?: Point) => boolean;
   pointerMove: (event: PointerInput) => void;
   pointerUp: (event: PointerInput) => void;
   pointerCancel: (event: PointerInput) => void;
@@ -106,7 +111,7 @@ type SessionBase = {
   modifiers: Modifiers;
 };
 
-type SessionProgress = { isOpen: boolean; written: Frame };
+type SessionProgress = { view: Window; isOpen: boolean; written: Frame };
 
 type PointerSession = SessionBase &
   SessionProgress & {
@@ -169,9 +174,11 @@ function keyboardSession(
   kind: Operation,
   frame: Frame,
   modifiers: Modifiers,
+  view: Window,
   heldKey: string | null = null
 ): KeyboardSession {
   return {
+    view,
     id: nextTransactionId(),
     kind,
     source: 'keyboard',
@@ -328,14 +335,16 @@ export function createFrameController({
   options,
   surface,
   setState,
+  batch,
 }: Host<FrameOptions, FrameState>): FrameInteractions {
   let session: Session | null = null;
+  let isClosing = false;
   let { guides, transaction: reported } = IDLE_FRAME;
-  const pendingWrite = createPendingWrite<FrameOptions, Frame>();
+  const pendingWrite = createPendingWrite<Frame, Frame>();
 
   const write = (frame: Frame) => {
     const target = options();
-    pendingWrite.remember(target, frame);
+    pendingWrite.remember(target.frame, frame);
     target.onChange(frame);
   };
 
@@ -343,11 +352,11 @@ export function createFrameController({
     const target = options();
     if (session?.source === 'keyboard' && session.renderedFrame === target.frame)
       return session.frame;
-    return pendingWrite.read(target) ?? target.frame;
+    return pendingWrite.read(target.frame) ?? target.frame;
   };
 
   const report = (transaction: Transaction | null, nextGuides = guides) => {
-    guides = nextGuides;
+    guides = sameGuides(nextGuides, guides) ? guides : nextGuides;
     reported = transaction;
     setState({ transaction, guides });
   };
@@ -372,8 +381,8 @@ export function createFrameController({
 
   const listen = (s: Session) => {
     session = s;
-    window.addEventListener('keydown', onWindowKey);
-    window.addEventListener('keyup', onWindowKey);
+    s.view.addEventListener('keydown', onWindowKey);
+    s.view.addEventListener('keyup', onWindowKey);
   };
 
   const begin = (s: Session) => {
@@ -391,6 +400,7 @@ export function createFrameController({
   const flush = () => {
     const s = session;
     if (s?.source !== 'pointer' || !s.point) return;
+    if (s.raf) s.view.cancelAnimationFrame(s.raf);
     s.raf = 0;
     const result = resultAt(s, s.point, options());
     const transaction = pointerTransaction(s, 'update', result.frame);
@@ -408,17 +418,17 @@ export function createFrameController({
   };
 
   const schedule = (s: PointerSession) => {
-    if (s.point && !s.raf) s.raf = requestAnimationFrame(flush);
+    if (s.point && !s.raf) s.raf = onNextFrame(s.view, flush, batch);
   };
 
   const finish = (phase: 'end' | 'cancel') => {
     const s = session;
     if (!s) return;
     session = null;
-    window.removeEventListener('keydown', onWindowKey);
-    window.removeEventListener('keyup', onWindowKey);
+    s.view.removeEventListener('keydown', onWindowKey);
+    s.view.removeEventListener('keyup', onWindowKey);
     if (s.source === 'pointer') {
-      if (s.raf) cancelAnimationFrame(s.raf);
+      if (s.raf) s.view.cancelAnimationFrame(s.raf);
       s.stopEdgePan();
       s.stopFollowing();
       s.releaseClaim();
@@ -431,12 +441,22 @@ export function createFrameController({
     if (phase === 'end' && s.source === 'keyboard') frame = s.frame;
     if (phase === 'end' && s.source === 'pointer' && s.point)
       frame = resultAt(s, s.point, options()).frame;
-    if (!framesEqual(frame, s.written)) write(frame);
-    report(null, []);
-    const transaction =
-      s.source === 'pointer' ? pointerTransaction(s, phase, frame) : transactionOf(s, phase, frame);
-    if (transaction.duplicate) options().onDuplicate?.(transaction);
-    emit(transaction);
+    const settle = () => {
+      isClosing = true;
+      if (!framesEqual(frame, s.written)) write(frame);
+    };
+    evenIfItThrows(settle, () => {
+      isClosing = false;
+      report(null, []);
+      const transaction =
+        s.source === 'pointer'
+          ? pointerTransaction(s, phase, frame)
+          : transactionOf(s, phase, frame);
+      const duplicate = () => {
+        if (transaction.duplicate) options().onDuplicate?.(transaction);
+      };
+      evenIfItThrows(duplicate, () => emit(transaction));
+    });
   };
 
   const isGliding = () => session?.source === 'pointer' && session.stopGlide !== null;
@@ -453,9 +473,11 @@ export function createFrameController({
       resultAt(s, { x: point.x + x, y: point.y + y }, options()).frame;
     const resting = frameAt(path.offset);
     if (framesEqual(frameAt({ x: 0, y: 0 }), resting)) return false;
-    if (s.raf) cancelAnimationFrame(s.raf);
+    if (s.raf) s.view.cancelAnimationFrame(s.raf);
     s.stopEdgePan();
     s.stopGlide = startGlide(path, {
+      view: s.view,
+      batch,
       onStep: (offset, isLast) => {
         s.point = { x: point.x + offset.x, y: point.y + offset.y };
         if (isLast || framesEqual(frameAt(offset), resting)) finish('end');
@@ -486,13 +508,22 @@ export function createFrameController({
     schedule(s);
   };
 
+  const moveUnderPointer = (s: PointerSession, matrix: Matrix) => {
+    s.matrix = matrix;
+    if (s.point && !s.stopGlide) s.point = screenToSurface(s.lastScreen, matrix);
+  };
+
   const followSurface = () => {
     const s = session;
     if (s?.source !== 'pointer') return;
-    s.matrix = s.surface.getMatrix();
-    if (s.stopGlide) return;
-    if (s.point) s.point = screenToSurface(s.lastScreen, s.matrix);
-    schedule(s);
+    moveUnderPointer(s, s.surface.getMatrix());
+    if (!s.stopGlide) schedule(s);
+  };
+
+  const followPan = (s: PointerSession) => (matrix: Matrix) => {
+    if (session !== s) return;
+    moveUnderPointer(s, matrix);
+    flush();
   };
 
   const pointerDown = (
@@ -500,13 +531,13 @@ export function createFrameController({
     event: PointerInput,
     handle?: Handle,
     pressedAt?: Point
-  ) => {
+  ): boolean => {
     const { disabled, constraints, interactiveSelector } = options();
     const live = session;
-    if (live?.source === 'pointer' && (live.stopGlide || !event.isPrimary)) return;
-    if (disabled || !isMainPress(event) || !allowed(constraints, kind)) return;
-    if (startsOutside(event)) return;
-    if (kind === 'move' && startsOnInteractive(event, interactiveSelector)) return;
+    if (live?.source === 'pointer' && (live.stopGlide || !event.isPrimary)) return false;
+    if (disabled || !isMainPress(event) || !allowed(constraints, kind)) return false;
+    if (startsOutside(event)) return false;
+    if (kind === 'move' && startsOnInteractive(event, interactiveSelector)) return false;
     event.preventDefault();
     event.stopPropagation();
     const target = event.currentTarget as Element;
@@ -521,9 +552,9 @@ export function createFrameController({
     tryCapture(target, pointerId);
     const focusTarget =
       kind === 'move' ? target : target.closest(`[${KEYS_ATTRIBUTE}], [data-frameable="move"]`);
-    if (focusTarget instanceof HTMLElement && focusTarget.tabIndex >= 0)
-      focusTarget.focus({ preventScroll: true });
+    focusQuietly(focusTarget);
     listen({
+      view: viewOf(target),
       id: nextTransactionId(),
       kind,
       source: 'pointer',
@@ -557,6 +588,13 @@ export function createFrameController({
       }),
       unsubscribe: currentSurface.subscribe(followSurface),
     });
+    return true;
+  };
+
+  const startFromLatestFrame = (s: PointerSession) => {
+    s.initial = startingFrame(s.kind, latestFrame(), options().constraints);
+    s.written = s.initial;
+    s.startAngle = pointerAngle(center(s.initial), s.start);
   };
 
   const track = (event: PointerInput): PointerSession | null => {
@@ -572,7 +610,14 @@ export function createFrameController({
       s.point = screenToSurface(s.lastScreen, s.matrix);
     if (!wasIdle || !s.point) return s;
     if (s.kind !== 'rotate')
-      s.stopEdgePan = startEdgePan(s.surface, { start: s.startScreen, client: () => s.lastScreen });
+      s.stopEdgePan = startEdgePan(s.surface, {
+        start: s.startScreen,
+        client: () => s.lastScreen,
+        follow: followPan(s),
+        batch,
+      });
+    swallowClickAfter(event, s.target);
+    startFromLatestFrame(s);
     begin(s);
     return session === s ? s : null;
   };
@@ -607,14 +652,14 @@ export function createFrameController({
   const transform: Transform = (changes, { constrain: isConstrained = false } = {}) => {
     const live = session;
     const { disabled, constraints } = options();
-    if (disabled || live?.source === 'pointer') return;
+    if (disabled || isClosing || (live?.source === 'pointer' && live.isOpen)) return;
     const current = latestFrame();
     const initial = withOptionalFieldsOf({ ...current, ...changes }, current);
     const frame = isConstrained
       ? constrain(initial, changes, constraints)
       : { ...initial, ...changes };
     if (framesEqual(initial, frame)) return;
-    if (live) finish('end');
+    if (live?.source === 'keyboard') finish('end');
     const kind = kindOfChange(frameDelta(initial, frame));
     changeAtOnce(
       { id: nextTransactionId(), kind, source: 'programmatic', initial, modifiers: NO_MODIFIERS },
@@ -622,10 +667,16 @@ export function createFrameController({
     );
   };
 
-  const changeFromKeyboard = (key: string, kind: Operation, next: Frame, modifiers: Modifiers) => {
+  const changeFromKeyboard = (
+    { key, currentTarget }: KeyInput,
+    kind: Operation,
+    next: Frame,
+    modifiers: Modifiers
+  ) => {
     const current = latestFrame();
     if (framesEqual(current, next)) return;
-    if (!session) open(keyboardSession(kind, current, modifiers, key));
+    if (!session)
+      open(keyboardSession(kind, current, modifiers, viewOf(currentTarget as Element), key));
     const live = session;
     if (live?.source !== 'keyboard') return;
     const s = {
@@ -645,7 +696,8 @@ export function createFrameController({
   };
 
   const keyDown = (event: KeyInput) => {
-    if (event.target !== event.currentTarget) return;
+    const host = event.currentTarget as Element;
+    if (event.defaultPrevented || event.target !== host || host.matches(EDITABLE)) return;
     const {
       disabled,
       constraints,
@@ -666,7 +718,7 @@ export function createFrameController({
       if (live) {
         session = { ...live, modifiers };
         finish('end');
-      } else open(keyboardSession(kind, latestFrame(), modifiers));
+      } else open(keyboardSession(kind, latestFrame(), modifiers, viewOf(host)));
       return;
     }
     if (live && event.key === 'Escape') {
@@ -697,7 +749,7 @@ export function createFrameController({
             NO_MODIFIERS
           )
         : applyBounds(move(frame, arrow, { axis: constraints?.axis }), constraints?.bounds);
-      changeFromKeyboard(event.key, kind, next, modifiers);
+      changeFromKeyboard(event, kind, next, modifiers);
       return;
     }
     const direction = ROTATION_KEYS[event.key];
@@ -710,7 +762,7 @@ export function createFrameController({
           ? nextMultiple(frame.rotation, rotationStep, direction)
           : frame.rotation + direction * (largeStep ? largeAngle : angle);
       changeFromKeyboard(
-        event.key,
+        event,
         'rotate',
         rotateWithin(frame, to, constraints, rotationStep),
         modifiers

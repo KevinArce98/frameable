@@ -56,11 +56,12 @@ export function pinch(
       scaleLimit(constraints.maxHeight, frame.height, Infinity)
     );
     if (bounds && fitsInside(frame, bounds)) {
+      const area = aabb(bounds);
       const box = aabb({ ...frame, rotation });
       largest = Math.min(
         largest,
-        scaleLimit(bounds.width, box.width, Infinity),
-        scaleLimit(bounds.height, box.height, Infinity)
+        scaleLimit(area.width, box.width, Infinity),
+        scaleLimit(area.height, box.height, Infinity)
       );
     }
     if (startDistance >= TOUCHING) scale = currentDistance / startDistance;

@@ -58,8 +58,13 @@ export type UseSortableResult<T> = {
 export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResult<T> {
   const { getFrame, getId, getLabel }: SortableOptionsBase<T> & { getId?: (item: T) => string } =
     options;
+  const originals = new WeakMap<SortableList<T>, SortableList<T>>();
   const lists = computed(() =>
-    toValue(options.lists).map(list => ({ ...list, items: [...list.items] }))
+    toValue(options.lists).map(list => {
+      const copy = { ...list, items: [...list.items] };
+      originals.set(copy, list);
+      return copy;
+    })
   );
   const transaction = shallowRef<SortTransaction<T> | null>(null);
   const { pointerDown, keyDown, blur, cancel } = createSortableController<T>({
@@ -68,7 +73,7 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
       getFrame,
       getId,
       getLabel,
-      onChange: options.onChange,
+      onChange: next => options.onChange(next.map(list => originals.get(list) ?? list)),
       onTransaction: options.onTransaction,
       dragThreshold: toValue(options.dragThreshold),
       disabled: toValue(options.disabled),

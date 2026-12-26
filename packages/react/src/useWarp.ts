@@ -5,10 +5,11 @@ import { CORNER_LABELS, createWarpController } from 'frameable-interactions';
 import type { SurfaceHandle, WarpTransaction } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
 import { mergeProps } from './mergeProps';
-import type { MergedProps, UserProps } from './mergeProps';
+import type { MergedProps, NoProps, UserProps } from './mergeProps';
 
 export type { WarpTransaction } from 'frameable-interactions';
 
@@ -41,9 +42,9 @@ export type UseWarpResult = {
   isActive: boolean;
   transaction: WarpTransaction | null;
   cancel: () => void;
-  getCornerProps: <P extends UserProps>(
+  getCornerProps: <P extends object = NoProps>(
     corner: Corner,
-    userProps?: P
+    userProps?: P & UserProps
   ) => MergedProps<P, CornerProps>;
 };
 
@@ -56,6 +57,7 @@ export function useWarp(options: UseWarpOptions): UseWarpResult {
       options: () => latest.current,
       surface: () => latest.current.surface?.current ?? contextSurface,
       setState: setTransaction,
+      batch: flushSync,
     })
   );
   const { cancel } = controller;
@@ -67,7 +69,7 @@ export function useWarp(options: UseWarpOptions): UseWarpResult {
   const corners = useMemo(() => warpedCorners(frame, warp), [frame, warp]);
 
   const getCornerProps = useCallback(
-    <P extends UserProps>(corner: Corner, userProps?: P) =>
+    <P extends object = NoProps>(corner: Corner, userProps?: P & UserProps) =>
       mergeProps<P, CornerProps>(userProps, {
         tabIndex: 0,
         role: 'group',

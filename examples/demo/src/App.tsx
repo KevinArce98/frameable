@@ -372,7 +372,7 @@ export function App() {
           <div className="zoom" role="group" aria-label="Viewport zoom">
             <button
               type="button"
-              className="btn btn--icon"
+              className="btn btn--icon zoom__step"
               onClick={() => stepZoom(-1)}
               aria-label="Zoom out"
             >
@@ -381,7 +381,7 @@ export function App() {
             <span className="zoom__value">{Math.round(zoom * 100)}%</span>
             <button
               type="button"
-              className="btn btn--icon"
+              className="btn btn--icon zoom__step"
               onClick={() => stepZoom(1)}
               aria-label="Zoom in"
             >

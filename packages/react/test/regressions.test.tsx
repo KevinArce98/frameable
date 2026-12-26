@@ -427,7 +427,7 @@ describe('useGroup', () => {
     expect(onTransaction.mock.calls[0]?.[0].members[0]?.initial).toMatchObject(fields);
   });
 
-  it('does not squeeze a group into the member that was being dragged', async () => {
+  it('puts back the member that was being dragged and pinches the group from there', async () => {
     const { element, list } = pinchBoard([
       { id: 'a', frame: { ...start, x: 100, y: 100 } },
       { id: 'b', frame: { ...start, x: 300, y: 300, width: 80, height: 20 } },
@@ -438,7 +438,7 @@ describe('useGroup', () => {
     fireEvent.pointerDown(element, touch(2, 170, 130));
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(list().map(({ frame }) => [frame.x, frame.y, frame.width, frame.height])).toEqual([
-      [130, 100, 40, 40],
+      [100, 100, 40, 40],
       [300, 300, 80, 20],
     ]);
   });

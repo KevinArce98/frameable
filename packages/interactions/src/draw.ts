@@ -1,5 +1,6 @@
 import { applyBounds, runSnappers, screenToSurface } from 'frameable-core';
 import type { Constraints, Frame, Guide } from 'frameable-core';
+import { elementsInside, matchesAny } from './dom';
 import {
   OWNED_ELEMENT,
   clientPoint,
@@ -36,13 +37,14 @@ export type DrawInteractions = {
 export const IDLE_DRAW: DrawState = { frame: null, guides: [] };
 
 function isOnControl(event: PointerInput, selector: string | false | undefined): boolean {
-  return startsOnInteractive(event, selector) && !(event.target as Element).closest(OWNED_ELEMENT);
+  return startsOnInteractive(event, selector) && !matchesAny(elementsInside(event), OWNED_ELEMENT);
 }
 
 export function createDrawController({
   options,
   surface,
   setState,
+  batch,
 }: Host<DrawOptions, DrawState>): DrawInteractions {
   let corner = EMPTY_FRAME;
   let drawn: Frame | null = null;
@@ -61,6 +63,7 @@ export function createDrawController({
         },
       }),
       surface,
+      batch,
       setState: ({ transaction, guides }) => {
         setState({ frame: transaction ? drawn : null, guides });
       },

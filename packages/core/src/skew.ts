@@ -1,4 +1,4 @@
-import { DEG, HANDLE_DIRECTION, corners, rotateVector } from './geometry';
+import { DEG, HANDLE_DIRECTION, aabb, corners, rotateVector } from './geometry';
 import type { Frame, Point } from './types';
 
 export type SkewHandle = 'n' | 'e' | 's' | 'w';
@@ -90,7 +90,7 @@ export function skew(frame: Frame, options: SkewOptions): Frame {
   const angle = angleOf(initialSlope + (direction * travel * factor) / size);
   const target = step > 0 ? Math.round(angle / step) * step : angle;
   const slope = clampSlope(slopeOf(target), otherSlope);
-  const share = bounds ? shareInside(frame, place(angleOf(slope)), bounds) : 1;
+  const share = bounds ? shareInside(frame, place(angleOf(slope)), aabb(bounds)) : 1;
   const reached = angleOf(initialSlope + (slope - initialSlope) * share);
   if (Math.abs(reached - target) < 1e-9) return place(target);
   return place(step > 0 ? stepBetween(initial, reached, step) : reached);

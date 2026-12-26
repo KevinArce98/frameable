@@ -10,8 +10,10 @@ import type {
   SortableList,
   TransactionPhase,
 } from 'frameable-core';
+import { focusQuietly, viewOf } from './dom';
 import { createDrag } from './drag';
 import type { DragState } from './drag';
+import { evenIfItThrows } from './evenIfItThrows';
 import {
   hasCommandKey,
   isMainPress,
@@ -50,6 +52,7 @@ type Session<T> = Pick<
   start: Frame;
   targets: SortTarget[];
   root: Document | ShadowRoot;
+  view: Window;
   namesakes: readonly Element[];
   modifiers: Modifiers;
   written: Frame | null;
@@ -114,6 +117,7 @@ export function createSortableController<T>({
   options,
   surface,
   setState: setTransaction,
+  batch,
 }: Host<SortableOptions<T>, SortTransaction<T> | null>): SortableInteractions<T> {
   let session: Session<T> | null = null;
   let isReordering = false;
@@ -149,6 +153,7 @@ export function createSortableController<T>({
       start: { ...getFrame(item) },
       targets: sortTargets(lists, getFrame),
       root,
+      view: viewOf(element),
       namesakes: elementsOf(root, itemId).filter(namesake => namesake !== element),
       modifiers: readModifiers(event),
       written: null,
@@ -195,9 +200,9 @@ export function createSortableController<T>({
   const elementOf = ({ root, itemId, namesakes }: Session<T>) =>
     elementsOf(root, itemId).find(candidate => !namesakes.includes(candidate));
 
-  const focusedIn = ({ root }: Session<T>): Element | null => {
+  const focusedIn = ({ root, view }: Session<T>): Element | null => {
     const { activeElement } = root;
-    return activeElement === document.body ? null : activeElement;
+    return activeElement === view.document.body ? null : activeElement;
   };
 
   const hasLostItem = (s: Session<T>): boolean => {
@@ -207,7 +212,7 @@ export function createSortableController<T>({
 
   const keepFocus = (s: Session<T>) => {
     isReordering = true;
-    requestAnimationFrame(() => {
+    s.view.requestAnimationFrame(() => {
       isReordering = false;
       if (!focusedIn(s)) elementOf(s)?.focus({ preventScroll: true });
       if (session === s && hasLostItem(s)) closeKeyboard('end');
@@ -219,11 +224,16 @@ export function createSortableController<T>({
 
   const drag = createDrag({
     surface,
+    batch,
     dragThreshold: () => options().dragThreshold,
     begin: ({ modifiers }: DragState) => {
       const s = session;
       if (!s) return;
+      const { lists, getFrame } = options();
       s.modifiers = modifiers;
+      s.initial = lists;
+      s.targets = sortTargets(lists, getFrame);
+      s.from = s.to = positionOf(s.itemId) ?? s.from;
       emit(s, 'start', s.initial, null);
     },
     update: ({ delta, modifiers }: DragState) => {
@@ -245,9 +255,14 @@ export function createSortableController<T>({
       const frame = draggedFrame(s, delta);
       const isDropped = phase === 'end' && frame !== null;
       const to = isDropped ? sortPositionAt(center(frame), s.targets, s.from) : s.from;
-      const lists = place(s, to);
-      keepFocus(s);
-      emit(s, phase, lists, frame);
+      let { lists } = options();
+      const settle = () => {
+        lists = place(s, to);
+      };
+      evenIfItThrows(settle, () => {
+        keepFocus(s);
+        emit(s, phase, lists, frame);
+      });
     },
   });
 
@@ -255,7 +270,7 @@ export function createSortableController<T>({
     const s = session;
     if (s?.source !== 'keyboard') return;
     session = null;
-    window.removeEventListener('keydown', onSessionKey, true);
+    s.view.removeEventListener('keydown', onSessionKey, true);
     const lists = place(s, phase === 'end' ? s.to : s.from);
     emit(s, phase, lists, null);
   };
@@ -288,20 +303,20 @@ export function createSortableController<T>({
     closeKeyboard('end');
     const s = open(item, 'pointer', event);
     if (!s) return;
-    const target = event.currentTarget;
-    if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+    focusQuietly(event.currentTarget);
     session = s;
     drag.start(event);
   };
 
   const keyDown = (item: T, event: KeyInput) => {
     if (event.key !== 'Enter' || event.repeat || event.target !== event.currentTarget) return;
-    if (options().disabled || session || hasCommandKey(event)) return;
+    if (event.defaultPrevented || options().disabled) return;
+    if (session || hasCommandKey(event)) return;
     const s = open(item, 'keyboard', event);
     if (!s) return;
     event.preventDefault();
     session = s;
-    window.addEventListener('keydown', onSessionKey, true);
+    s.view.addEventListener('keydown', onSessionKey, true);
     emit(s, 'start', s.initial, null);
   };
 

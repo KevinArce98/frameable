@@ -14,8 +14,11 @@ import type {
   Transaction,
   TransactionPhase,
 } from 'frameable-core';
+import { onNextFrame } from './batch';
+import { viewOf } from './dom';
 import { clientPoint, readModifiers, startsOutside, tryCapture } from './events';
 import type { PointerInput } from './events';
+import { evenIfItThrows } from './evenIfItThrows';
 import { claimPointer, interruptPointers } from './pointerClaims';
 import { crossAxisOf, sameGuides, snapWithin, thresholdIn } from './snapping';
 import type { Host } from './surface';
@@ -55,6 +58,7 @@ type ContactPair = readonly [Contact, Contact];
 
 type Session = {
   id: string;
+  view: Window;
   contacts: ContactPair;
   initial: Frame;
   base: Frame;
@@ -74,6 +78,7 @@ function locate([first, second]: ContactPair, matrix: Matrix): PointPair {
 }
 
 const SAME_FRAME_TOLERANCE = 1;
+const NAMED_FRAME_TOLERANCE = 16;
 
 function hasChanged(kind: Operation, { base }: Session, frame: Frame): boolean {
   if (kind === 'move') return true;
@@ -108,6 +113,7 @@ export function createPinchController({
   options,
   surface,
   setState,
+  batch,
 }: Host<PinchOptions, PinchState>): PinchInteractions {
   const contacts = new Map<number, Contact>();
   let session: Session | null = null;
@@ -170,14 +176,14 @@ export function createPinchController({
 
   const schedule = (s: Session) => {
     s.moved = true;
-    if (!s.raf) s.raf = requestAnimationFrame(flush);
+    if (!s.raf) s.raf = onNextFrame(s.view, flush, batch);
   };
 
   const finish = (phase: 'end' | 'cancel') => {
     const s = session;
     if (!s) return;
-    if (s.raf) cancelAnimationFrame(s.raf);
-    window.removeEventListener('keydown', onWindowKey);
+    if (s.raf) s.view.cancelAnimationFrame(s.raf);
+    s.view.removeEventListener('keydown', onWindowKey);
     s.unsubscribe();
     s.releaseClaims();
     session = null;
@@ -186,9 +192,13 @@ export function createPinchController({
     const frame = phase === 'cancel' ? s.initial : compute(s).frame;
     if (!s.isOpen && framesEqual(frame, s.written)) return;
     if (!s.isOpen) begin(s);
-    if (!framesEqual(frame, s.written)) options().onChange(frame);
-    report(IDLE_PINCH);
-    emit(s, phase, frame);
+    const settle = () => {
+      if (!framesEqual(frame, s.written)) options().onChange(frame);
+    };
+    evenIfItThrows(settle, () => {
+      report(IDLE_PINCH);
+      emit(s, phase, frame);
+    });
   };
 
   const cancel = () => finish('cancel');
@@ -208,21 +218,25 @@ export function createPinchController({
 
   const start = (pair: ContactPair, event: PointerInput) => {
     const { frame: base, controllers } = options();
-    const known = controllers.find(({ transaction }) => transaction)?.transaction;
-    const found = interruptPointers(pair.map(({ pointerId }) => pointerId)).find(transaction =>
-      framesEqual(transaction.frame, base, SAME_FRAME_TOLERANCE)
-    );
-    const interrupted = known ?? found;
+    const isPinched = (tolerance: number) => (transaction: Transaction) =>
+      framesEqual(transaction.frame, base, tolerance);
+    const named = controllers.flatMap(({ transaction }) => transaction ?? []);
+    const found = interruptPointers([...contacts.keys()]);
+    const interrupted =
+      named.find(isPinched(NAMED_FRAME_TOLERANCE)) ?? found.find(isPinched(SAME_FRAME_TOLERANCE));
     for (const controller of controllers) controller.cancel();
     if (interrupted) options().onChange(base);
 
     for (const contact of contacts.values()) contact.ignored = !pair.includes(contact);
-    for (const { pointerId } of pair) tryCapture(event.currentTarget as Element, pointerId);
+    const host = event.currentTarget as Element;
+    const view = viewOf(host);
+    for (const { pointerId } of pair) tryCapture(host, pointerId);
     const currentSurface = surface();
     const matrix = currentSurface.getMatrix();
-    window.addEventListener('keydown', onWindowKey);
+    view.addEventListener('keydown', onWindowKey);
     const s: Session = {
       id: nextTransactionId(),
+      view,
       contacts: pair,
       initial: interrupted?.initial ?? base,
       base,
@@ -260,6 +274,12 @@ export function createPinchController({
     schedule(session);
   };
 
+  const refuse = (event: PointerInput) => {
+    event.preventDefault();
+    event.stopPropagation();
+    interruptPointers([event.pointerId]);
+  };
+
   const pointerDownCapture = (event: PointerInput) => {
     if (startsOutside(event)) return;
     const { pointerId, pointerType } = event;
@@ -269,12 +289,10 @@ export function createPinchController({
     const first = [...contacts.values()].find(other => !other.ignored);
     const contact = { pointerId, pointerType, client: clientPoint(event), ignored };
     contacts.set(pointerId, contact);
-    if (ignored) {
-      event.stopPropagation();
-      return;
-    }
+    if (ignored) return refuse(event);
     const { disabled, constraints } = options();
-    if (!first || disabled || constraints?.operations?.length === 0) return;
+    if (!first || disabled || event.defaultPrevented) return;
+    if (constraints?.operations?.length === 0) return;
     event.preventDefault();
     event.stopPropagation();
     start([first, contact], event);

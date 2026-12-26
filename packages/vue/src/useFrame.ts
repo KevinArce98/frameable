@@ -109,8 +109,7 @@ export function useFrameWithPress(options: UseFrameOptions, onPress: () => void)
 
   const pointerProps = (kind: Operation, handle?: Handle): PointerProps => ({
     onPointerdown: event => {
-      onPress();
-      pointerDown(kind, event, handle);
+      if (pointerDown(kind, event, handle)) onPress();
     },
     onPointermove: pointerMove,
     onPointerup: pointerUp,

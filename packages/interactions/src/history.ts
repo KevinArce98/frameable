@@ -64,7 +64,7 @@ export function createHistory<Value>({
   let past: Value[] = [];
   let future: Value[] = [];
   let live: LiveStep<Value> | null = null;
-  let canceled: { before: Value } | null = null;
+  let settled: { before: Value; event: Event | undefined } | null = null;
   const pendingWrite = createPendingWrite<Value, { value: Value }>();
 
   const current = (): Value => {
@@ -105,41 +105,40 @@ export function createHistory<Value>({
     restore(next);
   };
 
+  const valueBefore = () =>
+    settled && settled.event === window.event ? settled.before : current();
+
   const record = () => {
     if (live) live.hasChanged = true;
-    else push(current());
+    else push(valueBefore());
   };
 
   const clear = () => {
     past = [];
     future = [];
     live = null;
+    settled = null;
     report();
   };
 
-  const rememberCanceled = (before: Value) => {
-    const latest = { before };
-    canceled = latest;
-    expect(before);
+  const rememberUntilRendered = (before: Value) => {
+    const latest = { before, event: window.event };
+    settled = latest;
     queueMicrotask(() => {
-      if (canceled === latest) canceled = null;
+      if (settled === latest) settled = null;
     });
   };
 
   const settle = (step: LiveStep<Value>) => {
     live = null;
     if (step.hasChanged) push(step.before);
-    else rememberCanceled(step.before);
+    else expect(step.before);
+    rememberUntilRendered(step.before);
   };
 
   const begin = (id: string) => {
-    live ??= {
-      ids: new Set(),
-      before: (canceled ?? { before: current() }).before,
-      hasChanged: false,
-    };
+    live ??= { ids: new Set(), before: valueBefore(), hasChanged: false };
     live.ids.add(id);
-    canceled = null;
   };
 
   const onTransaction = (transaction: AnyTransaction) => {

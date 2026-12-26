@@ -1,7 +1,16 @@
 import type { FitOptions, Frame, Point, Viewport } from 'frameable-core';
 import { createViewportController } from 'frameable-interactions';
 import type { AnimationOptions, AutoPan, PanState } from 'frameable-interactions';
-import { computed, onScopeDispose, shallowRef, toValue, watch } from 'vue';
+import {
+  computed,
+  getCurrentInstance,
+  onActivated,
+  onDeactivated,
+  onScopeDispose,
+  shallowRef,
+  toValue,
+  watch,
+} from 'vue';
 import type { ComputedRef, MaybeRefOrGetter } from 'vue';
 import { cancelWhenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
@@ -28,7 +37,10 @@ export type UseViewportResult = {
 };
 
 export function useViewport(options: UseViewportOptions): UseViewportResult {
-  const viewport = computed(() => ({ ...toValue(options.viewport) }));
+  const viewport = computed(() => {
+    const { zoom = 1, pan = { x: 0, y: 0 } } = toValue(options.viewport);
+    return { zoom, pan: { ...pan } };
+  });
   const panState = shallowRef<PanState>('idle');
   const surface = useSurfaceGetter(options.surface);
   const { connect, disconnect, zoomTo, fit, cancel } = createViewportController({
@@ -55,6 +67,10 @@ export function useViewport(options: UseViewportOptions): UseViewportResult {
   );
   cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
   onScopeDispose(disconnect);
+  if (getCurrentInstance()) {
+    onActivated(connect);
+    onDeactivated(disconnect);
+  }
 
   return { panState: computed(() => panState.value), zoomTo, fit, cancel };
 }

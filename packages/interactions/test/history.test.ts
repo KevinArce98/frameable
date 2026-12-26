@@ -34,12 +34,13 @@ const send = (phase: Phase, frame: Frame, initial = at(0), id = 'a') =>
     source: 'pointer',
   });
 
-const drag = (from: number, to: number) => {
+const drag = async (from: number, to: number) => {
   send('start', at(from), at(from));
   write(to);
   send('update', at(to), at(from));
   render();
   send('end', at(to), at(from));
+  await Promise.resolve();
 };
 
 beforeEach(() => {
@@ -60,9 +61,9 @@ beforeEach(() => {
   });
 });
 
-it('undoes and redoes one step per transaction', () => {
-  drag(0, 10);
-  drag(10, 20);
+it('undoes and redoes one step per transaction', async () => {
+  await drag(0, 10);
+  await drag(10, 20);
   expect(state).toEqual({ canUndo: true, canRedo: false });
   history.undo();
   render();
@@ -80,9 +81,9 @@ it('undoes and redoes one step per transaction', () => {
   expect(state).toEqual({ canUndo: true, canRedo: false });
 });
 
-it('undoes twice before the value is rendered', () => {
-  drag(0, 10);
-  drag(10, 20);
+it('undoes twice before the value is rendered', async () => {
+  await drag(0, 10);
+  await drag(10, 20);
   history.undo();
   history.undo();
   render();
@@ -93,11 +94,11 @@ it('undoes twice before the value is rendered', () => {
   expect(rendered.x).toBe(20);
 });
 
-it('drops what could be redone after a new change', () => {
-  drag(0, 10);
+it('drops what could be redone after a new change', async () => {
+  await drag(0, 10);
   history.undo();
   render();
-  drag(0, 30);
+  await drag(0, 30);
   expect(state).toEqual({ canUndo: true, canRedo: false });
 });
 
@@ -138,7 +139,7 @@ it('forgets a canceled transaction after the task', async () => {
   await Promise.resolve();
   write(5);
   render();
-  drag(5, 9);
+  await drag(5, 9);
   history.undo();
   expect(written.x).toBe(5);
 });
@@ -154,6 +155,25 @@ it('joins overlapping transactions in one step and waits for them', () => {
   write(20);
   render();
   send('end', at(20), at(10), 'b');
+  history.undo();
+  render();
+  expect(rendered.x).toBe(0);
+  expect(state.canUndo).toBe(false);
+});
+
+it('joins a change made as soon as a drag ends, before its last value is rendered', async () => {
+  send('start', at(0));
+  write(17);
+  send('update', at(17));
+  render();
+  write(43);
+  send('end', at(43));
+  send('start', at(43), at(43), 'b');
+  write(40);
+  send('end', at(40), at(43), 'b');
+  history.record();
+  await Promise.resolve();
+  render();
   history.undo();
   render();
   expect(rendered.x).toBe(0);
@@ -190,20 +210,20 @@ it('records changes without a transaction, also during one', () => {
   expect(written.x).toBe(0);
 });
 
-it('keeps the last steps up to the limit', () => {
+it('keeps the last steps up to the limit', async () => {
   limit = 2;
-  drag(0, 10);
-  drag(10, 20);
-  drag(20, 30);
+  await drag(0, 10);
+  await drag(10, 20);
+  await drag(20, 30);
   history.undo();
   history.undo();
   history.undo();
   expect(written.x).toBe(10);
 });
 
-it('clears both directions', () => {
-  drag(0, 10);
-  drag(10, 20);
+it('clears both directions', async () => {
+  await drag(0, 10);
+  await drag(10, 20);
   history.undo();
   render();
   history.clear();

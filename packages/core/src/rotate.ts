@@ -1,5 +1,5 @@
 import { applyBounds } from './constraints';
-import { DEG, center, corners, fitsInside, normalizeAngle, pointerAngle } from './geometry';
+import { DEG, aabb, center, corners, fitsInside, normalizeAngle, pointerAngle } from './geometry';
 import type { Frame, Point } from './types';
 
 export type RotateOptions = { to: number; step?: number; bounds?: Frame };
@@ -52,7 +52,7 @@ export function rotateWithin(frame: Frame, to: number, step = 0, bounds?: Frame)
   const rotated = { ...frame, rotation };
   if (!bounds) return rotated;
   if (fitsInside(frame, bounds) && !fitsInside(rotated, bounds))
-    rotated.rotation = closestFittingRotation(frame, to, step, bounds);
+    rotated.rotation = closestFittingRotation(frame, to, step, aabb(bounds));
   return applyBounds(rotated, bounds);
 }
 

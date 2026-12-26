@@ -9,9 +9,13 @@ import {
   zoomAround,
 } from 'frameable-core';
 import type { FitOptions, Frame, Point, Viewport, ZoomLimits } from 'frameable-core';
+import { onNextFrame } from './batch';
+import { swallowClickAfter } from './clicks';
+import { composedElements, matchesAny, viewOf } from './dom';
 import { EDGE_MARGIN, EDGE_SPEED, createEdgePull, everyFrame, registerEdgePanner } from './edgePan';
 import type { EdgeDrag } from './edgePan';
 import { INTERACTIVE, clientPoint, distance, tryCapture, tryRelease } from './events';
+import { endGlides } from './inertia';
 import { prefersReducedMotion } from './motion';
 import { belongsToGesture, interruptPointers } from './pointerClaims';
 import { measureSurface } from './surface';
@@ -60,19 +64,20 @@ function midpoint(a: Point, b: Point): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
-function isIgnored(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('[data-frameable-ignore]') !== null;
+function isIgnored(event: Event): boolean {
+  return matchesAny(composedElements(event), '[data-frameable-ignore]');
 }
 
-function wheelUnit({ deltaMode }: WheelEvent): number {
+function wheelUnit({ deltaMode }: WheelEvent, { innerHeight }: Window): number {
   if (deltaMode === WheelEvent.DOM_DELTA_LINE) return LINE_HEIGHT;
-  return deltaMode === WheelEvent.DOM_DELTA_PAGE ? window.innerHeight : 1;
+  return deltaMode === WheelEvent.DOM_DELTA_PAGE ? innerHeight : 1;
 }
 
 export function createViewportController({
   options,
   surface,
   setState: setPanState,
+  batch,
 }: Host<ViewportOptions, PanState>): ViewportInteractions {
   let connection: { element: HTMLElement; listeners: AbortController } | null = null;
   let pending: { rendered: Viewport; viewport: Required<Viewport> } | null = null;
@@ -83,6 +88,8 @@ export function createViewportController({
   let touches: Contact[] = [];
   let touchGesture: TouchGesture | null = null;
   let animation = 0;
+
+  const view = () => viewOf(connection?.element ?? surface().element());
 
   const elementMatrix = () => measureSurface(surface().element(), undefined);
 
@@ -113,14 +120,14 @@ export function createViewportController({
     if (next.zoom === zoom && next.pan.x === pan.x && next.pan.y === pan.y) return;
     const latest = { rendered, viewport: next };
     pending = latest;
-    requestAnimationFrame(() => {
+    view().requestAnimationFrame(() => {
       if (pending === latest) pending = null;
     });
     onChange(next);
   };
 
   const stopAnimation = () => {
-    cancelAnimationFrame(animation);
+    if (animation) view().cancelAnimationFrame(animation);
     animation = 0;
   };
 
@@ -133,10 +140,10 @@ export function createViewportController({
     const step = (now: number) => {
       startedAt ??= now;
       const progress = Math.min(1, (now - startedAt) / duration);
-      animation = progress < 1 ? requestAnimationFrame(step) : 0;
+      animation = progress < 1 ? onNextFrame(view(), step, batch) : 0;
       change(interpolateViewport(from, to, 1 - (1 - progress) ** 3));
     };
-    animation = requestAnimationFrame(step);
+    animation = onNextFrame(view(), step, batch);
   };
 
   const panBy = (screenDelta: Point) => {
@@ -195,11 +202,11 @@ export function createViewportController({
     connection !== null && event.composedPath().includes(connection.element);
 
   const onWheel = (event: WheelEvent) => {
-    if (options().disabled || event.defaultPrevented) return;
+    if (!connection || options().disabled || event.defaultPrevented) return;
     const isZoom = event.ctrlKey || event.metaKey;
-    if (!isZoom && isIgnored(event.target)) return;
+    if (!isZoom && isIgnored(event)) return;
     event.preventDefault();
-    const unit = wheelUnit(event);
+    const unit = wheelUnit(event, view());
     const { deltaX, deltaY, shiftKey } = event;
     if (isZoom) {
       const delta = Math.min(MAX_ZOOM_DELTA, Math.max(-MAX_ZOOM_DELTA, deltaY * unit));
@@ -248,8 +255,7 @@ export function createViewportController({
     if (!handlesTouch() || !isInside(event)) return;
     if (touchGesture) return event.stopImmediatePropagation();
     if (event.isPrimary) touches = [];
-    const { pointerId, target } = event;
-    if (!isIgnored(target)) touches.push({ pointerId, client: clientPoint(event) });
+    if (!isIgnored(event)) touches.push({ pointerId: event.pointerId, client: clientPoint(event) });
   };
 
   const onTouchMove = (event: PointerEvent) => {
@@ -274,8 +280,7 @@ export function createViewportController({
   };
 
   const onTouchStart = (event: TouchEvent) => {
-    if (event.touches.length > 1 && handlesTouch() && !isIgnored(event.target))
-      event.preventDefault();
+    if (event.touches.length > 1 && handlesTouch() && !isIgnored(event)) event.preventDefault();
   };
 
   const onPointerDown = (event: PointerEvent) => {
@@ -284,6 +289,7 @@ export function createViewportController({
     const pans = button === 1 || (button === 0 && isSpaceHeld);
     if (!connection || !pans || grab || options().disabled || !isInside(event)) return;
     event.stopImmediatePropagation();
+    endGlides();
     stopAnimation();
     hasSpacePanned = isSpaceHeld;
     const content = screenToSurface(toLocal(clientPoint(event)), fromViewport(current()));
@@ -309,8 +315,9 @@ export function createViewportController({
 
   const onPointerEnd = (event: PointerEvent) => {
     onTouchEnd(event);
-    if (event.pointerId !== grab?.pointerId) return;
+    if (!connection || event.pointerId !== grab?.pointerId) return;
     event.stopImmediatePropagation();
+    if (event.button === 0) swallowClickAfter({ ...grab, buttons: 0 }, connection.element);
     release();
   };
 
@@ -325,12 +332,11 @@ export function createViewportController({
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey) zoomFromKeyboard(event);
-    const { key, target } = event;
-    if (key !== ' ' || !connection || options().disabled || !(target instanceof Element)) return;
-    if (target.closest(TEXT_ENTRY)) return;
-    const { element } = connection;
-    const wouldScroll = !target.closest(INTERACTIVE);
-    if (wouldScroll && (element.contains(target) || element.matches(':hover')))
+    if (event.key !== ' ' || !connection || options().disabled) return;
+    const focused = composedElements(event);
+    if (focused.length === 0 || matchesAny(focused, TEXT_ENTRY)) return;
+    const wouldScroll = !matchesAny(focused, INTERACTIVE);
+    if (wouldScroll && (isInside(event) || connection.element.matches(':hover')))
       event.preventDefault();
     if (isSpaceHeld) return;
     isSpaceHeld = true;
@@ -349,14 +355,20 @@ export function createViewportController({
     if (!connection) return () => undefined;
     const { element, listeners } = connection;
     const pullOf = createEdgePull(element, drag);
-    return everyFrame(seconds => {
-      const { autoPan = true, disabled } = options();
-      if (!autoPan || disabled || listeners.signal.aborted) return;
-      const { margin = EDGE_MARGIN, speed = EDGE_SPEED } = autoPan === true ? {} : autoPan;
-      const pull = pullOf(margin);
-      const pixels = speed * seconds;
-      if (pull.x || pull.y) panBy({ x: pull.x * pixels, y: pull.y * pixels });
-    });
+    return everyFrame(
+      view(),
+      seconds => {
+        const { autoPan = true, disabled } = options();
+        if (!autoPan || disabled || listeners.signal.aborted) return;
+        const { margin = EDGE_MARGIN, speed = EDGE_SPEED } = autoPan === true ? {} : autoPan;
+        const pull = pullOf(margin);
+        const pixels = speed * seconds;
+        if (!pull.x && !pull.y) return;
+        panBy({ x: pull.x * pixels, y: pull.y * pixels });
+        drag.follow(measureSurface(element, current()));
+      },
+      batch
+    );
   };
 
   const disconnect = () => {
@@ -373,6 +385,7 @@ export function createViewportController({
     if (!element) return;
     const listeners = new AbortController();
     const { signal } = listeners;
+    const host = view();
     connection = { element, listeners };
     element.addEventListener('wheel', onWheel, { passive: false, signal });
     element.addEventListener('touchstart', onTouchStart, { passive: false, signal });
@@ -380,14 +393,14 @@ export function createViewportController({
       element.addEventListener('gesturestart', onGesture, { signal });
       element.addEventListener('gesturechange', onGesture, { signal });
     }
-    window.addEventListener('pointerdown', onPointerDown, { capture: true, signal });
-    window.addEventListener('mousedown', onMouseDown, { capture: true, signal });
-    window.addEventListener('pointermove', onPointerMove, { capture: true, signal });
-    window.addEventListener('pointerup', onPointerEnd, { capture: true, signal });
-    window.addEventListener('pointercancel', onPointerEnd, { capture: true, signal });
-    window.addEventListener('keydown', onKeyDown, { signal });
-    window.addEventListener('keyup', onKeyUp, { signal });
-    window.addEventListener('blur', cancel, { signal });
+    host.addEventListener('pointerdown', onPointerDown, { capture: true, signal });
+    host.addEventListener('mousedown', onMouseDown, { capture: true, signal });
+    host.addEventListener('pointermove', onPointerMove, { capture: true, signal });
+    host.addEventListener('pointerup', onPointerEnd, { capture: true, signal });
+    host.addEventListener('pointercancel', onPointerEnd, { capture: true, signal });
+    host.addEventListener('keydown', onKeyDown, { signal });
+    host.addEventListener('keyup', onKeyUp, { signal });
+    host.addEventListener('blur', cancel, { signal });
     signal.addEventListener('abort', registerEdgePanner(element, panAtEdges));
   };
 

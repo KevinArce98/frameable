@@ -4,10 +4,11 @@ import { createSelectionController, idOf } from 'frameable-interactions';
 import type { IdOption, SelectionTransaction, SurfaceHandle } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
 import { mergeProps } from './mergeProps';
-import type { MergedProps, UserProps } from './mergeProps';
+import type { MergedProps, NoProps, UserProps } from './mergeProps';
 
 export type { SelectionTransaction } from 'frameable-interactions';
 
@@ -54,8 +55,13 @@ export type UseSelectionResult<T> = {
   selectAll: () => void;
   clear: () => void;
   cancel: () => void;
-  getSurfaceProps: <P extends UserProps>(userProps?: P) => MergedProps<P, SelectionSurfaceProps>;
-  getItemProps: <P extends UserProps>(item: T, userProps?: P) => MergedProps<P, SelectionItemProps>;
+  getSurfaceProps: <P extends object = NoProps>(
+    userProps?: P & UserProps
+  ) => MergedProps<P, SelectionSurfaceProps>;
+  getItemProps: <P extends object = NoProps>(
+    item: T,
+    userProps?: P & UserProps
+  ) => MergedProps<P, SelectionItemProps>;
 };
 
 export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionResult<T> {
@@ -67,6 +73,7 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
       options: () => latest.current,
       surface: () => latest.current.surface?.current ?? contextSurface,
       setState: setMarquee,
+      batch: flushSync,
     })
   );
   const { cancel, clear, remeasure, selectAll } = controller;
@@ -78,7 +85,7 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
   useEffect(() => cancel, [disabled, cancel]);
 
   const getSurfaceProps = useCallback(
-    <P extends UserProps>(userProps?: P) =>
+    <P extends object = NoProps>(userProps?: P & UserProps) =>
       mergeProps<P, SelectionSurfaceProps>(userProps, {
         onPointerDownCapture: controller.pointerDownCapture,
         onPointerDown: controller.pointerDown,
@@ -101,7 +108,7 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
   const selectedSet = useMemo(() => new Set(selected), [selected]);
 
   const getItemProps = useCallback(
-    <P extends UserProps>(item: T, userProps?: P) => {
+    <P extends object = NoProps>(item: T, userProps?: P & UserProps) => {
       const id = idOf(item, getId);
       return mergeProps<P, SelectionItemProps>(userProps, {
         onPointerDownCapture: event => controller.itemPointerDownCapture(id, event),

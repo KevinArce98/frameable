@@ -68,11 +68,13 @@ describe('resize with bounds on an unrotated frame', () => {
     }
   });
 
-  it('ignores the rotation of the bounds', () => {
-    const options = { handle: 'e', delta: { x: 999, y: 0 } } as const;
-    expect(resize(base, { ...options, bounds: { ...bounds, rotation: 45 } })).toEqual(
-      resize(base, { ...options, bounds })
-    );
+  it('stops at the box around rotated bounds', () => {
+    const upright = { ...bounds, rotation: 90 };
+    const resized = resize(base, { handle: 's', delta: { x: 0, y: 999 }, bounds: upright });
+    expect(resized.height).toBeCloseTo(250);
+    expect(
+      resize(base, { handle: 'e', delta: { x: 999, y: 0 }, bounds: upright }).width
+    ).toBeCloseTo(250);
   });
 
   it('treats infinite bounds as no bounds', () => {
@@ -249,6 +251,67 @@ describe('resize with bounds holds its invariants for any drag', () => {
           allowed[index]! + 1e-9
         );
       });
+    }
+  });
+});
+
+describe('resize of a rotated frame against its bounds', () => {
+  const random = seededRandom(11);
+  const between = (low: number, high: number) => low + random() * (high - low);
+  const cases = Array.from({ length: 300 }, () => {
+    const frame: Frame = {
+      x: between(0, 300),
+      y: between(0, 300),
+      width: between(20, 200),
+      height: between(20, 200),
+      rotation: between(-180, 180),
+      ...(random() < 0.3 ? { skewX: between(-40, 40), skewY: between(-20, 20) } : {}),
+    };
+    const box = aabb(frame);
+    const [left, top] = [between(0, 60), between(0, 60)];
+    const area = {
+      ...box,
+      x: box.x - left,
+      y: box.y - top,
+      width: box.width + left + between(0, 60),
+      height: box.height + top + between(0, 60),
+    };
+    const handle = HANDLES[Math.floor(random() * HANDLES.length)] ?? 'se';
+    const from = { x: between(-350, 350), y: between(-350, 350) };
+    const to = { x: between(-350, 350), y: between(-350, 350) };
+    return { frame, area, handle, from, to };
+  });
+
+  it('never jumps while the pointer moves little by little', () => {
+    const steps = 400;
+    for (const { frame, area, handle, from, to } of cases) {
+      const stride = Math.hypot(to.x - from.x, to.y - from.y) / steps;
+      let previous: Frame | null = null;
+      for (let step = 0; step <= steps; step += 1) {
+        const delta = {
+          x: from.x + ((to.x - from.x) * step) / steps,
+          y: from.y + ((to.y - from.y) * step) / steps,
+        };
+        const next = resize(frame, { handle, delta, bounds: area });
+        const change = previous
+          ? Math.hypot(next.width - previous.width, next.height - previous.height)
+          : 0;
+        if (change > stride * 6) expect({ change, stride, frame, area, handle, delta }).toBeNull();
+        previous = next;
+      }
+    }
+  });
+
+  it('gives the same size anywhere on the canvas', () => {
+    for (const { frame, area, handle, to } of cases) {
+      const far = 5e6;
+      const sizeAt = (offset: number) =>
+        resize(
+          { ...frame, x: frame.x + offset, y: frame.y + offset },
+          { handle, delta: to, bounds: { ...area, x: area.x + offset, y: area.y + offset } }
+        );
+      expect(sizeAt(far).width).toBeCloseTo(sizeAt(0).width, 4);
+      expect(sizeAt(far).height).toBeCloseTo(sizeAt(0).height, 4);
     }
   });
 });

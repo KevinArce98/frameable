@@ -1,10 +1,13 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createRef, useImperativeHandle, useRef, useState } from 'react';
-import { beforeAll, beforeEach, expect, it } from 'vitest';
+import { createPortal } from 'react-dom';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import {
   Surface,
+  Transformer,
   useFrame,
   useGroup,
+  useHistory,
   usePinch,
   useSelection,
   useSortable,
@@ -176,3 +179,106 @@ it.each(['a', 'card', 'corner', 'surface'])(
     expect(log).toHaveLength(reported);
   }
 );
+
+it('keeps the selection when a third finger taps the group being pinched', async () => {
+  const onChange = vi.fn<(selected: string[]) => void>();
+  function Pinched() {
+    const [items, setItems] = useState([
+      { id: 'a', frame: frameAt(0) },
+      { id: 'b', frame: frameAt(200) },
+    ]);
+    const group = useGroup({
+      items,
+      getFrame: item => item.frame,
+      onChange: updates =>
+        setItems(all => all.map((item, index) => ({ ...item, ...updates[index] }))),
+    });
+    const sel = useSelection({ items, selected: ['a', 'b'], getFrame: i => i.frame, onChange });
+    const pinch = usePinch(group.getPinchOptions());
+    return (
+      <div {...sel.getSurfaceProps(pinch.getPinchProps())}>
+        <Transformer data-testid="group" {...group.getTransformerProps()} />
+      </div>
+    );
+  }
+  render(<Pinched />);
+  const box = screen.getByTestId('group');
+  fireEvent.pointerDown(box, finger(1, 20));
+  fireEvent.pointerDown(box, finger(2, 120));
+  fireEvent.pointerMove(box, finger(2, 160));
+  await nextFrame();
+  fireEvent.pointerDown(box, finger(3, 60));
+  fireEvent.pointerUp(box, finger(3, 60));
+  await act(() => new Promise(resolve => setTimeout(resolve)));
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it('ends a move whose handlers are gone, so undo is free again', async () => {
+  function Movable() {
+    const [frame, setFrame] = useState(frameAt(0));
+    const [draggable, setDraggable] = useState(true);
+    const { canUndo, undo, onTransaction } = useHistory({ value: frame, onChange: setFrame });
+    return (
+      <>
+        <Transformer
+          data-testid="box"
+          frame={frame}
+          onChange={setFrame}
+          onTransaction={onTransaction}
+          draggable={draggable}
+        />
+        <button onClick={() => setDraggable(false)}>Lock</button>
+        <button onClick={undo} disabled={!canUndo}>
+          Undo
+        </button>
+      </>
+    );
+  }
+  render(<Movable />);
+  const box = screen.getByTestId('box');
+  fireEvent.pointerDown(box, finger(1, 0));
+  fireEvent.pointerMove(box, finger(1, 40));
+  await nextFrame();
+  fireEvent.click(screen.getByText('Lock'));
+  fireEvent.pointerMove(box, finger(1, 60));
+  await nextFrame();
+  expect(box.style.left).toBe('60px');
+  fireEvent.pointerUp(box, finger(1, 70));
+  expect(box.style.left).toBe('70px');
+  await nextFrame();
+  fireEvent.click(screen.getByText('Undo'));
+  expect(box.style.left).toBe('0px');
+});
+
+it('sorts items that are rendered into an iframe', async () => {
+  const iframe = document.body.appendChild(document.createElement('iframe'));
+  const inside = iframe.contentDocument as Document;
+  const onChange = vi.fn();
+  function Sorted() {
+    const items = [{ id: 'x' }, { id: 'y' }];
+    const { getItemProps } = useSortable({
+      lists: [{ id: 'list', items }],
+      getFrame: ({ id }) => frameAt(0, { y: id === 'x' ? 0 : 110 }),
+      onChange,
+    });
+    return createPortal(
+      items.map(item => <div key={item.id} data-testid={item.id} {...getItemProps(item)} />),
+      inside.body
+    );
+  }
+  const view = iframe.contentWindow as Window & typeof globalThis;
+  Object.assign(view.HTMLElement.prototype, {
+    setPointerCapture: () => undefined,
+    releasePointerCapture: () => undefined,
+  });
+  const listen = view.addEventListener.bind(view);
+  view.addEventListener = (type: string, listener: EventListenerOrEventListenerObject) =>
+    listen(type, listener, true);
+  render(<Sorted />);
+  const item = within(inside.body).getByTestId('x');
+  fireEvent.pointerDown(item, finger(1, 50));
+  fireEvent.pointerMove(item, finger(1, 50, 160));
+  fireEvent.pointerUp(item, finger(1, 50, 160));
+  expect(onChange).toHaveBeenCalledWith([{ id: 'list', items: [{ id: 'y' }, { id: 'x' }] }]);
+  iframe.remove();
+});

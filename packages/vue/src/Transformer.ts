@@ -9,6 +9,8 @@ import { toStyle } from './style';
 import { useFrame } from './useFrame';
 import type { FrameController } from './useFrame';
 
+type DuplicateListener = (transaction: Transaction) => void;
+
 export type TransformerProps = {
   frame?: Frame | null | undefined;
   controller?: FrameController | undefined;
@@ -30,7 +32,7 @@ export type TransformerProps = {
   surface?: SurfaceHandle | null | undefined;
   'onUpdate:frame'?: ((frame: Frame) => void) | undefined;
   onTransaction?: ((transaction: Transaction) => void) | undefined;
-  onDuplicate?: ((transaction: Transaction) => void) | undefined;
+  onDuplicate?: DuplicateListener | DuplicateListener[] | undefined;
   onGuidesChange?: ((guides: Guide[]) => void) | undefined;
 };
 
@@ -55,7 +57,7 @@ const component = defineComponent({
     },
     modifiers: { type: Boolean, default: true },
     keyboardSteps: Object as PropType<KeyboardSteps>,
-    onDuplicate: Function as PropType<(transaction: Transaction) => void>,
+    onDuplicate: [Function, Array] as PropType<DuplicateListener | DuplicateListener[]>,
     inertia: { type: [Boolean, Object] as PropType<Inertia>, default: undefined },
     label: String,
     surface: Object as PropType<SurfaceHandle | null>,
@@ -67,9 +69,13 @@ const component = defineComponent({
       frame: () => props.frame ?? EMPTY_FRAME,
       disabled: () => props.disabled || props.frame === null,
       get onDuplicate() {
-        return props.onDuplicate;
+        const listeners = [props.onDuplicate ?? []].flat();
+        if (listeners.length === 0) return undefined;
+        return (transaction: Transaction) => listeners.forEach(listener => listener(transaction));
       },
-      onChange: frame => emit('update:frame', frame),
+      onChange: frame => {
+        if (props.frame !== null) emit('update:frame', frame);
+      },
       onTransaction: transaction => emit('transaction', transaction),
     });
     const ownController: FrameController = {

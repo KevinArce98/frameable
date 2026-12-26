@@ -11,6 +11,9 @@ import type {
   TransactionSource,
   Viewport,
 } from 'frameable-core';
+import { onNextFrame } from './batch';
+import { swallowClickAfter } from './clicks';
+import { elementsInside, focusQuietly, viewOf } from './dom';
 import { startEdgePan } from './edgePan';
 import {
   ITEM_ATTRIBUTE,
@@ -28,7 +31,9 @@ import {
 } from './events';
 import { followStrayPointer } from './strayPointer';
 import type { KeyInput, PointerInput } from './events';
+import { evenIfItThrows } from './evenIfItThrows';
 import { idOf } from './identity';
+import { createPendingWrite } from './pendingWrite';
 import { claimPointer } from './pointerClaims';
 import { createSurface, screenSurface } from './surface';
 import type { Host, SurfaceHandle } from './surface';
@@ -96,9 +101,7 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
 }
 
 function closestInside(event: PointerInput, selector: string): Element | null {
-  const currentTarget = event.currentTarget as Element;
-  const match = (event.target as Element).closest(selector);
-  return match && match !== currentTarget && currentTarget.contains(match) ? match : null;
+  return elementsInside(event).find(element => element.matches(selector)) ?? null;
 }
 
 function unlessPrevented<E extends { readonly defaultPrevented: boolean }>(
@@ -113,9 +116,22 @@ export function createSelectionController<T>({
   options,
   surface,
   setState: setMarquee,
+  batch,
 }: Host<SelectionOptions<T>, Frame | null>): SelectionInteractions {
   let session: Session | null = null;
   let pendingPress: AbortController | null = null;
+  const pendingWrite = createPendingWrite<readonly string[], readonly string[]>();
+
+  const currentSelection = () => {
+    const { selected } = options();
+    return pendingWrite.read(selected) ?? selected;
+  };
+
+  const change = (ids: string[]) => {
+    const { selected, onChange } = options();
+    pendingWrite.remember(selected, ids);
+    onChange(ids);
+  };
 
   const emit = (
     change: Change,
@@ -136,13 +152,13 @@ export function createSelectionController<T>({
     source: TransactionSource,
     modifiers: Modifiers = NO_MODIFIERS
   ) => {
-    const { selected, onChange } = options();
-    if (sameIds(ids, selected)) return;
-    const change = { id: nextTransactionId(), initial: selected, modifiers, source };
-    emit(change, 'start', selected, null);
-    onChange(ids);
-    emit(change, 'update', ids, null);
-    emit(change, 'end', ids, null);
+    const initial = currentSelection();
+    if (sameIds(ids, initial)) return;
+    const transaction = { id: nextTransactionId(), initial, modifiers, source };
+    emit(transaction, 'start', initial, null);
+    change(ids);
+    emit(transaction, 'update', ids, null);
+    emit(transaction, 'end', ids, null);
   };
 
   const resolve = (s: Session): { ids: string[]; frame: Frame } => {
@@ -164,12 +180,13 @@ export function createSelectionController<T>({
   const write = (s: Session, ids: string[], marquee: Frame | null) => {
     const { ids: previous } = s.written;
     s.written = { ids, marquee };
-    if (!sameIds(ids, previous)) options().onChange(ids);
+    if (!sameIds(ids, previous)) change(ids);
   };
 
   const flush = () => {
     const s = session;
     if (!s) return;
+    if (s.raf) viewOf(s.target).cancelAnimationFrame(s.raf);
     s.raf = 0;
     const { ids, frame } = resolve(s);
     const { ids: previousIds, marquee } = s.written;
@@ -180,23 +197,28 @@ export function createSelectionController<T>({
   };
 
   const schedule = (s: Session) => {
-    if (s.active && !s.raf) s.raf = requestAnimationFrame(flush);
+    if (s.active && !s.raf) s.raf = onNextFrame(viewOf(s.target), flush, batch);
+  };
+
+  const moveUnderPointer = (s: Session, matrix: Matrix) => {
+    s.matrix = matrix;
+    s.latest = { ...s.latest, point: screenToSurface(s.client, matrix) };
   };
 
   const remeasure = () => {
     const s = session;
     if (!s) return;
-    s.matrix = s.surface.getMatrix();
-    s.latest = { ...s.latest, point: screenToSurface(s.client, s.matrix) };
+    moveUnderPointer(s, s.surface.getMatrix());
     schedule(s);
   };
 
   const finish = (phase: 'end' | 'cancel') => {
     const s = session;
     if (!s) return;
-    if (s.raf) cancelAnimationFrame(s.raf);
-    window.removeEventListener('keydown', onWindowKey);
-    window.removeEventListener('keyup', onWindowKey);
+    const view = viewOf(s.target);
+    if (s.raf) view.cancelAnimationFrame(s.raf);
+    view.removeEventListener('keydown', onWindowKey);
+    view.removeEventListener('keyup', onWindowKey);
     s.stopEdgePan();
     s.stopFollowing();
     s.releaseClaim();
@@ -209,8 +231,10 @@ export function createSelectionController<T>({
     }
     setMarquee(null);
     const { ids, frame } = phase === 'end' ? resolve(s) : { ids: [...s.base], frame: null };
-    write(s, ids, frame);
-    emit(changeOf(s), phase, ids, frame);
+    evenIfItThrows(
+      () => write(s, ids, frame),
+      () => emit(changeOf(s), phase, ids, frame)
+    );
   };
 
   const onWindowKey = (event: KeyboardEvent) => {
@@ -235,15 +259,16 @@ export function createSelectionController<T>({
     if (startsOnInteractive(event, interactiveSelector)) return;
     event.preventDefault();
     finish('cancel');
-    const target = event.currentTarget as HTMLElement;
-    target.focus({ preventScroll: true });
+    const target = event.currentTarget as Element;
+    const view = viewOf(target);
+    focusQuietly(target);
     const currentSurface = surfaceAround(target);
     const matrix = currentSurface.getMatrix();
     const startScreen = clientPoint(event);
     const start = screenToSurface(startScreen, matrix);
     const modifiers = readModifiers(event);
-    window.addEventListener('keydown', onWindowKey);
-    window.addEventListener('keyup', onWindowKey);
+    view.addEventListener('keydown', onWindowKey);
+    view.addEventListener('keyup', onWindowKey);
     const s: Session = {
       id: nextTransactionId(),
       pointerId: event.pointerId,
@@ -259,7 +284,7 @@ export function createSelectionController<T>({
       latest: { point: start, modifiers },
       stopEdgePan: () => undefined,
       stopFollowing: followStrayPointer(target, event.pointerId, {
-        move: pointerMove,
+        move: unlessPrevented(pointerMove),
         up: pointerUp,
         cancel: pointerCancel,
       }),
@@ -281,8 +306,19 @@ export function createSelectionController<T>({
     const traveled = distance(s.startScreen, s.client);
     if (!s.active && traveled > 0 && traveled >= dragThreshold()) {
       s.active = true;
+      s.base = currentSelection();
+      s.written = { ids: s.base, marquee: null };
+      swallowClickAfter(event, s.target);
       tryCapture(s.target, s.pointerId);
-      s.stopEdgePan = startEdgePan(s.surface, { start: s.startScreen, client: () => s.client });
+      s.stopEdgePan = startEdgePan(s.surface, {
+        start: s.startScreen,
+        client: () => s.client,
+        batch,
+        follow: matrix => {
+          moveUnderPointer(s, matrix);
+          flush();
+        },
+      });
       emit(changeOf(s), 'start', s.base, null);
     }
     return session === s ? s : null;
@@ -304,6 +340,7 @@ export function createSelectionController<T>({
 
   const changeOnClick = (event: PointerInput, nextSelection: () => string[]) => {
     const { pointerId } = event;
+    const view = viewOf(event.currentTarget as Element);
     const pressed = clientPoint(event);
     const press = new AbortController();
     const { signal } = press;
@@ -320,16 +357,16 @@ export function createSelectionController<T>({
       const dragged = moved > 0 && moved >= dragThreshold();
       if (dragged || next.type === 'pointercancel') return press.abort();
       if (next.type !== 'pointerup') return;
-      window.addEventListener('pointerup', select, { signal });
+      view.addEventListener('pointerup', select, { signal });
       setTimeout(select);
     };
     const onKey = ({ key }: KeyboardEvent) => {
       if (key === 'Escape') press.abort();
     };
-    window.addEventListener('pointermove', onPointer, { capture: true, signal });
-    window.addEventListener('pointerup', onPointer, { capture: true, signal });
-    window.addEventListener('pointercancel', onPointer, { capture: true, signal });
-    window.addEventListener('keydown', onKey, { capture: true, signal });
+    view.addEventListener('pointermove', onPointer, { capture: true, signal });
+    view.addEventListener('pointerup', onPointer, { capture: true, signal });
+    view.addEventListener('pointercancel', onPointer, { capture: true, signal });
+    view.addEventListener('keydown', onKey, { capture: true, signal });
   };
 
   const pointerDownCapture = (event: PointerInput) => {
@@ -352,7 +389,7 @@ export function createSelectionController<T>({
     if (!selected.includes(id))
       changeAtOnce(event.shiftKey ? [...selected, id] : [id], 'pointer', readModifiers(event));
     else if (event.shiftKey)
-      changeOnClick(event, () => options().selected.filter(other => other !== id));
+      changeOnClick(event, () => currentSelection().filter(other => other !== id));
     else if (selected.length > 1) changeOnClick(event, () => [id]);
   };
 
@@ -365,22 +402,22 @@ export function createSelectionController<T>({
 
   const clear = () => changeAtOnce([], 'programmatic');
 
-  const focusWhenLost = (element: HTMLElement) =>
-    requestAnimationFrame(() => {
-      if (document.activeElement === document.body && element.isConnected)
-        element.focus({ preventScroll: true });
+  const focusWhenLost = (element: Element) =>
+    viewOf(element).requestAnimationFrame(() => {
+      const { activeElement, body } = element.ownerDocument;
+      if (activeElement === body && element.isConnected) focusQuietly(element);
     });
 
-  const clearUnlessCancelling = (element: HTMLElement) => {
+  const clearUnlessCancelling = (element: Element) => {
     const onWindowEscape = ({ key, defaultPrevented }: KeyboardEvent) => {
       if (key !== 'Escape' || defaultPrevented) return;
       changeAtOnce([], 'keyboard');
       focusWhenLost(element);
     };
-    window.addEventListener('keydown', onWindowEscape, { once: true });
+    viewOf(element).addEventListener('keydown', onWindowEscape, { once: true });
   };
 
-  const selectOnKeyUp = (id: string, modifiers: Modifiers) => {
+  const selectOnKeyUp = (id: string, modifiers: Modifiers, view: Window) => {
     pendingPress?.abort();
     const press = new AbortController();
     const { signal } = press;
@@ -390,13 +427,13 @@ export function createSelectionController<T>({
       press.abort();
       if (!defaultPrevented)
         changeAtOnce(
-          modifiers.shift ? toggleSelection(options().selected, id) : [id],
+          modifiers.shift ? toggleSelection(currentSelection(), id) : [id],
           'keyboard',
           modifiers
         );
     };
-    window.addEventListener('keyup', onKeyUp, { signal });
-    window.addEventListener('blur', () => press.abort(), { signal });
+    view.addEventListener('keyup', onKeyUp, { signal });
+    view.addEventListener('blur', () => press.abort(), { signal });
   };
 
   const keyDown = (event: KeyInput) => {
@@ -404,15 +441,16 @@ export function createSelectionController<T>({
     if (disabled || session || startsOutside(event)) return;
     if (startsOnInteractive(event, interactiveSelector)) return;
     const { key } = event;
-    if (key === 'Escape') return clearUnlessCancelling(event.currentTarget as HTMLElement);
+    if (key === 'Escape') return clearUnlessCancelling(event.currentTarget as Element);
     if (key.toLowerCase() === 'a' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       return changeAtOnce(everyId(), 'keyboard', readModifiers(event));
     }
-    const id = (event.target as Element).getAttribute(ITEM_ATTRIBUTE);
+    const focused = event.target as Element;
+    const id = focused.getAttribute(ITEM_ATTRIBUTE);
     if (key !== ' ' || id === null) return;
     event.preventDefault();
-    if (!event.repeat) selectOnKeyUp(id, readModifiers(event));
+    if (!event.repeat) selectOnKeyUp(id, readModifiers(event), viewOf(focused));
   };
 
   return {

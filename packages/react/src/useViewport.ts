@@ -4,6 +4,7 @@ import { createViewportController } from 'frameable-interactions';
 import type { AnimationOptions, AutoPan, PanState, SurfaceHandle } from 'frameable-interactions';
 import { useEffect, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
 
@@ -36,6 +37,7 @@ export function useViewport(options: UseViewportOptions): UseViewportResult {
       options: () => latest.current,
       surface: () => latest.current.surface?.current ?? contextSurface,
       setState: setPanState,
+      batch: flushSync,
     })
   );
   const { connect, disconnect, zoomTo, fit, cancel } = controller;

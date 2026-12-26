@@ -5,7 +5,7 @@ Everything exported by `frameable` for React. [`frameable-vue`](https://www.npmj
 - One element: [`useFrame`](#useframeoptions), [prop getters](#prop-getters), [transactions](#transactions), [constraints](#constraints), [flipping](#flipping), [modifiers](#modifiers), [keyboard](#keyboard), [duplicating](#duplicating), [changes from code](#changes-from-code), [inertia](#inertia), [skew](#skew), [`useWarp`](#usewarpoptions)
 - Snapping: [snappers](#snapping), [`Guides`](#guides)
 - Several elements: [`useSelection`](#useselectionoptions), [`useGroup` and `Transformer`](#usegroupoptions-and-transformer), [`useDraw`](#usedrawoptions), [align and distribute](#align-and-distribute), [`useSortable`](#usesortableoptions)
-- The canvas: [server components](#server-components), [`Surface`](#surface), [zoomed canvases](#zoomed-canvases), [`useViewport`](#useviewportoptions), [`usePinch`](#usepinchoptions), [`useAnnouncer`](#useannounceroptions), [`useHistory`](#usehistoryoptions), [hit testing](#hit-testing)
+- The canvas: [server components](#server-components), [`Surface`](#surface), [zoomed canvases](#zoomed-canvases), [iframes, windows and web components](#iframes-windows-and-web-components), [`useViewport`](#useviewportoptions), [`usePinch`](#usepinchoptions), [`useAnnouncer`](#useannounceroptions), [`useHistory`](#usehistoryoptions), [hit testing](#hit-testing)
 
 ## `useFrame(options)`
 
@@ -29,7 +29,11 @@ Everything exported by `frameable` for React. [`frameable-vue`](https://www.npmj
 
 Returns `{ frame, isActive, transaction, guides, operations, transform, cancel, getDragProps, getHandleProps, getRotateProps, getSkewProps, getKeyboardProps }`. Spread the prop getters on your elements, and pass them your own props, see [prop getters](#prop-getters). `operations` lists the allowed operations, so you can skip the handles you do not need. Handles are named `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`.
 
-A click never changes the frame, even with snapping on and a slightly shaky pointer, and sends nothing: `isActive` turns on and the transaction starts when the pointer passes `dragThreshold`. Once the pointer passes `dragThreshold`, the frame follows it from the point where it was pressed. Unmounting mid-interaction emits `cancel`. The default `interactiveSelector` does not treat `contenteditable="false"` as editable.
+A click never changes the frame, even with snapping on and a slightly shaky pointer, and sends nothing: `isActive` turns on and the transaction starts when the pointer passes `dragThreshold`. Once the pointer passes `dragThreshold`, the frame follows it from the point where it was pressed, and the click that the browser sends after the release is stopped. An `onClick` on the same element only runs for real clicks. The same goes for sortable items, warp corners, marquees and panning with `Space`. Unmounting mid-interaction emits `cancel`.
+
+A press on something inside the frame that has its own use does not drag it. By default that is `input`, `textarea`, `select`, `button`, `a`, editable elements and anything with the attribute `data-frameable-ignore`. If you pass your own `interactiveSelector`, it replaces that list. A frame that is itself a `<button>` or a link can be dragged from its icon or text. A frame that is editable cannot be dragged from its text, and keeps its keys. `contenteditable="false"` does not count as editable.
+
+Apply the value of `onChange` right away. If you put it off, for example inside `startTransition`, the next input starts from the old value and some of it is lost. To keep a heavy canvas responsive, defer what is expensive to draw instead, with `useDeferredValue`. This goes for every hook that takes a value and an `onChange`.
 
 ## Prop getters
 
@@ -40,7 +44,7 @@ Every `get…Props` of the React hooks takes your own props as its last argument
 <div {...box.getDragProps(box.getKeyboardProps(sel.getItemProps(item)))} />
 ```
 
-- Handlers of both run, yours first. `style` is merged, and `touch-action: none` stays, which touch drags need.
+- Handlers of both run, yours first. Call `event.preventDefault()` in yours to skip the interaction. `style` is merged, and `touch-action: none` stays, which touch drags need.
 - Your `role`, `tabIndex`, `id` and `aria-*` replace the ones of the hook, so this is where you translate them. The `data-frameable*` attributes cannot be replaced.
 - A prop written after the spread replaces the one of the hook without merging. `<div {...box.getDragProps()} style={…}>` loses `touch-action`.
 - In Vue the getters take no props. Use `mergeProps` of Vue.
@@ -63,7 +67,7 @@ Every hook reports its changes the same way. `AnyTransaction` is the union of al
 
 ## Constraints
 
-- `bounds` is a `Frame`. A move is pushed back inside. A resize stops the dragged edge at the bounds and keeps the opposite edge fixed. A rotation turns around the center and is then pushed back inside. If the turned frame cannot fit, it stops at the closest angle that does. A frame that already does not fit at its current angle rotates freely.
+- `bounds` is a `Frame`. If it is rotated, the box around it counts. A move is pushed back inside. A frame larger than its bounds can move for as long as it covers them, which is what a crop tool needs. A resize stops the dragged edge at the bounds and keeps the opposite edge fixed. A rotated frame gets the closest size that fits. A rotation turns around the center and is then pushed back inside. If the turned frame cannot fit, it stops at the closest angle that does. A frame that already does not fit at its current angle rotates freely.
 - `rotationStep` applies to pointer and keyboard rotation. Each key press goes to the next multiple. `Shift` uses 15° instead.
 - `operations` limits the frame to some of `move`, `resize`, `rotate` and `skew`. All are allowed by default.
 - `axis: 'x'` or `axis: 'y'` allows moving along one axis only, with the pointer, the keyboard and two fingers. Snapping cannot move the frame off it.
@@ -131,7 +135,7 @@ const box = useFrame({ frame, onChange, onTransaction });
 box.transform({ x: 120, rotation: 0 });
 ```
 
-`transform(changes)` emits one transaction with the source `'programmatic'`. Its kind is `resize` when the size or a flip changes. If not, it is `rotate` when the rotation changes, `skew` when the skew does, and `move` otherwise. Pass everything that changes in one call. It applies the values as they are, without constraints or snapping. It does nothing while the frame is disabled, a pointer is dragging it, it is gliding or nothing would change. `useAnnouncer` does not read these transactions.
+`transform(changes)` emits one transaction with the source `'programmatic'`. Its kind is `resize` when the size or a flip changes. If not, it is `rotate` when the rotation changes, `skew` when the skew does, and `move` otherwise. Pass everything that changes in one call. It applies the values as they are, without constraints or snapping. It does nothing while the frame is disabled, a pointer that already moved is dragging it, it is gliding or nothing would change. `useAnnouncer` does not read these transactions.
 
 Pass `{ constrain: true }` to respect the [constraints](#constraints) of the frame, for example in a number field:
 
@@ -338,6 +342,7 @@ const group = useGroup({
 - To drag the group from the members themselves, spread `group.getDragProps()` on each selected member and render `<Transformer draggable={false} />`. Members stay clickable and `Shift` + click keeps working.
 - `constraints` apply to the group box, not to each member.
 - Resizing never adds a [skew](#skew) to a member that has none, so a non-uniform scale is only exact for members aligned to the group axes in quarter turns. `nonUniformScale` decides what happens otherwise. `'lock'` (default) keeps the aspect ratio of the group while any member is turned off the group axes, so every resize stays exact. `'approximate'` allows free resizing and fits each turned member to its stretched axis, keeping its area. When all members share one rotation, the group adopts it and resizes freely and exactly.
+- Give a `Transformer` that works alone a `key` with the id of its item: `<Transformer key={item.id} frame={item.frame} … />`. Without it, an interaction that is still live when you select another item, such as a glide, goes on with the new one.
 - `Transformer` also works alone with `frame` and `onChange`, accepts every `useFrame` option plus `handles`, `rotate`, [`skew`](#skew), `draggable`, `zoom`, `className` and `onGuidesChange`. Pass the viewport `zoom` so handles and outline keep their on-screen size. It hides the handles for operations that `constraints.operations` excludes. Any other DOM or ARIA attribute goes to its root element. Style it with `--frameable-color`, `--frameable-handle-size` and `--frameable-hit-size`, which can be set on any ancestor. The last one is the invisible area that takes the pointer, 24 px by default and less on a frame shorter than 72 px on screen, so its body can still be dragged. Handle cursors follow the rotation of the frame. If you draw your own handles, `handleCursor(handle, rotation)` returns the cursor.
 - When `useGroup` is called in the component that renders `Surface`, pass it the `surface` ref, or it will ignore the zoom and pan.
 
@@ -464,7 +469,7 @@ const pinch = usePinch({ frame, onChange, constraints, surface });
 ```
 
 - When the second finger lands, whatever the first one was doing is cancelled: the drag of a frame, a marquee, a sort, a warp or a drawing. If it was dragging the frame you pinch, the pinch continues from there without a jump. Anything else goes back to where it was. The hooks find each other, there is nothing to connect.
-- `controller` is optional. It takes anything with a `cancel()`, or a list of them, to stop as well: your own gestures, for example. Pass the result of a `useFrame` there if your `onChange` changes the frame by a unit or more, so that the pinch still recognizes the drag it continues.
+- `controller` is optional. It takes anything with a `cancel()`, or a list of them, to stop as well: your own gestures, for example. Pass the result of a `useFrame` there if your `onChange` changes the frame by 1 to 16 units, for example to a grid, so that the pinch still recognizes the drag it continues.
 - Transactions have the kind `pinch`. `initial` is the frame before the first finger moved it, so undo restores everything in one step.
 - To pinch a group, spread its options: `usePinch({ ...group.getPinchOptions(), surface })`. Every member follows, and transactions carry `members` as in any other group interaction.
 - `snap` and `snapThreshold` work as in `useFrame`, and `pinch.guides` has the lines to draw. Snappers are asked about each part of the gesture, with the kinds `rotate`, `resize` and `move`, and no `handle`. `snapToFrames`, `snapToBounds`, `snapToLines` and `snapToSpacing` align the position and leave the scale to the fingers. `snapToRotation` sets the angle and `snapToGrid` the size and the position. `getPinchOptions()` does not include the `snap` of the group: pass it to `usePinch` too.
@@ -508,7 +513,7 @@ useGroup({ items, getFrame, onChange: update, onTransaction: history.onTransacti
 
 Returns `{ canUndo, canRedo, undo, redo, record, clear, onTransaction }`. The functions never change, so they are safe in effects.
 
-- Pass `onTransaction` to every hook that changes `value`. Canceled transactions, and the ones that end where they started, leave no step. A drag that becomes a pinch is one step, and so are transactions that overlap.
+- Pass `onTransaction` to every hook that changes `value`. Canceled transactions, and the ones that end where they started, leave no step. A drag that becomes a pinch is one step, and so are transactions that overlap. A change that you make as soon as a transaction ends, in the same handler, belongs to its step.
 - Call `record()` right before a change that has no transaction, such as adding, deleting or coloring an item, and in `onDraw` of `useDraw`.
 - `undo` and `redo` do nothing while a transaction is live.
 - `clear()` forgets every step. Call it when you load another document.
@@ -608,6 +613,12 @@ Provides the coordinate system. Renders a `div`, accepts `viewport={{ zoom, pan 
 `Surface` accounts for its own border and scroll position, and for rotated ancestors. It is measured when an interaction starts and again when something scrolls, the window is resized or `viewport` changes, so a frame stays under the pointer while you scroll or zoom mid-drag. If you transform an ancestor by other means during a drag, call `invalidate()` on the ref.
 
 Inside a native scroll container, or on a page that scrolls, dragging near an edge scrolls it, up to the size its content had when the drag started. Pass `autoScroll={false}` to turn it off. When `useViewport` controls the surface, its `autoPan` is used instead.
+
+## Iframes, windows and web components
+
+The hooks listen in the document of the element that you press, so a canvas also works inside an iframe or a window that you open and fill with a React portal or a Vue `Teleport`.
+
+Inputs inside a web component count as inputs: pressing them does not drag, and they can take a space while `useViewport` is on. This needs an open shadow root. If a component has a closed one, put `data-frameable-ignore` on it.
 
 ## Server Components
 

@@ -90,14 +90,23 @@ describe('boxes', () => {
     expect(aabb(rotatedBox).y).toBeCloseTo(0);
   });
 
-  it('aligns a frame larger than the bounds with their left and top edges', () => {
+  it('lets a frame larger than the bounds move for as long as it covers them', () => {
     const bounds = { x: 0, y: 0, width: 100, height: 100, rotation: 0 };
-    const wide = applyBounds({ x: -20, y: 0, width: 150, height: 50, rotation: 0 }, bounds);
-    expect(wide).toEqual({ x: 0, y: 0, width: 150, height: 50, rotation: 0 });
-    expect(applyBounds(wide, bounds)).toEqual(wide);
+    const wideAt = (x: number) =>
+      applyBounds({ x, y: 0, width: 150, height: 50, rotation: 0 }, bounds);
+    expect(wideAt(-20).x).toBe(-20);
+    expect(wideAt(30).x).toBe(0);
+    expect(wideAt(-80).x).toBe(-50);
     const tall = applyBounds({ x: 80, y: 30, width: 50, height: 150, rotation: 0 }, bounds);
     expect(tall).toEqual({ x: 50, y: 0, width: 50, height: 150, rotation: 0 });
     expect(applyBounds(tall, bounds)).toEqual(tall);
+  });
+
+  it('uses the box around rotated bounds', () => {
+    const upright = { x: 0, y: 0, width: 400, height: 200, rotation: 90 };
+    const inside = { x: 150, y: 200, width: 50, height: 50, rotation: 0 };
+    expect(applyBounds(inside, upright)).toEqual(inside);
+    expect(applyBounds({ ...inside, x: 350 }, upright).x).toBeCloseTo(250);
   });
 
   it('gives the same frame when applied twice', () => {

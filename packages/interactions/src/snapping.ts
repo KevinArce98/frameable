@@ -1,5 +1,5 @@
-import { groupBounds, runSnappers } from 'frameable-core';
-import { satisfiesConstraints } from 'frameable-core/internal';
+import { applyBounds, groupBounds, runSnappers } from 'frameable-core';
+import { framesEqual, satisfiesConstraints } from 'frameable-core/internal';
 import type {
   Axis,
   Constraints,
@@ -21,6 +21,12 @@ function withoutSnapOn(axis: Axis, snapped: SnapResult, unsnapped: Frame): SnapR
   };
 }
 
+function respectsBounds(snapped: Frame, unsnapped: Frame, kind: Operation, bounds: Frame): boolean {
+  if (kind === 'move') return framesEqual(applyBounds(snapped, bounds), snapped, 1e-6);
+  const reach = groupBounds([bounds, unsnapped]);
+  return reach === null || satisfiesConstraints(snapped, { bounds: reach });
+}
+
 function keepAllowedSnap(
   snapped: SnapResult,
   unsnapped: Frame,
@@ -29,17 +35,14 @@ function keepAllowedSnap(
   lockedRatio: number | undefined
 ): SnapResult {
   const { bounds, ...sizeLimits } = constraints ?? {};
-  const reach = bounds && groupBounds([{ ...bounds, rotation: 0 }, unsnapped]);
-  const limits = { ...(kind === 'resize' ? sizeLimits : {}), ...(reach ? { bounds: reach } : {}) };
+  const limits = kind === 'resize' ? sizeLimits : {};
   const candidates = [snapped];
   if (kind === 'move')
     candidates.push(withoutSnapOn('x', snapped, unsnapped), withoutSnapOn('y', snapped, unsnapped));
-  return (
-    candidates.find(({ frame }) => satisfiesConstraints(frame, limits, lockedRatio)) ?? {
-      frame: unsnapped,
-      guides: [],
-    }
-  );
+  const isAllowed = ({ frame }: SnapResult) =>
+    satisfiesConstraints(frame, limits, lockedRatio) &&
+    (!bounds || respectsBounds(frame, unsnapped, kind, bounds));
+  return candidates.find(isAllowed) ?? { frame: unsnapped, guides: [] };
 }
 
 export function sameGuides(a: readonly Guide[], b: readonly Guide[]): boolean {

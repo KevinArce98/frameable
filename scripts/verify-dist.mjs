@@ -105,7 +105,8 @@ export const wrong${index}: Frame${index} = { x: 'a' };`
 
 try {
   packages.forEach(install);
-  symlinkSync(join(root, 'packages/react/node_modules/react'), join(modules, 'react'));
+  for (const name of ['react', 'react-dom'])
+    symlinkSync(join(root, 'packages/react/node_modules', name), join(modules, name));
   symlinkSync(join(root, 'packages/vue/node_modules/vue'), join(modules, 'vue'));
   mkdirSync(join(modules, '@types'));
   symlinkSync(
@@ -125,6 +126,10 @@ try {
     assert.ok(!entry.includes('use client'), `frameable/dist/${file} is a client module`);
     assert.ok(!/['"]react/.test(entry), `frameable/dist/${file} loads React by itself`);
   }
+  const definitions = readDist('frameable-vue', 'index.js').match(/.{0,14}defineComponent\d*\(\{/g);
+  assert.equal(definitions?.length, 3, 'frameable-vue defines another number of components');
+  for (const definition of definitions)
+    assert.match(definition, /@__PURE__/, 'frameable-vue has a component that bundlers keep');
   const counts = packages.map(entry => `${entry.name}: ${checkRuntime(entry)} exports`);
   checkTypes();
   process.stdout.write(`${counts.join('\n')}\n`);

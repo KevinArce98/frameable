@@ -1,3 +1,4 @@
+import { viewOf } from './dom';
 import type { PointerInput } from './events';
 
 type PointerHandlers = {
@@ -6,6 +7,8 @@ type PointerHandlers = {
   cancel: (event: PointerInput) => void;
 };
 
+type PointerEventType = 'pointermove' | 'pointerup' | 'pointercancel';
+
 export function followStrayPointer(
   target: Element,
   pointerId: number,
@@ -13,11 +16,22 @@ export function followStrayPointer(
 ): () => void {
   const listeners = new AbortController();
   const { signal } = listeners;
-  const unlessDelivered = (handler: (event: PointerInput) => void) => (event: PointerEvent) => {
-    if (event.pointerId === pointerId && !event.composedPath().includes(target)) handler(event);
+  const view = viewOf(target);
+  const follow = (type: PointerEventType, handler: (event: PointerInput) => void) => {
+    const listen = (capture: boolean) =>
+      view.addEventListener(
+        type,
+        event => {
+          const reachesTarget = event.composedPath().includes(target);
+          if (event.pointerId === pointerId && reachesTarget !== capture) handler(event);
+        },
+        { capture, signal }
+      );
+    listen(true);
+    listen(false);
   };
-  window.addEventListener('pointermove', unlessDelivered(move), { capture: true, signal });
-  window.addEventListener('pointerup', unlessDelivered(up), { capture: true, signal });
-  window.addEventListener('pointercancel', unlessDelivered(cancel), { capture: true, signal });
+  follow('pointermove', move);
+  follow('pointerup', up);
+  follow('pointercancel', cancel);
   return () => listeners.abort();
 }
