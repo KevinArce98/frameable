@@ -17,11 +17,13 @@ export type {
   DrawConstraints,
   Inertia,
   KeyboardSteps,
+  PanOnDrag,
   PanState,
   SelectionTransaction,
   SortTransaction,
   SurfaceHandle,
   TransformOptions,
+  WheelMode,
   WarpTransaction,
 } from 'frameable-interactions';
 export { Surface } from './Surface';

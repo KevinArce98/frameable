@@ -1,7 +1,14 @@
 import { computed, defineComponent, effectScope, h, nextTick, ref, shallowRef } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Surface, useFrame, useViewport } from '../src';
-import type { Frame, SurfaceHandle, UseViewportOptions, UseViewportResult, Viewport } from '../src';
+import type {
+  Frame,
+  SurfaceHandle,
+  UseViewportOptions,
+  UseViewportResult,
+  Viewport,
+  WheelMode,
+} from '../src';
 import { attach, find, key, mockPointerCapture, pointer, start } from './helpers';
 
 beforeEach(() => {
@@ -168,4 +175,34 @@ it('reads reactive bounds, shortcuts and touch, and animates', async () => {
   view.zoomTo(2, undefined, { duration: 60 });
   expect(viewport.value.zoom).toBe(1.25);
   await vi.waitFor(() => expect(viewport.value.zoom).toBe(2), { interval: 10 });
+});
+
+it('reads a reactive wheel mode and drag to pan, and reveals frames', async () => {
+  const mode = ref<WheelMode>(false);
+  const panOnDrag = ref(false);
+  const { wrapper, viewport, frame, panState, view } = await setup({ wheel: mode, panOnDrag });
+  const surface = find(wrapper, 'surface');
+  expect(wheel(surface, { deltaY: 10 })).toBe(false);
+  mode.value = 'zoom';
+  expect(wheel(surface, { deltaY: -10 })).toBe(true);
+  expect(viewport.value.zoom).toBeCloseTo(Math.exp(0.1));
+
+  view.zoomTo(1);
+  Object.defineProperty(surface, 'clientWidth', { value: 400 });
+  Object.defineProperty(surface, 'clientHeight', { value: 400 });
+  view.reveal({ ...start, x: 500 }, { padding: { right: 10 } });
+  const { x, y } = viewport.value.pan ?? { x: 0, y: 0 };
+  expect(x).toBeCloseTo(-210);
+
+  expect(panState.value).toBe('idle');
+  panOnDrag.value = true;
+  expect(panState.value).toBe('ready');
+  await nextTick();
+  const layer = find(wrapper, 'layer');
+  pointer(layer, 'down', 0, 0);
+  pointer(layer, 'move', 30, 10);
+  pointer(layer, 'up', 30, 10);
+  expect(viewport.value.pan?.x).toBeCloseTo(x + 30);
+  expect(viewport.value.pan?.y).toBeCloseTo(y + 10);
+  expect(frame.value).toEqual(start);
 });

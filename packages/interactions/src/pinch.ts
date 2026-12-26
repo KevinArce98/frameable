@@ -92,7 +92,7 @@ function snapPinched(s: Session, pinched: Frame, options: PinchOptions): SnapRes
   for (const kind of ['rotate', 'resize', 'move'] as const) {
     const isAllowed = !operations || operations.includes(kind);
     if (!isAllowed || !hasChanged(kind, s, pinched)) continue;
-    result = snapWithin(result.frame, {
+    const next = snapWithin(result.frame, {
       snap,
       constraints,
       lockedAxis: kind === 'move' ? crossAxisOf(axis) : undefined,
@@ -105,6 +105,8 @@ function snapPinched(s: Session, pinched: Frame, options: PinchOptions): SnapRes
         ...(kind === 'resize' ? { aspectRatio: pinched.width / pinched.height } : {}),
       },
     });
+    const keepsGuides = next.frame === result.frame;
+    result = keepsGuides ? { ...next, guides: [...result.guides, ...next.guides] } : next;
   }
   return result;
 }

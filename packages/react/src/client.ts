@@ -42,7 +42,9 @@ export { useViewport } from './useViewport';
 export type {
   AnimationOptions,
   AutoPan,
+  PanOnDrag,
   PanState,
+  WheelMode,
   UseViewportOptions,
   UseViewportResult,
 } from './useViewport';

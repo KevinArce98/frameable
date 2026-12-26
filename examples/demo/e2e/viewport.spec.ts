@@ -175,3 +175,21 @@ test('the keyboard zooms the canvas only while the focus is inside', async ({ ed
   await page.keyboard.press('ControlOrMeta+0');
   await expect.poll(async () => (await editor.viewport()).zoom).toBe(1);
 });
+
+test('the hand tool pans over a layer and leaves the selection alone', async ({ editor }) => {
+  await editor.button('Hand tool').click();
+  const image = editor.layer('image');
+  await expect(image).toHaveCSS('cursor', 'grab');
+  const before = await editor.frames();
+  const from = await editor.centerOf(image);
+  await editor.press(from);
+  await editor.moveTo(shifted(from, 80, -30));
+  await expect(image).toHaveCSS('cursor', 'grabbing');
+  await editor.release();
+  expect(await editor.viewport()).toEqual({ zoom: 1, pan: { x: 80, y: -30 } });
+  expect(await editor.frames()).toEqual(before);
+  await editor.expectSelection('card');
+  await editor.button('Hand tool').click();
+  await editor.click(shifted(from, 80, -30));
+  await editor.expectSelection('image');
+});

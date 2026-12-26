@@ -54,6 +54,14 @@ describe('Guides', () => {
     ]);
   });
 
+  it('labels equal sizes with their length', () => {
+    const { elements } = render({ guides: [{ ...gap, kind: 'size', to: 180 }] });
+    const [element] = elements();
+    expect(element?.className).toBe('frameable-guide frameable-guide--size');
+    expect(element?.getAttribute('data-frameable-size')).toBe('80');
+    expect(element?.style).toMatchObject({ left: '100px', width: '80px', height: '1px' });
+  });
+
   it('follows its guides', async () => {
     const { wrapper, elements } = render({ guides: [vertical] });
     await wrapper.setProps({ guides: [] });

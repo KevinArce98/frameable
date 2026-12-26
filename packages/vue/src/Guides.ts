@@ -23,15 +23,15 @@ const component = defineComponent({
     return () => {
       const { guides, zoom, bounds } = props;
       const options = { thickness: 1 / zoom, ...(bounds ? { bounds } : {}) };
-      return labelGuides(guides).map(({ key, guide, isGap, label }) =>
+      return labelGuides(guides).map(({ key, guide, modifier, measure }) =>
         h(
           'div',
           mergeProps(
             {
               key,
               'aria-hidden': 'true',
-              class: ['frameable-guide', { 'frameable-guide--gap': isGap }],
-              'data-frameable-gap': label,
+              class: ['frameable-guide', modifier],
+              ...measure,
               style: { ...guideToStyle(guide, options), pointerEvents: 'none' },
             },
             attrs

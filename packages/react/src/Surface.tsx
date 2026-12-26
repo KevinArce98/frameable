@@ -35,12 +35,14 @@ function useMeasuredSurface(
   viewport: Viewport | undefined,
   autoScroll: boolean
 ): SurfaceHandle {
-  const latest = useLatest({ viewport, autoScroll });
+  const parent = useSurface();
+  const latest = useLatest({ viewport, autoScroll, parent });
   const [handle] = useState(() =>
     createSurface({
       element: () => element.current,
       viewport: () => latest.current.viewport,
       autoScroll: () => latest.current.autoScroll,
+      parent: () => latest.current.parent,
     })
   );
   const { zoom, pan } = viewport ?? {};

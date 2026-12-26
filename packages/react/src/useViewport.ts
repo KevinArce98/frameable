@@ -1,14 +1,27 @@
 'use client';
-import type { FitOptions, Frame, Point, Viewport, ZoomLimits } from 'frameable-core';
-import { createViewportController } from 'frameable-interactions';
-import type { AnimationOptions, AutoPan, PanState, SurfaceHandle } from 'frameable-interactions';
+import type { FitOptions, Frame, Point, RevealOptions, Viewport, ZoomLimits } from 'frameable-core';
+import { createViewportController, panStateFor } from 'frameable-interactions';
+import type {
+  AnimationOptions,
+  AutoPan,
+  PanOnDrag,
+  PanState,
+  SurfaceHandle,
+  WheelMode,
+} from 'frameable-interactions';
 import { useEffect, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useSurface } from './Surface';
 import { useLatest } from './useLatest';
 
-export type { AnimationOptions, AutoPan, PanState } from 'frameable-interactions';
+export type {
+  AnimationOptions,
+  AutoPan,
+  PanOnDrag,
+  PanState,
+  WheelMode,
+} from 'frameable-interactions';
 
 export type UseViewportOptions = ZoomLimits & {
   viewport: Viewport;
@@ -16,6 +29,8 @@ export type UseViewportOptions = ZoomLimits & {
   autoPan?: AutoPan;
   bounds?: Frame;
   touch?: boolean;
+  wheel?: WheelMode;
+  panOnDrag?: PanOnDrag;
   shortcuts?: boolean;
   disabled?: boolean;
   surface?: RefObject<SurfaceHandle | null>;
@@ -25,22 +40,24 @@ export type UseViewportResult = {
   panState: PanState;
   zoomTo: (zoom: number, point?: Point, options?: AnimationOptions) => void;
   fit: (target: Frame | readonly Frame[], options?: FitOptions & AnimationOptions) => void;
+  reveal: (target: Frame | readonly Frame[], options?: RevealOptions & AnimationOptions) => void;
   cancel: () => void;
 };
 
 export function useViewport(options: UseViewportOptions): UseViewportResult {
   const contextSurface = useSurface();
   const latest = useLatest(options);
-  const [panState, setPanState] = useState<PanState>('idle');
+  const [reported, setReported] = useState<PanState>('idle');
+  const panState = panStateFor(reported, options);
   const [controller] = useState(() =>
     createViewportController({
       options: () => latest.current,
       surface: () => latest.current.surface?.current ?? contextSurface,
-      setState: setPanState,
+      setState: setReported,
       batch: flushSync,
     })
   );
-  const { connect, disconnect, zoomTo, fit, cancel } = controller;
+  const { connect, disconnect, zoomTo, fit, reveal, cancel } = controller;
 
   useEffect(() => connect());
   useEffect(() => disconnect, [disconnect]);
@@ -48,5 +65,8 @@ export function useViewport(options: UseViewportOptions): UseViewportResult {
   const disabled = Boolean(options.disabled);
   useEffect(() => cancel, [disabled, cancel]);
 
-  return useMemo(() => ({ panState, zoomTo, fit, cancel }), [panState, zoomTo, fit, cancel]);
+  return useMemo(
+    () => ({ panState, zoomTo, fit, reveal, cancel }),
+    [panState, zoomTo, fit, reveal, cancel]
+  );
 }

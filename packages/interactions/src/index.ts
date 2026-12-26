@@ -29,6 +29,8 @@ export type {
   NonUniformScale,
   Rearrange,
 } from './group';
+export { touchStyle } from './hold';
+export type { TouchStyle } from './hold';
 export type { Inertia } from './inertia';
 export { createHistory, IDLE_HISTORY } from './history';
 export type { HistoryInteractions, HistoryOptions, HistoryState } from './history';
@@ -60,11 +62,13 @@ export { createSurface, measureSurface, screenSurface } from './surface';
 export type { SurfaceHandle } from './surface';
 export { CORNER_LABELS, createWarpController, describeWarp } from './warp';
 export type { WarpInteractions, WarpOptions } from './warp';
-export { createViewportController } from './viewport';
+export { createViewportController, panStateFor } from './viewport';
 export type {
   AnimationOptions,
   AutoPan,
+  PanOnDrag,
   PanState,
   ViewportInteractions,
   ViewportOptions,
+  WheelMode,
 } from './viewport';

@@ -7,7 +7,7 @@ import { viewOf } from './dom';
 import { startEdgePan } from './edgePan';
 import { claimPointer } from './pointerClaims';
 import { clientPoint, distance, isHovering, readModifiers, tryCapture, tryRelease } from './events';
-import type { PointerInput } from './events';
+import type { Press } from './hold';
 import type { SurfaceHandle } from './surface';
 
 export type DragState = { delta: Point | null; modifiers: Modifiers };
@@ -22,7 +22,7 @@ export type DragHost = {
 };
 
 export type Drag = {
-  start: (event: PointerInput) => void;
+  start: (event: Press, isHeld?: boolean) => void;
   cancel: () => void;
   isLive: () => boolean;
 };
@@ -87,13 +87,8 @@ export function createDrag({
     finish(phase, stateOf(s));
   };
 
-  const track = (s: Session, event: PointerEvent) => {
-    s.modifiers = readModifiers(event);
-    s.lastScreen = clientPoint(event);
-    if (s.isMoving) return;
-    const traveled = distance(s.startScreen, s.lastScreen);
-    s.isMoving = traveled > 0 && traveled >= (dragThreshold() ?? DEFAULT_DRAG_THRESHOLD);
-    if (!s.isMoving) return;
+  const open = (s: Session, event: Press) => {
+    s.isMoving = true;
     s.stopEdgePan = startEdgePan(s.surface, {
       start: s.startScreen,
       client: () => s.lastScreen,
@@ -105,6 +100,14 @@ export function createDrag({
     });
     swallowClickAfter(event, s.target);
     begin(stateOf(s));
+  };
+
+  const track = (s: Session, event: PointerEvent) => {
+    s.modifiers = readModifiers(event);
+    s.lastScreen = clientPoint(event);
+    if (s.isMoving) return;
+    const traveled = distance(s.startScreen, s.lastScreen);
+    if (traveled > 0 && traveled >= (dragThreshold() ?? DEFAULT_DRAG_THRESHOLD)) open(s, event);
   };
 
   const onPointer = (event: PointerEvent) => {
@@ -134,7 +137,7 @@ export function createDrag({
     schedule(session);
   };
 
-  const start = (event: PointerInput) => {
+  const start = (event: Press, isHeld = false) => {
     if (session) return;
     const { pointerId } = event;
     const target = event.currentTarget as Element;
@@ -149,7 +152,7 @@ export function createDrag({
       view.addEventListener(type, onPointer, { capture: true, signal });
     view.addEventListener('keydown', onKey, { signal });
     view.addEventListener('keyup', onKey, { signal });
-    session = {
+    const s: Session = {
       pointerId,
       target,
       surface: currentSurface,
@@ -165,6 +168,8 @@ export function createDrag({
       releaseClaim: claimPointer(pointerId, { cancel: () => close('cancel') }),
       unsubscribe: currentSurface.subscribe(followSurface),
     };
+    session = s;
+    if (isHeld) open(s, event);
   };
 
   return { start, cancel: () => close('cancel'), isLive: () => session !== null };

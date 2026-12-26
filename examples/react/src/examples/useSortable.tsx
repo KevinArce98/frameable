@@ -17,6 +17,7 @@ export function Example() {
     lists: [{ id: 'tasks', items: tasks, frame: COLUMN, label: 'Tasks' }],
     getFrame: task => frameOf(task.id),
     onChange: ([next]) => next && setTasks([...next.items]),
+    pressDelay: 200,
     surface,
   });
 

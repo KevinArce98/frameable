@@ -23,6 +23,7 @@ export type TransformerProps = {
   snap?: Snapper | Snapper[] | undefined;
   snapThreshold?: number | undefined;
   dragThreshold?: number | undefined;
+  pressDelay?: number | undefined;
   disabled?: boolean | undefined;
   interactiveSelector?: string | false | undefined;
   modifiers?: boolean | undefined;
@@ -50,6 +51,7 @@ const component = defineComponent({
     snap: [Function, Array] as PropType<Snapper | Snapper[]>,
     snapThreshold: Number,
     dragThreshold: Number,
+    pressDelay: Number,
     disabled: Boolean,
     interactiveSelector: {
       type: [String, Boolean] as PropType<string | false>,

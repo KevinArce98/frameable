@@ -1,8 +1,8 @@
-import { Guides, Surface, snapToFrames, toStyle, useFrame } from 'frameable';
+import { Guides, Surface, snapToFrames, snapToSizes, toStyle, useFrame } from 'frameable';
 import { useState } from 'react';
 
 const OTHER = { x: 360, y: 200, width: 120, height: 120, rotation: 0 };
-const snap = snapToFrames([OTHER]);
+const snap = [snapToSizes([OTHER]), snapToFrames([OTHER])];
 
 function Box() {
   const [frame, setFrame] = useState({ x: 80, y: 120, width: 200, height: 120, rotation: 0 });

@@ -1,4 +1,5 @@
-import { applyBounds, runSnappers, screenToSurface } from 'frameable-core';
+import { runSnappers, screenToSurface } from 'frameable-core';
+import { placeWithin } from 'frameable-core/internal';
 import type { Constraints, Frame, Guide } from 'frameable-core';
 import { elementsInside, matchesAny } from './dom';
 import {
@@ -82,7 +83,7 @@ export function createDrawController({
       modifiers,
       initial: pressed,
     });
-    return applyBounds(snapped.frame, constraints?.bounds);
+    return placeWithin(snapped.frame, constraints ?? {}, snapped.frame);
   };
 
   const pointerDownCapture = (event: PointerInput) => {

@@ -829,7 +829,8 @@ kbd {
 
   .topbar .pill,
   .brand__name,
-  .zoom__step {
+  .zoom__step,
+  .zoom__reset {
     display: none;
   }
 }

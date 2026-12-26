@@ -14,7 +14,7 @@ Pure functions with no framework, no DOM and no dependencies.
 
 [![npm version](https://img.shields.io/npm/v/frameable-core?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-core)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![12.4 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-12.4%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![14.3 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-14.3%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
 [![types included](https://img.shields.io/npm/types/frameable-core?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-core)
 [![MIT license](https://img.shields.io/npm/l/frameable-core?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable-core
 ```
 
-Runs in browsers, workers and Node. The whole package is 12.4 kB min+gzip and tree-shakeable. For ready-made hooks and handles, install [`frameable`](https://www.npmjs.com/package/frameable) for React or [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) for Vue 3.
+Runs in browsers, workers and Node. The whole package is 14.3 kB min+gzip and tree-shakeable. For ready-made hooks and handles, install [`frameable`](https://www.npmjs.com/package/frameable) for React or [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) for Vue 3.
 
 ## Quick start
 
@@ -92,27 +92,29 @@ The point is `{ x: 100, y: 50 }` on the canvas and the delta is `{ x: 5, y: 5 }`
 
 ## Everything a canvas editor needs
 
-| You want to                                           | Use                                                                                                                                        |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Move, resize and rotate a frame                       | [`move`, `resize`, `rotate`](#operations)                                                                                                  |
-| Move, scale and rotate with two fingers               | [`pinch`](#operations)                                                                                                                     |
-| Keep a frame inside a container                       | [`applyBounds`](#snapping-and-constraints)                                                                                                 |
-| Change a frame within its limits                      | [`constrain`](#snapping-and-constraints)                                                                                                   |
-| Skew a frame                                          | [`skew`](#skew-and-warp)                                                                                                                   |
-| Move the four corners of a frame                      | [`moveCorner`, `toWarpedStyle`](#skew-and-warp)                                                                                            |
-| Let a thrown frame slow down and stop                 | [`glideFrom`, `glideOffset`](#inertia)                                                                                                     |
-| Reorder lists and move items between them             | [`sortTargets`, `sortPositionAt`, `moveItem`](#sorting)                                                                                    |
-| Lay out a column, a row or a grid                     | [`arrangeFrames`](#sorting)                                                                                                                |
-| Snap to a grid, other frames, a container, equal gaps | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](#snapping-and-constraints)                                                 |
-| Snap to guide lines or to the angle of other frames   | [`snapToLines`, `snapToRotation`](#snapping-and-constraints)                                                                               |
-| Align and distribute frames                           | [`alignFrames`, `distributeFrames`](#align-and-distribute)                                                                                 |
-| Transform many frames as one                          | [`groupBounds`, `applyToGroup`](#groups-and-selection)                                                                                     |
-| Select with a marquee                                 | [`marqueeFrame`, `selectInMarquee`](#groups-and-selection)                                                                                 |
-| Find the frames under a point                         | [`hitTest`, `containsPoint`](#groups-and-selection)                                                                                        |
-| Convert screen pixels to canvas units                 | [`fromViewport`, `screenToSurface`](#the-zoom-bug-fixed-once)                                                                              |
-| Zoom, pan and fit the canvas                          | [`zoomAround`, `clampViewport`, `fitViewport`](#viewport)                                                                                  |
-| Draw a frame with CSS or SVG                          | [`toStyle`, `toSVGTransform`](#geometry-helpers)                                                                                           |
-| Get hooks, handles, touch and keyboard                | [`frameable`](https://www.npmjs.com/package/frameable) for React, [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) for Vue 3 |
+| You want to                                            | Use                                                                                                                                        |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Move, resize and rotate a frame                        | [`move`, `resize`, `rotate`](#operations)                                                                                                  |
+| Move, scale and rotate with two fingers                | [`pinch`](#operations)                                                                                                                     |
+| Keep a frame inside a container                        | [`applyBounds`](#snapping-and-constraints)                                                                                                 |
+| Keep frames from overlapping                           | [`avoidFrames`](#snapping-and-constraints)                                                                                                 |
+| Change a frame within its limits                       | [`constrain`](#snapping-and-constraints)                                                                                                   |
+| Skew a frame                                           | [`skew`](#skew-and-warp)                                                                                                                   |
+| Move the four corners of a frame                       | [`moveCorner`, `toWarpedStyle`](#skew-and-warp)                                                                                            |
+| Let a thrown frame slow down and stop                  | [`glideFrom`, `glideOffset`](#inertia)                                                                                                     |
+| Reorder lists and move items between them              | [`sortTargets`, `sortPositionAt`, `moveItem`](#sorting)                                                                                    |
+| Lay out a column, a row or a grid                      | [`arrangeFrames`](#sorting)                                                                                                                |
+| Snap to a grid, other frames, a container, equal gaps  | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](#snapping-and-constraints)                                                 |
+| Snap to guide lines, or to the angle or size of others | [`snapToLines`, `snapToRotation`, `snapToSizes`](#snapping-and-constraints)                                                                |
+| Align and distribute frames                            | [`alignFrames`, `distributeFrames`](#align-and-distribute)                                                                                 |
+| Transform many frames as one                           | [`groupBounds`, `applyToGroup`](#groups-and-selection)                                                                                     |
+| Select with a marquee                                  | [`marqueeFrame`, `selectInMarquee`](#groups-and-selection)                                                                                 |
+| Find the frames under a point                          | [`hitTest`, `containsPoint`](#groups-and-selection)                                                                                        |
+| Convert screen pixels to canvas units                  | [`fromViewport`, `screenToSurface`](#the-zoom-bug-fixed-once)                                                                              |
+| Move a frame into a parent or out of it                | [`toChildSpace`, `toParentSpace`](#geometry-helpers)                                                                                       |
+| Zoom, pan and fit the canvas                           | [`zoomAround`, `fitViewport`, `revealViewport`](#viewport)                                                                                 |
+| Draw a frame with CSS or SVG                           | [`toStyle`, `toSVGTransform`](#geometry-helpers)                                                                                           |
+| Get hooks, handles, touch and keyboard                 | [`frameable`](https://www.npmjs.com/package/frameable) for React, [`frameable-vue`](https://www.npmjs.com/package/frameable-vue) for Vue 3 |
 
 <p>
   <a href="https://kevinarce98.github.io/frameable/">
@@ -178,9 +180,9 @@ rotationFromPointer(initialFrame, startPoint, currentPoint);
 pinch(frame, [fingerA, fingerB], [movedA, movedB], { minWidth: 40, bounds });
 ```
 
-`resize` keeps the handle opposite to the one being dragged fixed in surface space, for any rotation. `fromCenter: true` keeps the center fixed instead. `bounds` takes a `Frame` and stops the dragged edge there instead of shifting the frame. `flip: true` mirrors the frame when the handle goes past the opposite edge, and `mirroredHandle(handle, before, after)` tells which handle the pointer holds then.
+`resize` keeps the handle opposite to the one being dragged fixed in surface space, for any rotation. `fromCenter: true` keeps the center fixed instead. `bounds` takes a `Frame` and stops the dragged edge there instead of shifting the frame. `obstacles` takes a list of frames and stops it at them. `flip: true` mirrors the frame when the handle goes past the opposite edge, and `mirroredHandle(handle, before, after)` tells which handle the pointer holds then.
 
-`rotate` also takes `bounds`: the frame turns around its center, is pushed back inside, and stops at the closest angle that fits. `pinch` applies the move, uniform scale and rotation of two fingers, within the same `Constraints` as the hooks.
+`rotate` also takes `bounds` and `obstacles`: the frame turns around its center, is pushed back inside, and stops at the closest angle that fits. `pinch` applies the move, uniform scale and rotation of two fingers, within the same `Constraints` as the hooks.
 
 ### Skew and warp
 
@@ -231,16 +233,20 @@ import {
   clampZoom,
   fitViewport,
   interpolateViewport,
+  revealViewport,
+  visibleFrame,
   zoomAround,
 } from 'frameable-core';
 
 zoomAround({ zoom: 1, pan: { x: 0, y: 0 } }, clampZoom(2), { x: 300, y: 140 });
 fitViewport(frames, { width: 1200, height: 800 }, { padding: 48, maxZoom: 2 });
+revealViewport(viewport, { width: 1200, height: 800 }, frames, { padding: { right: 320 } });
+visibleFrame(viewport, { width: 1200, height: 800 });
 clampViewport(viewport, { width: 1200, height: 800 }, bounds);
 interpolateViewport(from, to, 0.5);
 ```
 
-`zoomAround` changes the zoom and keeps the content under one point in place. `fitViewport` centers one frame or several, and returns `null` when there are none. `clampViewport` keeps the view inside a frame, and `interpolateViewport` returns the steps of an animation. The point and the size are in pixels of the element that holds the viewport.
+`zoomAround` changes the zoom and keeps the content under one point in place. `fitViewport` centers one frame or several, and returns `null` when there are none. `revealViewport` pans just enough to show them. The `padding` of both is a number or a value per side. `visibleFrame` returns the part of the canvas on screen. `clampViewport` keeps the view inside a frame, and `interpolateViewport` returns the steps of an animation. The point and the size are in pixels of the element that holds the viewport.
 
 ### Snapping and constraints
 
@@ -257,7 +263,10 @@ applyBounds(frame, { x: 0, y: 0, width: 1200, height: 800, rotation: 0 });
 - `snapToBounds(bounds, { edges, centers })` aligns to one container.
 - `snapToLines(lines)` aligns to `{ axis, position }` lines.
 - `snapToRotation(references, { threshold })` turns to the angle of other frames, or to a quarter turn from it.
+- `snapToSizes(frames)` takes the width and the height of other frames when resizing. Its guides have `kind: 'size'` and go along both frames.
 - `snapToSpacing(frames)` makes the gaps between neighbors equal when moving and resizing. Its guides have `kind: 'gap'`: `axis` is the direction of the gap, `from` and `to` its ends, and `position` where to draw it on the other axis.
+
+`avoidFrames(frame, obstacles, { bounds, axis })` returns the closest place where the frame overlaps none of the obstacles, or `null` when the bounds have no room left. Turned frames count as the box around them.
 
 `constrain(frame, changes, constraints)` applies changes such as the ones of a number field and returns the closest frame that the `Constraints` allow. With a locked ratio, a new width also sets the height.
 
@@ -304,11 +313,13 @@ const selected = combineSelection(
 
 ### Geometry helpers
 
+`toChildSpace(frame, parent)` returns the same frame in the coordinates of a parent, which start at its top left corner and turn with it. `toParentSpace(child, parent)` goes back.
+
 `center`, `corners`, `aabb`, `handlePosition`, `localToSurface`, `surfaceToLocal`, `pointerAngle`, `normalizeAngle`, `frameDelta`, `handleCursor`, `mirroredHandle`, `toStyle`, `toFlipTransform`, `toSVGTransform`.
 
 ## Where it is going
 
-`0.4` adds skew, warp, sorting, inertia, flipping, the viewport functions, `snapToLines` and `snapToRotation`, and `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
+`0.5` adds `hitTest`, `constrain`, `avoidFrames`, `snapToSizes`, `revealViewport`, `visibleFrame` and the functions for nested frames. `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
 
 `HANDLES` and `SKEW_HANDLES` list the names of the handles. `frameable-core/internal` is for the packages of this repository and can change in any release.
 

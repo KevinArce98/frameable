@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Guides, Surface, snapToFrames, toStyle, useFrame } from 'frameable-vue';
+import { Guides, Surface, snapToFrames, snapToSizes, toStyle, useFrame } from 'frameable-vue';
 import { mergeProps, ref } from 'vue';
 import type { SurfaceHandle } from 'frameable-vue';
 
@@ -11,7 +11,7 @@ const { guides, getDragProps, getHandleProps, getKeyboardProps, getRotateProps }
   frame,
   onChange: next => (frame.value = next),
   constraints: { minWidth: 40, minHeight: 40 },
-  snap: snapToFrames([other]),
+  snap: [snapToSizes([other]), snapToFrames([other])],
   label: 'Box',
   surface,
 });

@@ -1,5 +1,5 @@
 import { applyBounds, groupBounds, runSnappers } from 'frameable-core';
-import { framesEqual, satisfiesConstraints } from 'frameable-core/internal';
+import { framesEqual, overlapsAny, satisfiesConstraints } from 'frameable-core/internal';
 import type {
   Axis,
   Constraints,
@@ -34,14 +34,15 @@ function keepAllowedSnap(
   constraints: Constraints | undefined,
   lockedRatio: number | undefined
 ): SnapResult {
-  const { bounds, ...sizeLimits } = constraints ?? {};
+  const { bounds, obstacles = [], ...sizeLimits } = constraints ?? {};
   const limits = kind === 'resize' ? sizeLimits : {};
   const candidates = [snapped];
   if (kind === 'move')
     candidates.push(withoutSnapOn('x', snapped, unsnapped), withoutSnapOn('y', snapped, unsnapped));
   const isAllowed = ({ frame }: SnapResult) =>
     satisfiesConstraints(frame, limits, lockedRatio) &&
-    (!bounds || respectsBounds(frame, unsnapped, kind, bounds));
+    (!bounds || respectsBounds(frame, unsnapped, kind, bounds)) &&
+    (!overlapsAny(frame, obstacles) || overlapsAny(unsnapped, obstacles));
   return candidates.find(isAllowed) ?? { frame: unsnapped, guides: [] };
 }
 

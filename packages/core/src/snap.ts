@@ -38,12 +38,12 @@ function roundSizeTo(value: number, size: number): number {
   return isStep(size) ? Math.max(size, roundTo(value, size)) : value;
 }
 
-function anchorFor(handle: Handle, ctx: SnapContext): readonly [number, number] {
+export function anchorFor(handle: Handle, ctx: SnapContext): readonly [number, number] {
   const [hx, hy] = HANDLE_DIRECTION[handle];
   return ctx.modifiers?.alt ? [0, 0] : [-hx, -hy];
 }
 
-function lockedRatio({ aspectRatio = 0 }: SnapContext): number | null {
+export function lockedRatio({ aspectRatio = 0 }: SnapContext): number | null {
   return aspectRatio > 0 && aspectRatio < Infinity ? aspectRatio : null;
 }
 

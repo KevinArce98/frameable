@@ -14,14 +14,12 @@ export function Guides({ guides, zoom = 1, bounds, className }: GuidesProps) {
   const options = { thickness: 1 / zoom, ...(bounds ? { bounds } : {}) };
   return (
     <>
-      {labelGuides(guides).map(({ key, guide, isGap, label }) => (
+      {labelGuides(guides).map(({ key, guide, modifier, measure }) => (
         <div
           key={key}
           aria-hidden="true"
-          className={['frameable-guide', isGap && 'frameable-guide--gap', className]
-            .filter(Boolean)
-            .join(' ')}
-          data-frameable-gap={label}
+          className={['frameable-guide', modifier, className].filter(Boolean).join(' ')}
+          {...measure}
           style={{ ...guideToStyle(guide, options), pointerEvents: 'none' }}
         />
       ))}

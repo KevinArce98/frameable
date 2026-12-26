@@ -9,7 +9,12 @@ import type {
   Snapper,
   Transaction,
 } from 'frameable-core';
-import { IDLE_FRAME, allowedOperations, createFrameController } from 'frameable-interactions';
+import {
+  IDLE_FRAME,
+  allowedOperations,
+  createFrameController,
+  touchStyle,
+} from 'frameable-interactions';
 import type { Inertia, KeyboardSteps, SurfaceHandle, Transform } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent, RefObject } from 'react';
@@ -29,6 +34,7 @@ export type UseFrameOptions = {
   snap?: Snapper | Snapper[];
   snapThreshold?: number;
   dragThreshold?: number;
+  pressDelay?: number;
   disabled?: boolean;
   interactiveSelector?: string | false;
   modifiers?: boolean;
@@ -107,6 +113,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
   const disabled = Boolean(options.disabled);
   useEffect(() => cancel, [disabled, cancel]);
 
+  const { frame, label, pressDelay } = options;
   const pointerGetters = useMemo(() => {
     const { pointerDown, pointerMove, pointerUp, pointerCancel } = controller;
     const pointerProps = (kind: Operation, handle?: Handle): PointerProps => ({
@@ -114,7 +121,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       onPointerMove: pointerMove,
       onPointerUp: pointerUp,
       onPointerCancel: pointerCancel,
-      style: disabled ? {} : { touchAction: 'none' },
+      style: touchStyle({ disabled, pressDelay: kind === 'move' ? pressDelay : 0 }),
       'data-frameable': kind,
       ...(handle ? { 'data-frameable-handle': handle } : {}),
     });
@@ -128,9 +135,8 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       getSkewProps: <P extends object = NoProps>(handle: SkewHandle, userProps?: P & UserProps) =>
         mergeProps(userProps, pointerProps('skew', handle)),
     };
-  }, [controller, disabled]);
+  }, [controller, disabled, pressDelay]);
 
-  const { frame, label } = options;
   const getKeyboardProps = useCallback(
     <P extends object = NoProps>(userProps?: P & UserProps) =>
       mergeProps<P, KeyboardProps>(userProps, {

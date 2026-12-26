@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { snapToFrames, snapToGrid, snapToRotation } from 'frameable-core';
+import { snapToFrames, snapToGrid, snapToRotation, snapToSizes } from 'frameable-core';
 import type { Frame, Guide, Operation, Snapper } from 'frameable-core';
 import { createPinchController, createSurface } from '../src';
 import type { PinchOptions } from '../src';
@@ -67,6 +67,21 @@ it('pinches with two native touch pointers', async () => {
   pointer(element, 'up', 210, 35, finger(2));
   expect(isActive()).toBe(false);
   expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end']);
+});
+
+it('measures the size it snapped to until the frame moves on', async () => {
+  const { element, settings, frame, guides } = setup();
+  settings.snap = snapToSizes([{ x: 400, y: 400, width: 120, height: 60, rotation: 0 }]);
+  pointer(element, 'down', 10, 35, finger(1));
+  pointer(element, 'down', 110, 35, finger(2));
+  pointer(element, 'move', 128, 35, finger(2));
+  await nextFrame();
+  expect(frame().width).toBeCloseTo(120);
+  expect(guides().map(({ kind }) => kind)).toEqual(['size', 'size']);
+  pointer(element, 'move', 180, 35, finger(2));
+  await nextFrame();
+  expect(guides()).toEqual([]);
+  pointer(element, 'up', 180, 35, finger(2));
 });
 
 it('keeps a contact while it is disabled, even if it is canceled on every toggle', () => {

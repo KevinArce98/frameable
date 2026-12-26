@@ -1,10 +1,19 @@
 import type { Guide } from 'frameable-core';
 
-export type LabeledGuide = { key: string; guide: Guide; isGap: boolean; label: string | undefined };
+type Measure = { 'data-frameable-gap'?: string; 'data-frameable-size'?: string };
 
-function gapLabel({ from, to }: Guide): string | undefined {
-  if (from === undefined || to === undefined) return undefined;
-  return String(Math.round(Math.abs(to - from) * 10) / 10);
+export type LabeledGuide = {
+  key: string;
+  guide: Guide;
+  modifier: string | null;
+  measure: Measure;
+};
+
+function measureOf({ kind, from, to }: Guide): Measure {
+  if (from === undefined || to === undefined) return {};
+  const length = String(Math.round(Math.abs(to - from) * 10) / 10);
+  if (kind === 'gap') return { 'data-frameable-gap': length };
+  return kind === 'size' ? { 'data-frameable-size': length } : {};
 }
 
 export function labelGuides(guides: readonly Guide[]): LabeledGuide[] {
@@ -12,8 +21,8 @@ export function labelGuides(guides: readonly Guide[]): LabeledGuide[] {
   for (const guide of guides) {
     const { kind = 'align', axis, position, from, to } = guide;
     const key = [kind, axis, position, from, to].join();
-    const isGap = kind === 'gap';
-    unique.set(key, { key, guide, isGap, label: isGap ? gapLabel(guide) : undefined });
+    const modifier = kind === 'align' ? null : `frameable-guide--${kind}`;
+    unique.set(key, { key, guide, modifier, measure: measureOf(guide) });
   }
   return [...unique.values()];
 }

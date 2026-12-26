@@ -83,7 +83,7 @@ function sameMembers(a: readonly GroupMember[], b: readonly GroupMember[]): bool
 }
 
 function sameConstraints(a: Constraints | undefined, b: Constraints | undefined): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
 function useStable<T>(next: T, isSame: (a: T, b: T) => boolean): T {

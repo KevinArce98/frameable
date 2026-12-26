@@ -40,6 +40,12 @@ export const DrawIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const HandIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11V4a1.5 1.5 0 0 1 3 0v7V5.5a1.5 1.5 0 0 1 3 0V12V8.500a1.500 1.500 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.500a6 6 0 0 1-4.600-2.200L4.300 14.300a1.500 1.500 0 0 1 2.300-1.900z" />
+  </Icon>
+);
+
 export const FitIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />

@@ -6,6 +6,7 @@ import {
   labelOf,
   listAttributes,
   sortableElementId,
+  touchStyle,
 } from 'frameable-interactions';
 import type {
   IdOption,
@@ -30,6 +31,7 @@ type SortableOptionsBase<T> = {
   onChange: (lists: SortableList<T>[]) => void;
   onTransaction?: (transaction: SortTransaction<T>) => void;
   dragThreshold?: number;
+  pressDelay?: number;
   disabled?: boolean;
   interactiveSelector?: string | false;
   surface?: RefObject<SurfaceHandle | null>;
@@ -89,7 +91,7 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
   useEffect(() => cancel, [disabled, cancel]);
 
   const activeId = transaction?.itemId ?? null;
-  const { getId, getLabel } = options;
+  const { getId, getLabel, pressDelay } = options;
   const getItemProps = useCallback(
     <P extends object = NoProps>(item: T, userProps?: P & UserProps) => {
       const id = idOf(item, getId);
@@ -104,13 +106,13 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
         onPointerDown: event => controller.pointerDown(item, event),
         onKeyDown: event => controller.keyDown(item, event),
         onBlur: controller.blur,
-        style: disabled ? {} : { touchAction: 'none' },
+        style: touchStyle({ disabled, pressDelay }),
         'data-frameable': 'sort',
         'data-frameable-sortable': id,
         ...(id === activeId ? { 'data-frameable-sorting': '' as const } : {}),
       });
     },
-    [controller, activeId, getId, getLabel, disabled]
+    [controller, activeId, getId, getLabel, disabled, pressDelay]
   );
 
   const { lists } = options;

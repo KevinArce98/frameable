@@ -1,10 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const isCI = Boolean(process.env.CI);
-const port = 5231;
-const baseURL = `http://127.0.0.1:${port}`;
+const host = '127.0.0.1';
+const baseURL = `http://${host}:5231`;
+const examplesURL = `http://${host}:5232`;
 const viewport = { width: 1280, height: 800 };
-const needsDevToolsProtocol = 'touch.spec.ts';
+const needsDevToolsProtocol = /touch\.spec\.ts/;
 
 export default defineConfig({
   testDir: './e2e',
@@ -26,9 +27,17 @@ export default defineConfig({
       testIgnore: needsDevToolsProtocol,
     },
   ],
-  webServer: {
-    command: `vite build && vite preview --host 127.0.0.1 --port ${port} --strictPort`,
-    url: baseURL,
-    reuseExistingServer: !isCI,
-  },
+  webServer: [
+    {
+      command: `vite build && vite preview --host ${host} --port 5231 --strictPort`,
+      url: baseURL,
+      reuseExistingServer: !isCI,
+    },
+    {
+      command: `vite build && vite preview --host ${host} --port 5232 --strictPort`,
+      cwd: '../react',
+      url: examplesURL,
+      reuseExistingServer: !isCI,
+    },
+  ],
 });

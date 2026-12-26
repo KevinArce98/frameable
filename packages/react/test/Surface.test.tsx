@@ -131,6 +131,19 @@ describe('measureSurface', () => {
     expect(measure({ rect })).toEqual({ a: 0.6, b: 0, c: 0, d: 0.6, e: 10.1, f: 20.7 });
   });
 
+  it('ignores the rounding of a size with decimals', () => {
+    const size = { width: 233, height: 172 };
+    const rect = { left: 0, top: 0, width: 233.4, height: 172.4 };
+    expect(measure({ rect, size })).toMatchObject({ a: 1, d: 1 });
+    const turned = {
+      ...rect,
+      width: 0.6 * rect.width + 0.8 * rect.height,
+      height: 0.8 * rect.width + 0.6 * rect.height,
+    };
+    const matrix = measure({ rect: turned, size }, { wrap: inside({ transform: ROTATED }) });
+    expect(Math.hypot(matrix.a, matrix.b)).toBeCloseTo(1, 12);
+  });
+
   it('subtracts the scroll offset', () => {
     const matrix = measure({
       rect: { left: 10, top: 20, width: 200, height: 100 },

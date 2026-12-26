@@ -4,9 +4,16 @@ type Claim = {
   cancel: () => void;
   transaction?: () => Transaction | null;
   isGesture?: boolean;
+  isPress?: boolean;
+  onPan?: () => void;
+  slack?: number;
 };
 
 const claimsByPointer = new Map<number, Set<Claim>>();
+
+function claimsOn(pointerId: number): Claim[] {
+  return [...(claimsByPointer.get(pointerId) ?? [])];
+}
 
 export function claimPointer(pointerId: number, claim: Claim): () => void {
   const claims = claimsByPointer.get(pointerId) ?? new Set<Claim>();
@@ -18,15 +25,28 @@ export function claimPointer(pointerId: number, claim: Claim): () => void {
   };
 }
 
-export function interruptPointers(pointerIds: readonly number[]): Transaction[] {
-  const interactions = pointerIds
-    .flatMap(pointerId => [...(claimsByPointer.get(pointerId) ?? [])])
-    .filter(({ isGesture }) => !isGesture);
+export function interruptPointers(pointerIds: readonly number[], isPan = false): Transaction[] {
+  const interactions = pointerIds.flatMap(claimsOn).filter(({ isGesture }) => !isGesture);
   const transactions = interactions.flatMap(({ transaction }) => transaction?.() ?? []);
-  for (const { cancel } of interactions) cancel();
+  for (const { cancel, onPan } of interactions) (isPan && onPan ? onPan : cancel)();
   return transactions;
 }
 
+export function yieldToPan(pointerId: number): boolean {
+  const claims = claimsOn(pointerId);
+  if (!claims.every(({ isPress }) => isPress)) return false;
+  for (const { cancel, onPan = cancel } of claims) onPan();
+  return true;
+}
+
+export function endPresses(pointerId: number): void {
+  for (const { cancel, isPress } of claimsOn(pointerId)) if (isPress) cancel();
+}
+
+export function slackOf(pointerId: number): number {
+  return Math.max(0, ...claimsOn(pointerId).map(({ slack = 0 }) => slack));
+}
+
 export function belongsToGesture(pointerId: number): boolean {
-  return [...(claimsByPointer.get(pointerId) ?? [])].some(({ isGesture }) => isGesture);
+  return claimsOn(pointerId).some(({ isGesture }) => isGesture);
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Frame } from 'frameable-core';
-import { createFrameController, createSurface } from '../src';
+import type { Frame, Viewport } from 'frameable-core';
+import { createFrameController, createSurface, createViewportController } from '../src';
 import { elementWith, pointer, start } from './helpers';
 
 type Scrollable = { overflow: string; scrollWidth: number; scrollHeight: number };
@@ -129,5 +129,48 @@ describe('dragging near the edge of a scroll container', () => {
     pointer(layer, 'move', 495, 395);
     frames(10);
     expect([container.scrollLeft, container.scrollTop]).toEqual([0, 0]);
+  });
+});
+
+describe('a surface inside a canvas that pans', () => {
+  function nested(inner: HTMLElement, autoScroll = true) {
+    const canvas = scrollContainer({ overflow: 'hidden', scrollWidth: 400, scrollHeight: 300 });
+    let viewport: Viewport = {};
+    const outer = createSurface({ element: () => canvas, viewport: () => viewport });
+    const controller = createViewportController({
+      options: () => ({
+        viewport,
+        onChange: next => {
+          viewport = next;
+        },
+      }),
+      surface: () => outer,
+      setState: () => undefined,
+    });
+    controller.connect();
+    const { layer } = setup(inner, autoScroll);
+    canvas.append(inner);
+    document.body.append(canvas);
+    pointer(layer, 'down', 300, 200);
+    pointer(layer, 'move', 495, 200);
+    frames(6);
+    pointer(layer, 'up', 495, 200);
+    controller.disconnect();
+    return { panned: viewport.pan?.x ?? 0, scrolled: inner.scrollLeft };
+  }
+
+  it('scrolls first, and pans the canvas when it does not scroll', () => {
+    const list = scrollContainer({ overflow: 'auto', scrollWidth: 1000, scrollHeight: 300 });
+    expect(nested(list)).toMatchObject({ panned: 0 });
+    expect(list.scrollLeft).toBeGreaterThan(20);
+    const plain = scrollContainer({ overflow: 'visible', scrollWidth: 400, scrollHeight: 300 });
+    const { panned, scrolled } = nested(plain);
+    expect(panned).toBeLessThan(-20);
+    expect(scrolled).toBe(0);
+  });
+
+  it('stays put when its autoScroll is off', () => {
+    const plain = scrollContainer({ overflow: 'visible', scrollWidth: 400, scrollHeight: 300 });
+    expect(nested(plain, false)).toEqual({ panned: 0, scrolled: 0 });
   });
 });

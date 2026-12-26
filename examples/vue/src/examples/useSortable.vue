@@ -21,6 +21,7 @@ const { activeId, draggedFrame, getItemProps, getListProps } = useSortable({
   onChange: ([next]) => {
     if (next) tasks.value = [...next.items];
   },
+  pressDelay: 200,
   surface,
 });
 </script>

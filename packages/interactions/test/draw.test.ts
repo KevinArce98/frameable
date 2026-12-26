@@ -52,6 +52,13 @@ describe('createDrawController', () => {
     expect(state()).toEqual(IDLE_DRAW);
   });
 
+  it('starts at the edge of an obstacle and stops at the next one', () => {
+    const obstacles = [frame(100, 100, 100, 100), frame(300, 0, 50, 400)];
+    const { drag } = setup({ constraints: { obstacles } });
+    expect(drag([190, 150], [400, 260])).toEqual(frame(200, 150, 100, 110));
+    expect(drag([20, 20], [80, 90])).toEqual(frame(20, 20, 60, 70));
+  });
+
   it('draws in every direction, always with a positive size', () => {
     const { drag } = setup();
     expect(drag([100, 100], [40, 160])).toEqual(frame(40, 100, 60, 60));

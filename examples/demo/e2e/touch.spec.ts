@@ -1,46 +1,6 @@
-import type { CDPSession } from '@playwright/test';
 import type { Point } from 'frameable-core';
 import { LAYERS, test as base, expect, shifted } from './editor';
-
-const STEPS = 6;
-
-class Fingers {
-  private points: Point[] = [];
-
-  constructor(private readonly session: CDPSession) {}
-
-  private send(type: 'touchStart' | 'touchMove' | 'touchEnd') {
-    const touchPoints = this.points.map((point, id) => ({ ...point, id }));
-    return this.session.send('Input.dispatchTouchEvent', { type, touchPoints });
-  }
-
-  async press(...points: Point[]) {
-    for (const point of points) {
-      this.points.push(point);
-      await this.send('touchStart');
-    }
-  }
-
-  async glideTo(...targets: Point[]) {
-    const from = this.points;
-    for (let step = 1; step <= STEPS; step += 1) {
-      this.points = from.map((point, index) => {
-        const target = targets[index] ?? point;
-        return shifted(
-          point,
-          ((target.x - point.x) * step) / STEPS,
-          ((target.y - point.y) * step) / STEPS
-        );
-      });
-      await this.send('touchMove');
-    }
-  }
-
-  async lift() {
-    this.points = [];
-    await this.send('touchEnd');
-  }
-}
+import { Fingers } from './fingers';
 
 const test = base.extend<{ fingers: Fingers }>({
   hasTouch: true,
@@ -163,6 +123,29 @@ test('one finger draws a marquee and a tap clears it', async ({ editor, fingers 
   await fingers.press({ x: 1150, y: 700 });
   await fingers.lift();
   await editor.expectSelection();
+});
+
+test('one finger pans with the hand tool, zooms with a second one and goes on', async ({
+  editor,
+  fingers,
+}) => {
+  await editor.button('Hand tool').click();
+  const before = await editor.frames();
+  const from = await editor.centerOf(editor.layer('image'));
+  await fingers.press(from);
+  await fingers.glideTo(shifted(from, 60, 30));
+  await expect.poll(() => editor.viewport()).toEqual({ zoom: 1, pan: { x: 60, y: 30 } });
+  await fingers.press(shifted(from, 160, 30));
+  await fingers.glideTo(shifted(from, 60, 30), shifted(from, 260, 30));
+  await expect.poll(async () => (await editor.viewport()).zoom).toBeCloseTo(2, 1);
+  const { zoom, pan } = await editor.viewport();
+  await fingers.liftLast();
+  await fingers.glideTo(shifted(from, 100, 50));
+  await expect.poll(async () => Math.round((await editor.viewport()).pan.x - pan.x)).toBe(40);
+  expect((await editor.viewport()).zoom).toBe(zoom);
+  await fingers.lift();
+  expect(await editor.frames()).toEqual(before);
+  await editor.expectSelection('card');
 });
 
 test('two fingers pan and zoom the canvas when nothing is selected', async ({

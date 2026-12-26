@@ -1,4 +1,5 @@
 import { DEG, HANDLE_DIRECTION, aabb, corners, rotateVector } from './geometry';
+import { stopAtObstacles } from './obstacles';
 import type { Frame, Point } from './types';
 
 export type SkewHandle = 'n' | 'e' | 's' | 'w';
@@ -9,6 +10,7 @@ export type SkewOptions = {
   fromCenter?: boolean;
   step?: number;
   bounds?: Frame;
+  obstacles?: readonly Frame[];
 };
 
 export const SKEW_HANDLES: readonly SkewHandle[] = ['n', 'e', 's', 'w'];
@@ -57,8 +59,11 @@ function stepBetween(from: number, to: number, step: number): number {
   return (stepped - from) * (to - from) > 0 ? stepped : from;
 }
 
-export function skew(frame: Frame, options: SkewOptions): Frame {
-  const { handle, delta, fromCenter = false, step = 0, bounds } = options;
+function skewInside(
+  frame: Frame,
+  { handle, delta, fromCenter = false, step = 0 }: SkewOptions,
+  bounds: Frame | undefined
+): Frame {
   const [hx, hy] = HANDLE_DIRECTION[handle];
   const isHorizontal = hx === 0;
   const direction = isHorizontal ? hy : hx;
@@ -94,4 +99,8 @@ export function skew(frame: Frame, options: SkewOptions): Frame {
   const reached = angleOf(initialSlope + (slope - initialSlope) * share);
   if (Math.abs(reached - target) < 1e-9) return place(target);
   return place(step > 0 ? stepBetween(initial, reached, step) : reached);
+}
+
+export function skew(frame: Frame, options: SkewOptions): Frame {
+  return stopAtObstacles(frame, options, bounds => skewInside(frame, options, bounds));
 }

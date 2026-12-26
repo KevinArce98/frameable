@@ -14,7 +14,7 @@ Headless React hooks that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![34.0 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-34.0%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
+[![37.8 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-37.8%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
 [![types included](https://img.shields.io/npm/types/frameable?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![MIT license](https://img.shields.io/npm/l/frameable?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -100,7 +100,7 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 <Surface viewport={{ zoom, pan }}>{children}</Surface>
 ```
 
-[`useViewport`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#useviewportoptions) adds the wheel, trackpad and touch pinch, space and drag, zoom to fit, and panning when a drag reaches the edge. In a native scroll container, a drag that reaches the edge scrolls it.
+[`useViewport`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#useviewportoptions) adds the wheel, trackpad and touch pinch, panning with space or one finger, zoom to fit, and panning when a drag reaches the edge. In a native scroll container, a drag that reaches the edge scrolls it.
 
 ## Everything a canvas editor needs
 
@@ -112,15 +112,18 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 | Transform many elements as one                         | [`useGroup`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usegroupoptions-and-transformer)                              |
 | Draw a new element by dragging                         | [`useDraw`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usedrawoptions)                                                |
 | Drag a copy with `Alt`                                 | [`onDuplicate`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#duplicating)                                               |
+| Keep elements from overlapping                         | [`obstacles`, `avoidFrames`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#constraints)                                  |
+| Put an element inside another one                      | [Nested `Surface`, `toChildSpace`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#nested-frames)                          |
 | Skew an element                                        | [`getSkewProps`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#skew)                                                     |
 | Move the four corners of an element                    | [`useWarp`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usewarpoptions)                                                |
 | Let a thrown element slow down and stop                | [`inertia`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia)                                                       |
 | Reorder lists and move items between them              | [`useSortable`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usesortableoptions)                                        |
 | Snap to a grid, other frames, a container, equal gaps  | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)  |
-| Snap to guide lines or to the angle of other frames    | [`snapToLines`, `snapToRotation`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)                                |
+| Snap to guide lines, or to the angle or size of others | [`snapToLines`, `snapToRotation`, `snapToSizes`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)                 |
 | Draw the alignment guides                              | [`Guides`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#guides)                                                         |
 | Align and distribute a selection                       | [`group.arrange`, `alignFrames`, `distributeFrames`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#align-and-distribute) |
 | Zoom, pan and fit the canvas                           | [`useViewport`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#useviewportoptions)                                        |
+| Scroll a page over elements that a finger can move     | [`pressDelay`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#touch)                                                      |
 | Scale and rotate with two fingers                      | [`usePinch`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usepinchoptions)                                              |
 | Undo and redo                                          | [`useHistory`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#usehistoryoptions)                                          |
 | Find the elements under a point                        | [`hitTest`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#hit-testing)                                                   |
@@ -175,10 +178,10 @@ history.undo();
 | Keyboard                    | Move, resize, rotate and select | No                       | No                             | Arrow keys drag       |
 | Drag under a scaled parent  | Follows the pointer             | Follows the pointer      | Follows it if you pass `scale` | You convert the delta |
 | Drag under a rotated parent | Follows the pointer             | Follows the pointer      | Drifts                         | You convert the delta |
-| Size, min+gzip              | 34.0 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
+| Size, min+gzip              | 37.8 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
 | Last release                | Dec 2026                        | Dec 2023                 | Dec 2026                       | Mar 2024              |
 
-Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 12.7 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
+Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 14.7 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
 
 Pick something else when it fits better:
 
@@ -188,7 +191,7 @@ Pick something else when it fits better:
 
 ## Where it is going
 
-`0.4` adds `useViewport`, `useDraw`, `useSortable`, `useWarp`, skew, inertia, flipping, duplicating and changes from code, and `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
+`0.5` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, snapping to equal sizes and snapping while you pinch. `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
 
 The design started from the open issues of the libraries above. [RFC 001](https://github.com/KevinArce98/frameable/blob/main/RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
 

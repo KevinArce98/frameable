@@ -18,6 +18,7 @@ import {
   snapToGrid,
   snapToLines,
   snapToRotation,
+  snapToSizes,
   snapToSpacing,
   toStyle,
   useAnnouncer,
@@ -43,6 +44,7 @@ import {
   DrawIcon,
   FitIcon,
   GithubIcon,
+  HandIcon,
   MinusIcon,
   PlusIcon,
   RedoIcon,
@@ -78,6 +80,8 @@ export function App() {
   const [snapLayers, setSnapLayers] = useState(false);
   const [guideLines, setGuideLines] = useState(false);
   const [keepInside, setKeepInside] = useState(false);
+  const [keepApart, setKeepApart] = useState(false);
+  const [hand, setHand] = useState(false);
   const [lockAspect, setLockAspect] = useState(false);
   const [flip, setFlip] = useState(false);
   const [drawing, setDrawing] = useState(false);
@@ -96,11 +100,13 @@ export function App() {
     panState,
     zoomTo,
     fit,
+    reveal,
     cancel: stopZoom,
   } = useViewport({
     ...ZOOM_LIMITS,
     viewport,
     onChange: setViewport,
+    panOnDrag: hand,
     surface,
   });
   const { announce, onTransaction: announceTransaction, getLiveRegionProps } = useAnnouncer();
@@ -128,10 +134,11 @@ export function App() {
     (t: Transaction) => {
       announceTransaction(t);
       if (t.kind === 'pinch') setLivePinch(t.phase === 'start' || t.phase === 'update' ? t : null);
+      if (t.source === 'keyboard') reveal(t.frame, { padding: 24 });
       remember(t);
       record(t);
     },
-    [announceTransaction, remember, record]
+    [announceTransaction, remember, record, reveal]
   );
 
   const onWarpTransaction = useCallback(
@@ -184,14 +191,23 @@ export function App() {
     [constraints, lockAspect]
   );
 
+  const framesExcept = useCallback(
+    (excluded: readonly string[]) =>
+      items.filter(item => !excluded.includes(item.id)).map(item => item.frame),
+    [items]
+  );
+  const apartFrom = (excluded: readonly string[]): Constraints =>
+    keepApart ? { obstacles: framesExcept(excluded) } : {};
+
   const snapFor = useCallback(
     (excluded: readonly string[]): Snapper[] => {
-      const others = items.filter(item => !excluded.includes(item.id)).map(item => item.frame);
+      const others = framesExcept(excluded);
       return [
         ...(grid ? [snapToGrid(GRID)] : []),
         ...(guideLines ? [snapToLines(GUIDE_LINES)] : []),
         ...(snapLayers
           ? [
+              snapToSizes(others),
               snapToFrames(others),
               snapToSpacing(others),
               snapToBounds(ARTBOARD),
@@ -200,7 +216,7 @@ export function App() {
           : []),
       ];
     },
-    [grid, guideLines, snapLayers, items]
+    [grid, guideLines, snapLayers, framesExcept]
   );
 
   const sel = useSelection({
@@ -235,7 +251,7 @@ export function App() {
     onChange: applyUpdates,
     onTransaction,
     onDuplicate: ({ members }) => duplicate(members),
-    constraints,
+    constraints: { ...constraints, ...apartFrom(selected) },
     snap: groupSnap,
     inertia,
     surface,
@@ -243,7 +259,7 @@ export function App() {
   });
 
   const draw = useDraw({
-    constraints,
+    constraints: { ...constraints, ...apartFrom([]) },
     disabled: !drawing,
     snap: snapFor([]),
     surface,
@@ -262,7 +278,7 @@ export function App() {
     disabled: !current,
     onChange: updateCurrent,
     onTransaction,
-    constraints,
+    constraints: { ...constraints, ...apartFrom(selected) },
   };
   const { guides: pinchGuides, getPinchProps } = usePinch({
     ...(multiple ? group.getPinchOptions() : layerPinchOptions),
@@ -345,9 +361,25 @@ export function App() {
             aria-label="Draw a shape"
             aria-pressed={drawing}
             title="Draw a shape by dragging on the canvas"
-            onClick={() => setDrawing(value => !value)}
+            onClick={() => {
+              setDrawing(!drawing);
+              setHand(false);
+            }}
           >
             <DrawIcon />
+          </button>
+          <button
+            type="button"
+            className="btn btn--icon"
+            aria-label="Hand tool"
+            aria-pressed={hand}
+            title="Drag to move the canvas"
+            onClick={() => {
+              setHand(!hand);
+              setDrawing(false);
+            }}
+          >
+            <HandIcon />
           </button>
           <div className="zoom" role="group" aria-label="History">
             <button
@@ -398,7 +430,7 @@ export function App() {
             </button>
             <button
               type="button"
-              className="btn btn--icon"
+              className="btn btn--icon zoom__reset"
               onClick={() => {
                 stopZoom();
                 setViewport(HOME);
@@ -440,7 +472,7 @@ export function App() {
           />
           <Toggle
             label="Snap to layers"
-            hint="Edges, centers, gaps, angles, artboard"
+            hint="Edges, centers, gaps, sizes, angles"
             checked={snapLayers}
             onChange={setSnapLayers}
           />
@@ -455,6 +487,12 @@ export function App() {
             hint="Bounds for the layers and the selection"
             checked={keepInside}
             onChange={setKeepInside}
+          />
+          <Toggle
+            label="Keep layers apart"
+            hint="A layer stops at the others"
+            checked={keepApart}
+            onChange={setKeepApart}
           />
           <Toggle
             label="Lock aspect ratio"
@@ -610,7 +648,7 @@ export function App() {
                 itemProps={sel.getItemProps(item)}
                 group={multiple && selected.includes(item.id) ? group : null}
                 pinch={current?.id === item.id ? livePinch : null}
-                constraints={layerConstraints}
+                constraints={{ ...layerConstraints, ...apartFrom([item.id]) }}
                 snap={snapFor([item.id])}
                 inertia={inertia}
                 onChange={onChange}

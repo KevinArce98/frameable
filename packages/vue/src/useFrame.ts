@@ -8,7 +8,12 @@ import type {
   Snapper,
   Transaction,
 } from 'frameable-core';
-import { IDLE_FRAME, allowedOperations, createFrameController } from 'frameable-interactions';
+import {
+  IDLE_FRAME,
+  allowedOperations,
+  createFrameController,
+  touchStyle,
+} from 'frameable-interactions';
 import type { Inertia, KeyboardSteps, Transform } from 'frameable-interactions';
 import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
@@ -24,6 +29,7 @@ export type UseFrameOptions = {
   snap?: MaybeRef<Snapper | Snapper[] | undefined>;
   snapThreshold?: MaybeRefOrGetter<number | undefined>;
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
+  pressDelay?: MaybeRefOrGetter<number | undefined>;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
   interactiveSelector?: MaybeRefOrGetter<string | false | undefined>;
   modifiers?: MaybeRefOrGetter<boolean | undefined>;
@@ -92,6 +98,7 @@ export function useFrameWithPress(options: UseFrameOptions, onPress: () => void)
         snap: unref(options.snap),
         snapThreshold: toValue(options.snapThreshold),
         dragThreshold: toValue(options.dragThreshold),
+        pressDelay: toValue(options.pressDelay),
         disabled: toValue(options.disabled),
         interactiveSelector: toValue(options.interactiveSelector),
         modifiers: toValue(options.modifiers),
@@ -114,7 +121,10 @@ export function useFrameWithPress(options: UseFrameOptions, onPress: () => void)
     onPointermove: pointerMove,
     onPointerup: pointerUp,
     onPointercancel: pointerCancel,
-    style: isDisabled() ? {} : { touchAction: 'none' },
+    style: touchStyle({
+      disabled: isDisabled(),
+      pressDelay: kind === 'move' ? toValue(options.pressDelay) : 0,
+    }),
     'data-frameable': kind,
     ...(handle ? { 'data-frameable-handle': handle } : {}),
   });

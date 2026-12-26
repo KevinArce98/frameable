@@ -37,6 +37,7 @@ export type Constraints = {
   maxHeight?: number;
   aspectRatio?: number | 'preserve';
   bounds?: Frame;
+  obstacles?: readonly Frame[];
   operations?: Operation[];
   rotationStep?: number;
   axis?: Axis;
@@ -48,7 +49,7 @@ export type Guide = {
   position: number;
   from?: number;
   to?: number;
-  kind?: 'align' | 'gap';
+  kind?: 'align' | 'gap' | 'size';
 };
 
 export type SnapContext = {

@@ -48,6 +48,8 @@ export {
   type Warp,
 } from './warp';
 export { applyBounds } from './constraints';
+export { avoidFrames, type AvoidOptions } from './obstacles';
+export { toChildSpace, toParentSpace } from './spaces';
 export { constrain } from './constrain';
 export { containsPoint, hitTest, type HitTestOptions } from './hit';
 export {
@@ -62,6 +64,7 @@ export {
   type SnapLine,
   type SnapToRotationOptions,
 } from './snap';
+export { snapToSizes } from './sizes';
 export { snapToSpacing } from './spacing';
 export { alignFrames, distributeFrames, type Alignment } from './align';
 export { pinch, type PointPair } from './pinch';
@@ -82,8 +85,12 @@ export {
   clampZoom,
   fitViewport,
   interpolateViewport,
+  revealViewport,
+  visibleFrame,
   zoomAround,
   type FitOptions,
+  type Padding,
+  type RevealOptions,
   type ZoomLimits,
 } from './viewport';
 export { groupBounds, applyToGroup, groupScaleIsExact } from './group';

@@ -1,5 +1,6 @@
 import { applyBounds } from './constraints';
 import { aabb, center, fitsInside, normalizeAngle, pointerAngle, rotateVector } from './geometry';
+import { changeAmongObstacles, placeWithin, smallerSize } from './obstacles';
 import { rotateWithin } from './rotate';
 import type { Constraints, Frame, Operation, Point } from './types';
 
@@ -19,13 +20,14 @@ function scaleLimit(limit: number | undefined, size: number, unlimited: number):
   return limit === undefined || size === 0 ? unlimited : limit / size;
 }
 
-export function pinch(
+function pinchInside(
   frame: Frame,
   start: PointPair,
   current: PointPair,
-  constraints: Constraints = {}
+  constraints: Constraints,
+  bounds: Frame | undefined
 ): Frame {
-  const { operations, bounds, axis } = constraints;
+  const { operations, axis } = constraints;
   const allows = (operation: Operation) => !operations || operations.includes(operation);
   const startDistance = distance(start);
   const currentDistance = distance(current);
@@ -86,5 +88,23 @@ export function pinch(
   return applyBounds(
     { ...frame, x: origin.x - width / 2, y: origin.y - height / 2, width, height, rotation },
     bounds
+  );
+}
+
+export function pinch(
+  frame: Frame,
+  start: PointPair,
+  current: PointPair,
+  constraints: Constraints = {}
+): Frame {
+  return changeAmongObstacles(
+    constraints,
+    room => pinchInside(frame, start, current, constraints, room),
+    wanted => {
+      const { x, y } = center(wanted);
+      const { width, height } = smallerSize(frame, wanted);
+      const moved = { ...frame, x: x - width / 2, y: y - height / 2, width, height };
+      return placeWithin(moved, constraints, frame, constraints.axis);
+    }
   );
 }

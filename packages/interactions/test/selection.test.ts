@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Frame } from 'frameable-core';
-import { createSelectionController, createSurface } from '../src';
+import type { Frame, Viewport } from 'frameable-core';
+import {
+  createSelectionController,
+  createSurface,
+  createViewportController,
+  screenSurface,
+} from '../src';
 import { elementWith, key, nextFrame, pointer } from './helpers';
 
 const items: { id: string; frame: Frame }[] = [
@@ -43,6 +48,92 @@ it('sweeps a marquee over a scaled surface', async () => {
   pointer(element, 'up', 240, 120);
   expect(marquee).toBeNull();
   expect(selected).toEqual(['a', 'b']);
+});
+
+describe('a press that selects an item', () => {
+  const finger = { pointerType: 'touch', isPrimary: true, buttons: 1 };
+
+  function setup(initial: string[] = ['b']) {
+    const state = { selected: initial };
+    const selection = createSelectionController({
+      options: () => ({
+        items,
+        selected: state.selected,
+        getFrame: item => item.frame,
+        onChange: ids => {
+          state.selected = ids;
+        },
+      }),
+      surface: () => screenSurface,
+      setState: () => undefined,
+    });
+    const item = elementWith({
+      pointerdown: event => selection.itemPointerDownCapture('a', event),
+    });
+    const canvas = elementWith({});
+    canvas.append(item);
+    document.body.append(canvas);
+    let viewport: Viewport = {};
+    const surface = createSurface({ element: () => canvas, viewport: () => viewport });
+    const controller = createViewportController({
+      options: () => ({
+        viewport,
+        panOnDrag: 'background',
+        onChange: next => {
+          viewport = next;
+        },
+      }),
+      surface: () => surface,
+      setState: () => undefined,
+    });
+    controller.connect();
+    cleanups.push(controller.disconnect, selection.cancel);
+    return { state, item, canvas, viewport: () => viewport };
+  }
+
+  const cleanups: (() => void)[] = [];
+
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    document.body.replaceChildren();
+  });
+
+  it('gives the selection back when the finger pans the canvas', () => {
+    const { state, item, viewport } = setup();
+    pointer(item, 'down', 20, 20, finger);
+    expect(state.selected).toEqual(['a']);
+    pointer(item, 'move', 60, 20, finger);
+    expect(viewport().pan).toEqual({ x: 40, y: 0 });
+    expect(state.selected).toEqual(['b']);
+    pointer(item, 'up', 60, 20, finger);
+    expect(state.selected).toEqual(['b']);
+  });
+
+  it('gives it back when the browser scrolls or two fingers zoom', () => {
+    const { state, item, canvas } = setup();
+    pointer(item, 'down', 20, 20, finger);
+    pointer(item, 'cancel', 20, 20, finger);
+    expect(state.selected).toEqual(['b']);
+    const second = { ...finger, pointerId: 2, isPrimary: false };
+    pointer(item, 'down', 20, 20, finger);
+    pointer(canvas, 'down', 120, 20, second);
+    expect(state.selected).toEqual(['a']);
+    pointer(canvas, 'move', 160, 20, second);
+    expect(state.selected).toEqual(['b']);
+  });
+
+  it('keeps a tap, and a selection that changed meanwhile', () => {
+    const { state, item } = setup();
+    pointer(item, 'down', 20, 20, finger);
+    pointer(item, 'up', 20, 20, finger);
+    pointer(item, 'cancel', 20, 20, finger);
+    expect(state.selected).toEqual(['a']);
+    state.selected = [];
+    pointer(item, 'down', 20, 20, finger);
+    state.selected = ['a', 'b'];
+    pointer(item, 'cancel', 20, 20, finger);
+    expect(state.selected).toEqual(['a', 'b']);
+  });
 });
 
 describe('from the keyboard', () => {

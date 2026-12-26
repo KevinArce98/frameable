@@ -7,6 +7,7 @@ import {
   createSelectionController,
   createSurface,
   createViewportController,
+  panStateFor,
 } from '../src';
 import type { PanState, ViewportOptions } from '../src';
 import { elementWith, key, pointer, start } from './helpers';
@@ -664,4 +665,314 @@ it('follows the surface element and lets go of the old one', () => {
   expect(wheel({ deltaY: 10 }).defaultPrevented).toBe(false);
   pointer(element, 'down', 300, 300, { button: 1 });
   expect(state).toEqual({ panState: 'idle', viewport: {} });
+});
+
+describe('the wheel option', () => {
+  it('zooms with a plain wheel and pans sideways with shift', () => {
+    const { state, wheel, contentAt } = setup({ wheel: 'zoom' });
+    const before = contentAt(420, 260);
+    expect(wheel({ deltaY: -10, clientX: 420, clientY: 260 }).defaultPrevented).toBe(true);
+    expect(state.viewport.zoom).toBeCloseTo(Math.exp(0.1));
+    expect(contentAt(420, 260).x).toBeCloseTo(before.x);
+    const { pan } = state.viewport;
+    wheel({ deltaY: 10, shiftKey: true });
+    expect(state.viewport.zoom).toBeCloseTo(Math.exp(0.1));
+    expect(state.viewport.pan?.x).toBeCloseTo((pan?.x ?? 0) - 10);
+  });
+
+  it('leaves the plain wheel to the page and still zooms with a command key', () => {
+    const { state, onChange, wheel } = setup({ wheel: false });
+    expect(wheel({ deltaY: 10 }).defaultPrevented).toBe(false);
+    expect(wheel({ deltaY: 10, shiftKey: true }).defaultPrevented).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(wheel({ deltaY: -10, ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(state.viewport.zoom).toBeGreaterThan(1);
+  });
+});
+
+describe('panOnDrag', () => {
+  const finger = (pointerId: number) => ({
+    pointerId,
+    pointerType: 'touch',
+    isPrimary: pointerId === 1,
+  });
+
+  function withLayers(overrides: Partial<ViewportOptions>) {
+    const context = setup(overrides);
+    const { element, surface } = context;
+    const frames: Record<'far' | 'layer', Frame> = {
+      far: { x: 0, y: 0, width: 20, height: 20, rotation: 0 },
+      layer: start,
+    };
+    let selected = ['far'];
+    const marquee = vi.fn();
+    const selection = createSelectionController({
+      options: () => ({
+        items: [{ id: 'far' as const }, { id: 'layer' as const }],
+        selected,
+        getFrame: item => frames[item.id],
+        onChange: ids => {
+          selected = ids;
+        },
+      }),
+      surface: () => surface,
+      setState: marquee,
+    });
+    const drag = createFrameController({
+      options: () => ({
+        frame: frames.layer,
+        onChange: next => {
+          frames.layer = next;
+        },
+      }),
+      surface: () => surface,
+      setState: () => undefined,
+    });
+    const layer = elementWith({
+      pointerdown: event => drag.pointerDown('move', event),
+      pointermove: drag.pointerMove,
+      pointerup: drag.pointerUp,
+      pointercancel: drag.pointerCancel,
+    });
+    layer.setAttribute('data-frameable-item', 'layer');
+    layer.setAttribute('data-frameable', 'move');
+    element.append(layer);
+    element.addEventListener('pointerdown', selection.pointerDown);
+    element.addEventListener('pointermove', selection.pointerMove);
+    element.addEventListener('pointerup', selection.pointerUp);
+    element.addEventListener('pointercancel', selection.pointerCancel);
+    cleanups.push(selection.cancel, drag.cancel);
+    return { ...context, layer, marquee, selected: () => selected, frame: () => frames.layer };
+  }
+
+  const nextTask = () => new Promise<void>(resolve => setTimeout(resolve));
+
+  const drag = (target: Element, init: PointerEventInit = {}) => {
+    pointer(target, 'down', 300, 300, init);
+    pointer(target, 'move', 340, 320, init);
+    vi.advanceTimersToNextFrame();
+    pointer(target, 'up', 340, 320, init);
+  };
+
+  it('pans from anywhere like a hand tool, without touching the content', () => {
+    const { layer, state, frame, selected } = withLayers({ panOnDrag: true });
+    pointer(layer, 'down', 300, 300);
+    expect(state.panState).toBe('panning');
+    pointer(layer, 'move', 340, 320);
+    pointer(layer, 'up', 340, 320);
+    expect(state).toEqual({ panState: 'idle', viewport: { zoom: 1, pan: { x: 40, y: 20 } } });
+    expect(frame()).toEqual(start);
+    expect(selected()).toEqual(['far']);
+  });
+
+  it('pans from the background only and leaves the frames alone', () => {
+    const { element, layer, state, frame, marquee } = withLayers({ panOnDrag: 'background' });
+    drag(element);
+    expect(state.viewport.pan).toEqual({ x: 40, y: 20 });
+    expect(marquee).not.toHaveBeenCalled();
+    drag(layer);
+    expect(state.viewport.pan).toEqual({ x: 40, y: 20 });
+    expect(frame()).toEqual({ ...start, x: 50, y: 30 });
+  });
+
+  it('keeps clicks: a shaky one moves nothing and the background still clears', async () => {
+    await nextTask();
+    const { element, layer, state, onChange, selected } = withLayers({ panOnDrag: 'background' });
+    const onClick = vi.fn<(event: Event) => void>();
+    element.addEventListener('click', onClick);
+    pointer(element, 'down', 300, 300);
+    pointer(element, 'move', 301, 301);
+    expect(state.panState).toBe('idle');
+    pointer(element, 'up', 301, 301);
+    layer.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(selected()).toEqual([]);
+  });
+
+  it('swallows the click that follows a pan', async () => {
+    await nextTask();
+    const { element } = setup({ panOnDrag: true });
+    const onClick = vi.fn<(event: Event) => void>();
+    element.addEventListener('click', onClick);
+    drag(element);
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('leaves shift and alt to the marquee', () => {
+    const { element, state, marquee } = withLayers({ panOnDrag: 'background' });
+    drag(element, { shiftKey: true });
+    expect(state.viewport).toEqual({});
+    expect(marquee).toHaveBeenCalled();
+  });
+
+  it.each([true, 'background'] as const)('leaves inputs alone with %s', panOnDrag => {
+    const { element, onChange } = setup({ panOnDrag });
+    drag(child(element, 'input'));
+    drag(child(child(element, 'div', { 'data-frameable-ignore': '' }), 'span'));
+    drag(element, { button: 2 });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('stops when the button was released out of sight', () => {
+    const { element, state } = setup({ panOnDrag: true });
+    const mouse = { pointerType: 'mouse', buttons: 1 };
+    pointer(element, 'down', 300, 300, mouse);
+    pointer(element, 'move', 340, 300, mouse);
+    pointer(element, 'move', 400, 300, { ...mouse, buttons: 0 });
+    expect(state).toEqual({ panState: 'idle', viewport: { zoom: 1, pan: { x: 40, y: 0 } } });
+  });
+
+  it('keeps the page and the text still while a finger pans', () => {
+    const { element } = setup({ panOnDrag: 'background' });
+    const dispatch = (type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      element.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const events = ['touchmove', 'selectstart', 'dragstart'];
+    expect(events.map(dispatch)).toEqual([false, false, false]);
+    pointer(element, 'down', 300, 300, finger(1));
+    expect(events.map(dispatch)).toEqual([true, true, true]);
+    pointer(element, 'up', 300, 300, finger(1));
+    expect(events.map(dispatch)).toEqual([false, false, false]);
+  });
+
+  it('leaves fingers to the page when touch is off', () => {
+    const { element, state } = setup({ panOnDrag: true, touch: false });
+    drag(element, finger(1));
+    expect(state.viewport).toEqual({});
+    drag(element);
+    expect(state.viewport.pan).toEqual({ x: 40, y: 20 });
+  });
+
+  it('turns into a zoom with a second finger and goes on with the one that stays', () => {
+    const { element, state, contentAt } = setup({ panOnDrag: true });
+    pointer(element, 'down', 300, 300, finger(1));
+    pointer(element, 'move', 320, 300, finger(1));
+    expect(state.viewport.pan).toEqual({ x: 20, y: 0 });
+    pointer(element, 'down', 420, 300, finger(2));
+    pointer(element, 'move', 520, 300, finger(2));
+    expect(state.viewport.zoom).toBeCloseTo(2);
+    const grabbed = contentAt(520, 300);
+    pointer(element, 'up', 320, 300, finger(1));
+    expect(state.panState).toBe('panning');
+    pointer(element, 'move', 560, 330, finger(2));
+    expect(state.viewport.zoom).toBeCloseTo(2);
+    expect(contentAt(560, 330).x).toBeCloseTo(grabbed.x);
+    expect(contentAt(560, 330).y).toBeCloseTo(grabbed.y);
+    pointer(element, 'up', 560, 330, finger(2));
+    expect(state.panState).toBe('idle');
+  });
+
+  it('leaves the capture of the pointer to the pinch that took it', () => {
+    const { element, surface } = setup({ panOnDrag: 'background' });
+    const controller = createPinchController({
+      options: () => ({ frame: start, controllers: [], onChange: () => undefined }),
+      surface: () => surface,
+      setState: () => undefined,
+    });
+    element.addEventListener('pointerdown', controller.pointerDownCapture);
+    element.addEventListener('pointermove', controller.pointerMoveCapture);
+    element.addEventListener('pointerup', controller.pointerUpCapture);
+    cleanups.push(controller.cancel);
+    pointer(element, 'down', 300, 300, finger(1));
+    pointer(element, 'down', 400, 300, finger(2));
+    pointer(element, 'move', 310, 310, finger(1));
+    expect(element.setPointerCapture).toHaveBeenCalledTimes(2);
+    expect(element.releasePointerCapture).not.toHaveBeenCalled();
+  });
+
+  it('lets the others see the release of a finger that goes on panning', () => {
+    const { element, state } = setup({ panOnDrag: 'background' });
+    const onUp = vi.fn<(event: PointerEvent) => void>();
+    element.addEventListener('pointerup', onUp);
+    pointer(element, 'down', 300, 300, finger(1));
+    pointer(element, 'down', 400, 300, finger(2));
+    pointer(element, 'move', 420, 300, finger(2));
+    pointer(element, 'up', 420, 300, finger(2));
+    pointer(element, 'move', 330, 300, finger(1));
+    expect(state.panState).toBe('panning');
+    pointer(element, 'up', 330, 300, finger(1));
+    expect(onUp.mock.calls.map(([{ pointerId }]) => pointerId)).toEqual([2, 1]);
+  });
+
+  it.each(['button', 'a'])('pans over a frame drawn as <%s>', tag => {
+    const { element, state } = setup({ panOnDrag: true });
+    drag(child(child(element, tag, { 'data-frameable': 'move' }), 'span'));
+    expect(state.viewport.pan).toEqual({ x: 40, y: 20 });
+    drag(child(element, tag));
+    drag(child(element, tag, { 'data-frameable': 'move', 'data-frameable-ignore': '' }));
+    drag(child(element, 'div', { 'data-frameable': 'move', contenteditable: 'true' }));
+    expect(state.viewport.pan).toEqual({ x: 40, y: 20 });
+  });
+
+  it('gives way to a pinch that starts with the finger that pans', () => {
+    const { element, surface, state } = setup({ panOnDrag: 'background' });
+    let frame = start;
+    const controller = createPinchController({
+      options: () => ({
+        frame,
+        controllers: [],
+        onChange: next => {
+          frame = next;
+        },
+      }),
+      surface: () => surface,
+      setState: () => undefined,
+    });
+    element.addEventListener('pointerdown', controller.pointerDownCapture);
+    element.addEventListener('pointermove', controller.pointerMoveCapture);
+    element.addEventListener('pointerup', controller.pointerUpCapture);
+    pointer(element, 'down', 300, 300, finger(1));
+    pointer(element, 'move', 340, 300, finger(1));
+    const { viewport } = state;
+    expect(viewport.pan).toEqual({ x: 40, y: 0 });
+    pointer(element, 'down', 440, 300, finger(2));
+    expect(state.panState).toBe('idle');
+    pointer(element, 'move', 540, 300, finger(2));
+    pointer(element, 'move', 341, 300, finger(1));
+    vi.advanceTimersToNextFrame();
+    expect(frame.width).toBeCloseTo(199);
+    expect(state.viewport).toBe(viewport);
+  });
+
+  it('reports a hand tool as ready', () => {
+    expect(panStateFor('idle', { panOnDrag: true })).toBe('ready');
+    expect(panStateFor('panning', { panOnDrag: true })).toBe('panning');
+    expect(panStateFor('idle', { panOnDrag: 'background' })).toBe('idle');
+    expect(panStateFor('idle', { panOnDrag: true, disabled: true })).toBe('idle');
+  });
+});
+
+it('forgets the space key when the system swallows its release', () => {
+  const { element, state } = setup();
+  press('keydown');
+  expect(state.panState).toBe('ready');
+  key(element, 'Meta', { type: 'keyup' });
+  expect(state.panState).toBe('idle');
+});
+
+describe('reveal', () => {
+  const at = (x: number, y: number): Frame => ({ x, y, width: 100, height: 50, rotation: 0 });
+
+  it('moves the view just enough to show the frame', () => {
+    const { controller, element, state, onChange } = setup();
+    controller.reveal(at(300, 300));
+    expect(onChange).not.toHaveBeenCalled();
+    controller.reveal(at(900, 300), { padding: { right: 20 } });
+    expect(state.viewport).toEqual({ zoom: 1, pan: { x: -220, y: 0 } });
+    element.scrollTop = 40;
+    controller.reveal([at(900, 0), at(850, 10)], { padding: 10 });
+    expect(state.viewport).toEqual({ zoom: 1, pan: { x: -220, y: 50 } });
+  });
+
+  it('takes its time with a duration', () => {
+    const { controller, state } = setup();
+    controller.reveal(at(900, 300), { duration: 100 });
+    expect(state.viewport).toEqual({});
+    for (let i = 0; i < 10; i += 1) vi.advanceTimersToNextFrame();
+    expect(state.viewport.pan).toEqual({ x: -200, y: 0 });
+  });
 });

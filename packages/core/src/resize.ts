@@ -1,7 +1,8 @@
 import { HANDLE_DIRECTION, aabb, flipped, resizeAround, rotateVector } from './geometry';
-import { unshearVector } from './shear';
 import { SIDES, sizeThatFits } from './fit';
 import type { Edges, Size } from './fit';
+import { stopAtObstacles } from './obstacles';
+import { unshearVector } from './shear';
 import type { Frame, Handle, Point } from './types';
 
 export type ResizeOptions = {
@@ -15,6 +16,7 @@ export type ResizeOptions = {
   maxWidth?: number;
   maxHeight?: number;
   bounds?: Frame;
+  obstacles?: readonly Frame[];
   flip?: boolean;
 };
 
@@ -42,7 +44,7 @@ function roomAround(frame: Frame, bounds: Frame): Edges {
   ];
 }
 
-export function resize(frame: Frame, options: ResizeOptions): Frame {
+function resizeInside(frame: Frame, options: ResizeOptions): Frame {
   const [hx, hy] = HANDLE_DIRECTION[options.handle];
   const local = unshearVector(frame, rotateVector(options.delta, -frame.rotation));
   const factor = options.fromCenter ? 2 : 1;
@@ -117,5 +119,11 @@ export function resize(frame: Frame, options: ResizeOptions): Frame {
   if (!acrossX && !acrossY) return placed;
   const edges = edgesAt(size);
   const fits = SIDES.every(side => edges[side] <= room[side] + 1e-6);
-  return fits ? placed : resize(frame, { ...options, flip: false });
+  return fits ? placed : resizeInside(frame, { ...options, flip: false });
+}
+
+export function resize(frame: Frame, options: ResizeOptions): Frame {
+  return stopAtObstacles(frame, options, bounds =>
+    resizeInside(frame, { ...options, ...(bounds ? { bounds } : {}) })
+  );
 }

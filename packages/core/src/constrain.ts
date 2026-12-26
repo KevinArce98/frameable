@@ -1,7 +1,8 @@
 import { applyBounds } from './constraints';
-import { aabb, fitsInside } from './geometry';
 import { sizeThatFits } from './fit';
 import type { Size } from './fit';
+import { aabb, fitsInside } from './geometry';
+import { changeAmongObstacles, placeWithin, smallerSize } from './obstacles';
 import { rotateWithin } from './rotate';
 import type { Constraints, Frame, Operation } from './types';
 
@@ -92,25 +93,46 @@ function skewTo(frame: Frame, { skewX, skewY }: Requested<'skewX' | 'skewY'>): F
   };
 }
 
-export function constrain(
+function constrainInside(
   frame: Frame,
   changes: Partial<Frame>,
-  constraints: Constraints = {}
+  constraints: Constraints,
+  bounds: Frame | undefined
 ): Frame {
-  const { bounds, rotationStep } = constraints;
-  const { width, height, rotation, ...others } = allowedChanges(changes, constraints);
+  const { rotationStep } = constraints;
+  const { width, height, rotation, ...others } = changes;
   const { x = frame.x, y = frame.y, skewX, skewY, ...flips } = others;
   const start = { ...frame, ...flips };
+  const place = (shape: Frame) => applyBounds({ ...shape, x, y }, bounds);
   const size = requestedSize(start, { width, height }, constraints);
   const turn = (shape: Frame, area?: Frame) =>
     rotation === undefined ? shape : rotateWithin(shape, rotation, rotationStep, area);
   const sized = { ...start, width: size.width, height: size.height };
   const requested = turn(skewTo(sized, { skewX, skewY }));
   if (!bounds || !fitsInside(frame, bounds) || fitsInside(requested, bounds))
-    return applyBounds({ ...requested, x, y }, bounds);
+    return place(requested);
 
   const fitted = { ...start, ...sizeInside(start, size, bounds, constraints) };
   const skewed = skewTo(fitted, { skewX, skewY });
   const turned = turn(fitsInside(skewed, bounds) ? skewed : fitted, bounds);
-  return applyBounds({ ...turned, x, y }, bounds);
+  return place(turned);
+}
+
+export function constrain(
+  frame: Frame,
+  changes: Partial<Frame>,
+  constraints: Constraints = {}
+): Frame {
+  const allowed = allowedChanges(changes, constraints);
+  const isMoved = allowed.x !== undefined || allowed.y !== undefined;
+  return changeAmongObstacles(
+    constraints,
+    room => constrainInside(frame, allowed, constraints, room),
+    wanted => {
+      if (!isMoved) return frame;
+      const { x, y } = wanted;
+      const moved = { ...frame, ...smallerSize(frame, wanted), x, y };
+      return placeWithin(moved, constraints, frame, constraints.axis);
+    }
+  );
 }

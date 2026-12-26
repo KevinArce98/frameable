@@ -5,6 +5,7 @@ import {
   labelOf,
   listAttributes,
   sortableElementId,
+  touchStyle,
 } from 'frameable-interactions';
 import type { IdOption, SortListAttributes, SortTransaction } from 'frameable-interactions';
 import { computed, shallowRef, toValue } from 'vue';
@@ -20,6 +21,7 @@ type SortableOptionsBase<T> = {
   onChange: (lists: SortableList<T>[]) => void;
   onTransaction?: ((transaction: SortTransaction<T>) => void) | undefined;
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
+  pressDelay?: MaybeRefOrGetter<number | undefined>;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
   interactiveSelector?: MaybeRefOrGetter<string | false | undefined>;
   surface?: SurfaceOption;
@@ -76,6 +78,7 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
       onChange: next => options.onChange(next.map(list => originals.get(list) ?? list)),
       onTransaction: options.onTransaction,
       dragThreshold: toValue(options.dragThreshold),
+      pressDelay: toValue(options.pressDelay),
       disabled: toValue(options.disabled),
       interactiveSelector: toValue(options.interactiveSelector),
     }),
@@ -111,7 +114,7 @@ export function useSortable<T>(options: UseSortableOptions<T>): UseSortableResul
         onPointerdown: event => pointerDown(item, event),
         onKeydown: event => keyDown(item, event),
         onBlur: blur,
-        style: isDisabled() ? {} : { touchAction: 'none' },
+        style: touchStyle({ disabled: isDisabled(), pressDelay: toValue(options.pressDelay) }),
         'data-frameable': 'sort',
         'data-frameable-sortable': id,
         ...(id === activeId.value ? { 'data-frameable-sorting': '' } : {}),

@@ -1,9 +1,9 @@
 import {
   addSample,
-  applyBounds,
   center,
   constrain,
   frameDelta,
+  groupBounds,
   localToSurface,
   mirroredHandle,
   move,
@@ -13,7 +13,7 @@ import {
   screenToSurface,
   skew,
 } from 'frameable-core';
-import { framesEqual } from 'frameable-core/internal';
+import { framesEqual, overlapsAny, placeWithin } from 'frameable-core/internal';
 import type {
   Axis,
   Constraints,
@@ -52,6 +52,8 @@ import {
   tryRelease,
 } from './events';
 import type { FocusInput, KeyInput, PointerInput } from './events';
+import { createHold, delayFor } from './hold';
+import type { Press } from './hold';
 import { planGlide, startGlide } from './inertia';
 import type { Inertia } from './inertia';
 import { createPendingWrite } from './pendingWrite';
@@ -77,6 +79,7 @@ export type FrameOptions = {
   snap?: Snapper | Snapper[] | undefined;
   snapThreshold?: number | undefined;
   dragThreshold?: number | undefined;
+  pressDelay?: number | undefined;
   disabled?: boolean | undefined;
   interactiveSelector?: string | false | undefined;
   modifiers?: boolean | undefined;
@@ -102,6 +105,8 @@ export type FrameInteractions = {
   cancel: () => void;
   isLive: () => boolean;
 };
+
+type GlideStep = { offset: Point; frame: Frame };
 
 type SessionBase = {
   id: string;
@@ -252,12 +257,7 @@ function rotateWithin(
   constraints: Constraints | undefined,
   step?: number
 ): Frame {
-  const bounds = constraints?.bounds;
-  return rotate(frame, {
-    to,
-    ...(step === undefined ? {} : { step }),
-    ...(bounds ? { bounds } : {}),
-  });
+  return rotate(frame, { ...constraints, to, ...(step === undefined ? {} : { step }) });
 }
 
 function nextMultiple(value: number, step: number, direction: number): number {
@@ -297,17 +297,17 @@ function resultAt(s: PointerSession, point: Point, options: FrameOptions): SnapR
   let lockedRatio: number | undefined;
   if (s.kind === 'move') {
     const moved = move(s.initial, delta, { axis: moveAxis });
-    frame = applyBounds(moved, constraints?.bounds);
+    frame = placeWithin(moved, constraints ?? {}, s.initial, moveAxis);
   } else if (s.kind === 'resize' && s.handle) {
     lockedRatio = lockedRatioFor(s.initial, constraints, modifiers);
     frame = resizeWithin(s.initial, s.handle, delta, constraints, modifiers);
   } else if (s.kind === 'skew') {
     frame = skew(s.initial, {
+      ...constraints,
       handle: s.handle as SkewHandle,
       delta,
       fromCenter: modifiers.alt,
       ...(modifiers.shift ? { step: 15 } : {}),
-      ...(constraints?.bounds ? { bounds: constraints.bounds } : {}),
     });
   } else {
     const to = s.initial.rotation + pointerAngle(center(s.initial), point) - s.startAngle;
@@ -341,6 +341,7 @@ export function createFrameController({
   let isClosing = false;
   let { guides, transaction: reported } = IDLE_FRAME;
   const pendingWrite = createPendingWrite<Frame, Frame>();
+  const hold = createHold();
 
   const write = (frame: Frame) => {
     const target = options();
@@ -463,7 +464,18 @@ export function createFrameController({
 
   const isHoldingKey = () => session?.source === 'keyboard' && session.heldKey !== null;
 
-  const cancel = () => finish(isGliding() || isHoldingKey() ? 'end' : 'cancel');
+  const cancel = () => {
+    hold.cancel();
+    finish(isGliding() || isHoldingKey() ? 'end' : 'cancel');
+  };
+
+  const leapsOverObstacle = (s: PointerSession, from: GlideStep, to: GlideStep) => {
+    const { constraints, snapThreshold } = options();
+    const slack = 2 * thresholdIn(s.matrix, snapThreshold);
+    const isLeap = distance(from.frame, to.frame) > distance(from.offset, to.offset) + slack;
+    const swept = groupBounds([from.frame, to.frame]);
+    return isLeap && swept !== null && overlapsAny(swept, constraints?.obstacles ?? []);
+  };
 
   const glide = (s: PointerSession): boolean => {
     const { point } = s;
@@ -472,15 +484,19 @@ export function createFrameController({
     const frameAt = ({ x, y }: Point) =>
       resultAt(s, { x: point.x + x, y: point.y + y }, options()).frame;
     const resting = frameAt(path.offset);
-    if (framesEqual(frameAt({ x: 0, y: 0 }), resting)) return false;
+    let last = { offset: { x: 0, y: 0 }, frame: frameAt({ x: 0, y: 0 }) };
+    if (framesEqual(last.frame, resting)) return false;
     if (s.raf) s.view.cancelAnimationFrame(s.raf);
     s.stopEdgePan();
     s.stopGlide = startGlide(path, {
       view: s.view,
       batch,
       onStep: (offset, isLast) => {
+        const next = { offset, frame: frameAt(offset) };
+        if (leapsOverObstacle(s, last, next)) return finish('end');
+        last = next;
         s.point = { x: point.x + offset.x, y: point.y + offset.y };
-        if (isLast || framesEqual(frameAt(offset), resting)) finish('end');
+        if (isLast || framesEqual(next.frame, resting)) finish('end');
         else flush();
       },
       onPress: () => finish('end'),
@@ -526,24 +542,13 @@ export function createFrameController({
     flush();
   };
 
-  const pointerDown = (
-    kind: Operation,
-    event: PointerInput,
-    handle?: Handle,
-    pressedAt?: Point
-  ): boolean => {
-    const { disabled, constraints, interactiveSelector } = options();
+  const press = (kind: Operation, event: Press, handle?: Handle, pressedAt?: Point) => {
+    hold.cancel();
     const live = session;
-    if (live?.source === 'pointer' && (live.stopGlide || !event.isPrimary)) return false;
-    if (disabled || !isMainPress(event) || !allowed(constraints, kind)) return false;
-    if (startsOutside(event)) return false;
-    if (kind === 'move' && startsOnInteractive(event, interactiveSelector)) return false;
-    event.preventDefault();
-    event.stopPropagation();
     const target = event.currentTarget as Element;
     const { pointerId } = event;
     if (live?.source === 'pointer') finish('end');
-    const initial = startingFrame(kind, latestFrame(), constraints);
+    const initial = startingFrame(kind, latestFrame(), options().constraints);
     if (live?.source === 'keyboard') finish('end');
     const currentSurface = surface();
     const matrix = currentSurface.getMatrix();
@@ -588,7 +593,6 @@ export function createFrameController({
       }),
       unsubscribe: currentSurface.subscribe(followSurface),
     });
-    return true;
   };
 
   const startFromLatestFrame = (s: PointerSession) => {
@@ -597,18 +601,7 @@ export function createFrameController({
     s.startAngle = pointerAngle(center(s.initial), s.start);
   };
 
-  const track = (event: PointerInput): PointerSession | null => {
-    const s = session;
-    if (s?.source !== 'pointer' || s.stopGlide || event.pointerId !== s.pointerId) return null;
-    const { dragThreshold = 3 } = options();
-    s.modifiers = readModifiers(event);
-    s.lastScreen = clientPoint(event);
-    s.samples = addSample(s.samples, { ...s.lastScreen, time: performance.now() });
-    const traveled = distance(s.startScreen, s.lastScreen);
-    const wasIdle = s.point === null;
-    if (!wasIdle || (traveled > 0 && traveled >= dragThreshold))
-      s.point = screenToSurface(s.lastScreen, s.matrix);
-    if (!wasIdle || !s.point) return s;
+  const openPress = (s: PointerSession, event: Press) => {
     if (s.kind !== 'rotate')
       s.stopEdgePan = startEdgePan(s.surface, {
         start: s.startScreen,
@@ -619,6 +612,47 @@ export function createFrameController({
     swallowClickAfter(event, s.target);
     startFromLatestFrame(s);
     begin(s);
+  };
+
+  const pointerDown = (
+    kind: Operation,
+    event: PointerInput,
+    handle?: Handle,
+    pressedAt?: Point
+  ): boolean => {
+    const { disabled, constraints, interactiveSelector, pressDelay } = options();
+    const live = session;
+    if (live?.source === 'pointer' && live.stopGlide) return false;
+    if ((live?.source === 'pointer' || hold.isWaiting()) && !event.isPrimary) return false;
+    if (disabled || !isMainPress(event) || !allowed(constraints, kind)) return false;
+    if (startsOutside(event)) return false;
+    if (kind === 'move' && startsOnInteractive(event, interactiveSelector)) return false;
+    event.stopPropagation();
+    const delay = kind === 'move' ? delayFor(event, pressDelay) : 0;
+    if (delay > 0) {
+      hold.wait(event, delay, held => {
+        press(kind, held);
+        if (session?.source === 'pointer') openPress(session, held);
+      });
+      return true;
+    }
+    event.preventDefault();
+    press(kind, event, handle, pressedAt);
+    return true;
+  };
+
+  const track = (event: PointerInput): PointerSession | null => {
+    const s = session;
+    if (s?.source !== 'pointer' || s.stopGlide || event.pointerId !== s.pointerId) return null;
+    const { dragThreshold = 3 } = options();
+    s.modifiers = readModifiers(event);
+    s.lastScreen = clientPoint(event);
+    s.samples = addSample(s.samples, { ...s.lastScreen, time: performance.now() });
+    const traveled = distance(s.startScreen, s.lastScreen);
+    const hasMoved = traveled > 0 && (s.isOpen || traveled >= dragThreshold);
+    if (s.point || hasMoved) s.point = screenToSurface(s.lastScreen, s.matrix);
+    if (s.isOpen || !s.point) return s;
+    openPress(s, event);
     return session === s ? s : null;
   };
 
@@ -748,7 +782,12 @@ export function createFrameController({
             { ...constraints, flip: false },
             NO_MODIFIERS
           )
-        : applyBounds(move(frame, arrow, { axis: constraints?.axis }), constraints?.bounds);
+        : placeWithin(
+            move(frame, arrow, { axis: constraints?.axis }),
+            constraints ?? {},
+            frame,
+            constraints?.axis
+          );
       changeFromKeyboard(event, kind, next, modifiers);
       return;
     }

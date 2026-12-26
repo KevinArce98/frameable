@@ -11,7 +11,11 @@ export type EdgeDrag = {
   batch?: Batch | undefined;
 };
 
-export type EdgePanner = (drag: EdgeDrag) => () => void;
+export type PannedDrag = Omit<EdgeDrag, 'follow'> & {
+  follow: (matrix: Matrix, previous: Matrix) => void;
+};
+
+export type EdgePanner = (drag: PannedDrag) => () => void;
 
 type Edges = { left: number; top: number; right: number; bottom: number };
 
@@ -28,14 +32,29 @@ export function registerEdgePanner(element: Element, panner: EdgePanner): () => 
   };
 }
 
+function pannerAround(element: Element): EdgePanner | undefined {
+  const { parentElement } = element;
+  if (!parentElement || isScroller(element, 'x') || isScroller(element, 'y')) return undefined;
+  return panners.get(parentElement) ?? pannerAround(parentElement);
+}
+
+function shifted(inner: Matrix, outer: Matrix, previous: Matrix): Matrix {
+  return { ...inner, e: inner.e + outer.e - previous.e, f: inner.f + outer.f - previous.f };
+}
+
 export function startEdgePan(surface: SurfaceHandle, drag: EdgeDrag): () => void {
   const element = surface.element();
   if (!element) return () => undefined;
   const panner = panners.get(element);
   if (panner) return panner(drag);
-  return surface.autoScrolls?.() === false
-    ? () => undefined
-    : scrollAtEdges(element, drag, () => drag.follow(surface.getMatrix()));
+  if (surface.autoScrolls?.() === false) return () => undefined;
+  const outerPanner = pannerAround(element);
+  if (outerPanner)
+    return outerPanner({
+      ...drag,
+      follow: (outer, previous) => drag.follow(shifted(surface.getMatrix(), outer, previous)),
+    });
+  return scrollAtEdges(element, drag, () => drag.follow(surface.getMatrix()));
 }
 
 export function everyFrame(
@@ -57,19 +76,26 @@ export function everyFrame(
 
 type Scroller = { element: Element; limit: number; pullOf: (margin: number) => Point };
 
+function hiddenLength(node: Element, axis: Axis): number {
+  return axis === 'x' ? node.scrollWidth - node.clientWidth : node.scrollHeight - node.clientHeight;
+}
+
+function isScroller(node: Element, axis: Axis): boolean {
+  const { overflowX, overflowY } = getComputedStyle(node);
+  const overflow = axis === 'x' ? overflowX : overflowY;
+  const scrolls =
+    node === node.ownerDocument.scrollingElement
+      ? !/hidden|clip/.test(overflow)
+      : /auto|scroll/.test(overflow);
+  return scrolls && hiddenLength(node, axis) > 0;
+}
+
 function scrollersAround(element: Element, axis: Axis, drag: EdgeDrag): Scroller[] {
   const scrollers: Scroller[] = [];
   for (let node: Element | null = element; node; node = node.parentElement) {
-    const { overflowX, overflowY } = getComputedStyle(node);
-    const overflow = axis === 'x' ? overflowX : overflowY;
-    const scrolls =
-      node === node.ownerDocument.scrollingElement
-        ? !/hidden|clip/.test(overflow)
-        : /auto|scroll/.test(overflow);
-    const limit =
-      axis === 'x' ? node.scrollWidth - node.clientWidth : node.scrollHeight - node.clientHeight;
-    if (scrolls && limit > 0)
-      scrollers.push({ element: node, limit, pullOf: createEdgePull(node, drag) });
+    if (!isScroller(node, axis)) continue;
+    const limit = hiddenLength(node, axis);
+    scrollers.push({ element: node, limit, pullOf: createEdgePull(node, drag) });
   }
   return scrollers;
 }

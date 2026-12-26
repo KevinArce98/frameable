@@ -288,7 +288,10 @@ export function createSelectionController<T>({
         up: pointerUp,
         cancel: pointerCancel,
       }),
-      releaseClaim: claimPointer(event.pointerId, { cancel: () => finish('cancel') }),
+      releaseClaim: claimPointer(event.pointerId, {
+        cancel: () => finish('cancel'),
+        isPress: true,
+      }),
       unsubscribe: currentSurface.subscribe(remeasure),
       raf: 0,
       written: { ids: selected, marquee: null },
@@ -338,14 +341,41 @@ export function createSelectionController<T>({
     if (event.pointerId === session?.pointerId) finish('cancel');
   };
 
+  const claimPress = (pointerId: number, onPan?: () => void) => {
+    const press = new AbortController();
+    const cancel = () => press.abort();
+    const claim = { cancel, isPress: true, ...(onPan ? { onPan } : {}) };
+    press.signal.addEventListener('abort', claimPointer(pointerId, claim));
+    pendingPress = press;
+    return press;
+  };
+
+  const selectUnlessPanned = (ids: string[], event: PointerInput) => {
+    const { pointerId } = event;
+    const view = viewOf(event.currentTarget as Element);
+    const previous = [...currentSelection()];
+    changeAtOnce(ids, 'pointer', readModifiers(event));
+    const restore = () => {
+      press.abort();
+      if (sameIds(currentSelection(), ids)) changeAtOnce(previous, 'pointer');
+    };
+    const press = claimPress(pointerId, restore);
+    const { signal } = press;
+    const endWith = (type: 'pointerup' | 'pointercancel', end: () => void) =>
+      view.addEventListener(type, next => next.pointerId === pointerId && end(), {
+        capture: true,
+        signal,
+      });
+    endWith('pointerup', () => press.abort());
+    endWith('pointercancel', restore);
+  };
+
   const changeOnClick = (event: PointerInput, nextSelection: () => string[]) => {
     const { pointerId } = event;
     const view = viewOf(event.currentTarget as Element);
     const pressed = clientPoint(event);
-    const press = new AbortController();
+    const press = claimPress(pointerId);
     const { signal } = press;
-    pendingPress = press;
-    signal.addEventListener('abort', claimPointer(pointerId, { cancel: () => press.abort() }));
     const select = () => {
       if (signal.aborted) return;
       press.abort();
@@ -387,7 +417,7 @@ export function createSelectionController<T>({
     if (event.defaultPrevented || disabled || !isMainPress(event) || startsOutside(event)) return;
     pendingPress?.abort();
     if (!selected.includes(id))
-      changeAtOnce(event.shiftKey ? [...selected, id] : [id], 'pointer', readModifiers(event));
+      selectUnlessPanned(event.shiftKey ? [...selected, id] : [id], event);
     else if (event.shiftKey)
       changeOnClick(event, () => currentSelection().filter(other => other !== id));
     else if (selected.length > 1) changeOnClick(event, () => [id]);

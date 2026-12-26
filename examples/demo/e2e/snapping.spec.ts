@@ -81,3 +81,36 @@ test('snaps a rotation to the angle of another layer', async ({ editor }) => {
   await editor.drag(at(0), at(10.5));
   expect((await editor.frame('card')).rotation).toBeCloseTo(12);
 });
+
+test('snaps to the size of another layer and measures both', async ({ editor }) => {
+  await editor.turnOn('Snap to layers');
+  await editor.clickLayer('image');
+  await editor.setField('rotation', 0);
+  await editor.setField('width', 200);
+  await editor.clickLayer('card');
+  await editor.setField('y', 60);
+  const edge = await editor.layer('card').boundingBox();
+  if (!edge) throw new Error('The card is not visible');
+  const from = { x: Math.round(edge.x + edge.width), y: Math.round(edge.y + edge.height / 2) };
+  await editor.press(from);
+  await editor.moveTo(shifted(from, -57, 0));
+  await expect(editor.page.locator('.frameable-guide[data-frameable-size="200"]')).toHaveCount(2);
+  await editor.release();
+  expect((await editor.frame('card')).width).toBe(200);
+});
+
+test('keeps layers apart and lets one cross to the other side', async ({ editor }) => {
+  await editor.clickLayer('image');
+  await editor.setField('rotation', 0);
+  await editor.setField('y', 96);
+  await editor.turnOn('Keep layers apart');
+  const x = expect.poll(async () => (await editor.frame('card')).x);
+  const from = shifted(await editor.centerOf(editor.layer('card')), 100, 40);
+  await editor.press(from);
+  await editor.moveTo(shifted(from, 200, 0));
+  await x.toBe(180);
+  await editor.moveTo(shifted(from, 400, 0));
+  await x.toBe(660);
+  await editor.release();
+  expect(await editor.frame('card')).toMatchObject({ x: 660, y: 96, width: 260 });
+});

@@ -56,6 +56,11 @@ main {
   user-select: none;
 }
 
+.container {
+  outline: 1px solid #2454ff;
+  background: #f6f8ff;
+}
+
 .box[data-selected='true'] {
   background: #b9c8ff;
 }

@@ -38,6 +38,8 @@ export const INTERACTIVE =
 
 const PRESSABLE = 'button, a';
 
+const IGNORED = '[data-frameable-ignore]';
+
 export const EDITABLE = '[contenteditable]:not([contenteditable="false"])';
 
 export const ITEM_ATTRIBUTE = 'data-frameable-item';
@@ -45,6 +47,15 @@ export const ITEM_ATTRIBUTE = 'data-frameable-item';
 export const OWNED_ELEMENT = `[${ITEM_ATTRIBUTE}], [data-frameable]`;
 
 export const KEYS_ATTRIBUTE = 'data-frameable-keys';
+
+export function pressesContent(elements: readonly Element[]): boolean {
+  const isPressableFrame = (element: Element) =>
+    element.matches(OWNED_ELEMENT) && element.matches(PRESSABLE) && !element.matches(IGNORED);
+  return matchesAny(
+    elements.filter(element => !isPressableFrame(element)),
+    INTERACTIVE
+  );
+}
 
 export const NO_MODIFIERS: Modifiers = { shift: false, alt: false, meta: false, ctrl: false };
 

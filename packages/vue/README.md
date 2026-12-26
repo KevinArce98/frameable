@@ -14,7 +14,7 @@ Headless Vue 3 composables that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable-vue?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![34.2 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-34.2%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![38.0 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-38.0%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
 [![types included](https://img.shields.io/npm/types/frameable-vue?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![MIT license](https://img.shields.io/npm/l/frameable-vue?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable-vue
 ```
 
-Needs Vue 3.3 or newer. The whole package is 34.2 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
+Needs Vue 3.3 or newer. The whole package is 38.0 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
 
 ## Quick start
 
@@ -97,7 +97,7 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 <Surface :viewport="{ zoom, pan }"><slot /></Surface>
 ```
 
-[`useViewport`](#useviewport) adds the wheel, trackpad and touch pinch, space and drag, zoom to fit, and panning when a drag reaches the edge. In a native scroll container, a drag that reaches the edge scrolls it.
+[`useViewport`](#useviewport) adds the wheel, trackpad and touch pinch, panning with space or one finger, zoom to fit, and panning when a drag reaches the edge. In a native scroll container, a drag that reaches the edge scrolls it.
 
 ## Everything a canvas editor needs
 
@@ -109,15 +109,18 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 | Transform many elements as one                         | [`useGroup`](#usegroup)                                                                                                                   |
 | Draw a new element by dragging                         | [`useDraw`](#usedraw)                                                                                                                     |
 | Drag a copy with `Alt`                                 | [`onDuplicate`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#duplicating)                                               |
+| Keep elements from overlapping                         | [`obstacles`, `avoidFrames`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#constraints)                                  |
+| Put an element inside another one                      | [Nested `Surface`, `toChildSpace`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#nested-frames)                          |
 | Skew an element                                        | [`getSkewProps`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#skew)                                                     |
 | Move the four corners of an element                    | [`useWarp`](#usewarp)                                                                                                                     |
 | Let a thrown element slow down and stop                | [`inertia`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia)                                                       |
 | Reorder lists and move items between them              | [`useSortable`](#usesortable)                                                                                                             |
 | Snap to a grid, other frames, a container, equal gaps  | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)  |
-| Snap to guide lines or to the angle of other frames    | [`snapToLines`, `snapToRotation`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)                                |
+| Snap to guide lines, or to the angle or size of others | [`snapToLines`, `snapToRotation`, `snapToSizes`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#snapping)                 |
 | Draw the alignment guides                              | [`Guides`](#guides)                                                                                                                       |
 | Align and distribute a selection                       | [`group.arrange`, `alignFrames`, `distributeFrames`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#align-and-distribute) |
 | Zoom, pan and fit the canvas                           | [`useViewport`](#useviewport)                                                                                                             |
+| Scroll a page over elements that a finger can move     | [`pressDelay`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#touch)                                                      |
 | Scale and rotate with two fingers                      | [`usePinch`](#usepinch)                                                                                                                   |
 | Undo and redo                                          | [`useHistory`](#usehistory)                                                                                                               |
 | Find the elements under a point                        | [`hitTest`](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#hit-testing)                                                   |
@@ -193,6 +196,8 @@ Frames may be replaced or mutated in place. `onChange: next => Object.assign(ite
 
 The template ref is the handle to pass as `surface`. It has `getMatrix()`, `element()`, `invalidate()` and `subscribe()`. Call `invalidate()` after you move the surface in a way that neither `viewport` nor a scroll event reports. `useSurface()` returns the handle of the closest `Surface`. `:auto-scroll="false"` turns off scrolling at the edges of a scroll container.
 
+To put frames [inside another frame](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#nested-frames), render the parent as a `Surface`: `<Surface v-bind="getDragProps()" :style="toStyle(parent)">`.
+
 ### `useViewport`
 
 ```ts
@@ -207,7 +212,7 @@ const view = useViewport({
 });
 ```
 
-Same options and inputs as in React. `minZoom`, `maxZoom`, `autoPan`, `bounds`, `touch`, `shortcuts` and `disabled` take refs or getters. Returns `{ panState, zoomTo, fit, cancel }`, where `panState` is a ref.
+Same options and inputs as in React. `minZoom`, `maxZoom`, `autoPan`, `bounds`, `wheel`, `panOnDrag`, `touch`, `shortcuts` and `disabled` take refs or getters. Returns `{ panState, zoomTo, fit, reveal, cancel }`, where `panState` is a ref.
 
 ### `useSelection`
 
@@ -341,7 +346,7 @@ const frameOf = item =>
 </template>
 ```
 
-Same options as in React. `lists`, `dragThreshold`, `disabled` and `interactiveSelector` take refs or getters. `getFrame`, `getId` and `getLabel` are plain functions.
+Same options as in React. `lists`, `dragThreshold`, `pressDelay`, `disabled` and `interactiveSelector` take refs or getters. `getFrame`, `getId` and `getLabel` are plain functions.
 
 ### `usePinch`
 
@@ -406,7 +411,7 @@ Renders one element per guide and no wrapper. `class`, `style` and other attribu
 
 ## Where it is going
 
-`0.4` adds `useViewport`, `useDraw`, `useSortable`, `useWarp`, skew, inertia, flipping, duplicating and changes from code, and `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
+`0.5` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, snapping to equal sizes and snapping while you pinch. `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
 
 The design started from the open issues of `react-moveable`, `react-rnd` and `@use-gesture/react`. [RFC 001](https://github.com/KevinArce98/frameable/blob/main/RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
 

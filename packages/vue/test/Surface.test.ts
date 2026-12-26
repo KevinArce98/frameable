@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick, ref, shallowRef } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Surface, identity, screenToSurface, useFrame, useSurface } from '../src';
+import { Surface, identity, screenToSurface, useFrame, useSurface, useViewport } from '../src';
 import type { Frame, SurfaceHandle, Viewport } from '../src';
 import { attach, find, mockPointerCapture, nextFrame, pointer, start } from './helpers';
 
@@ -199,4 +199,53 @@ it('scrolls at the edges unless autoScroll is false', async () => {
   autoScroll.value = false;
   await nextTick();
   expect(surface.value?.autoScrolls?.()).toBe(false);
+});
+
+it('keeps a frame of a nested surface under the pointer while the outer one pans', async () => {
+  const viewport = ref<Viewport>({});
+  const frame = ref(start);
+  const inner = shallowRef<SurfaceHandle | null>(null);
+  const Layer = defineComponent(() => {
+    const { getDragProps } = useFrame({
+      frame,
+      onChange: next => {
+        frame.value = next;
+      },
+    });
+    return () => h('div', { 'data-testid': 'layer', ...getDragProps() });
+  });
+  const wrapper = attach(
+    defineComponent(() => {
+      const outer = shallowRef<SurfaceHandle | null>(null);
+      useViewport({
+        viewport,
+        surface: outer,
+        onChange: next => {
+          viewport.value = next;
+        },
+      });
+      return () =>
+        h(Surface, { ref: outer, viewport: viewport.value, 'data-testid': 'outer' }, () =>
+          h(Surface, { ref: inner }, () => h(Layer))
+        );
+    })
+  );
+  await nextTick();
+  const canvas = find(wrapper, 'outer');
+  canvas.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400 }) as DOMRect;
+  const element = inner.value?.element() as HTMLElement;
+  element.getBoundingClientRect = () =>
+    ({ left: 50 + (viewport.value.pan?.x ?? 0), top: 50, width: 0, height: 0 }) as DOMRect;
+  const layer = find(wrapper, 'layer');
+  pointer(layer, 'down', 200, 200);
+  pointer(layer, 'move', 210, 200);
+  await nextFrame();
+  expect(frame.value.x).toBe(start.x + 10);
+  const wheel = new WheelEvent('wheel', { deltaX: 40, bubbles: true, cancelable: true });
+  canvas.dispatchEvent(wheel);
+  await nextTick();
+  await nextFrame();
+  expect(frame.value.x).toBe(start.x + 50);
+  pointer(layer, 'up', 210, 200);
 });

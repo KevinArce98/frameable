@@ -22,6 +22,8 @@ import {
   startsOutside,
 } from './events';
 import type { FocusInput, KeyInput, PointerInput } from './events';
+import { createHold, delayFor } from './hold';
+import type { Press } from './hold';
 import { idOf } from './identity';
 import type { Host } from './surface';
 import { nextTransactionId } from './transactionId';
@@ -34,6 +36,7 @@ export type SortableOptions<T> = {
   onChange: (lists: SortableList<T>[]) => void;
   onTransaction?: ((transaction: SortTransaction<T>) => void) | undefined;
   dragThreshold?: number | undefined;
+  pressDelay?: number | undefined;
   disabled?: boolean | undefined;
   interactiveSelector?: string | false | undefined;
 };
@@ -121,6 +124,7 @@ export function createSortableController<T>({
 }: Host<SortableOptions<T>, SortTransaction<T> | null>): SortableInteractions<T> {
   let session: Session<T> | null = null;
   let isReordering = false;
+  const hold = createHold();
 
   const positionOf = (itemId: string): SortPosition | null => {
     const { lists, getId } = options();
@@ -134,7 +138,7 @@ export function createSortableController<T>({
   const open = (
     item: T,
     source: Session<T>['source'],
-    event: PointerInput | KeyInput
+    event: Press | KeyInput
   ): Session<T> | null => {
     const { lists, getFrame, getId } = options();
     const itemId = idOf(item, getId);
@@ -294,18 +298,26 @@ export function createSortableController<T>({
     }
   };
 
-  const pointerDown = (item: T, event: PointerInput) => {
-    const { disabled, interactiveSelector } = options();
-    if (disabled || drag.isLive() || !isMainPress(event) || startsOutside(event)) return;
-    if (startsOnInteractive(event, interactiveSelector)) return;
-    event.preventDefault();
-    event.stopPropagation();
+  const lift = (item: T, event: Press, isHeld: boolean) => {
+    hold.cancel();
     closeKeyboard('end');
     const s = open(item, 'pointer', event);
     if (!s) return;
     focusQuietly(event.currentTarget);
     session = s;
-    drag.start(event);
+    drag.start(event, isHeld);
+  };
+
+  const pointerDown = (item: T, event: PointerInput) => {
+    const { disabled, interactiveSelector, pressDelay } = options();
+    if (disabled || drag.isLive() || !isMainPress(event) || startsOutside(event)) return;
+    if (hold.isWaiting() && !event.isPrimary) return;
+    if (startsOnInteractive(event, interactiveSelector)) return;
+    event.stopPropagation();
+    const delay = delayFor(event, pressDelay);
+    if (delay > 0) return hold.wait(event, delay, held => lift(item, held, true));
+    event.preventDefault();
+    lift(item, event, false);
   };
 
   const keyDown = (item: T, event: KeyInput) => {
@@ -329,6 +341,7 @@ export function createSortableController<T>({
     keyDown,
     blur,
     cancel: () => {
+      hold.cancel();
       drag.cancel();
       closeKeyboard('cancel');
     },

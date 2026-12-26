@@ -181,3 +181,31 @@ it('passes the bounds, the shortcuts and an animation on to the viewport', async
   expect(state.viewport.zoom).toBe(1.25);
   await vi.waitFor(() => expect(state.viewport.zoom).toBe(2), { interval: 10 });
 });
+
+it('passes the wheel mode, drag to pan and reveal on to the viewport', () => {
+  const { state, update } = setup({ wheel: false });
+  expect(wheel({ deltaY: 10 })).toBe(false);
+  update({ wheel: 'zoom', panOnDrag: 'background' });
+  expect(wheel({ deltaY: -10 })).toBe(true);
+  expect(state.viewport.zoom).toBeCloseTo(Math.exp(0.1));
+  expect(state.view.panState).toBe('idle');
+  update({ panOnDrag: true });
+  expect(state.view.panState).toBe('ready');
+  act(() => state.view.zoomTo(1));
+
+  const surface = screen.getByTestId('surface');
+  Object.defineProperty(surface, 'clientWidth', { value: 400 });
+  Object.defineProperty(surface, 'clientHeight', { value: 400 });
+  act(() => state.view.reveal({ ...start, x: 500 }, { padding: { right: 10 } }));
+  const { x, y } = state.viewport.pan ?? { x: 0, y: 0 };
+  expect(x).toBeCloseTo(-210);
+  const press = { button: 0, pointerId: 1 };
+  fireEvent.pointerDown(screen.getByTestId('layer'), { ...press, clientX: 0, clientY: 0 });
+  expect(state.view.panState).toBe('panning');
+  fireEvent.pointerMove(window, { ...press, clientX: 30, clientY: 10 });
+  fireEvent.pointerUp(window, press);
+  expect(state.view.panState).toBe('ready');
+  expect(state.viewport.pan?.x).toBeCloseTo(x + 30);
+  expect(state.viewport.pan?.y).toBeCloseTo(y + 10);
+  expect(state.frame).toEqual(start);
+});

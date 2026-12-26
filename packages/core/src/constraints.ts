@@ -1,7 +1,12 @@
 import { aabb } from './geometry';
 import type { Constraints, Frame } from './types';
 
-function offsetInside(start: number, size: number, areaStart: number, areaSize: number): number {
+export function offsetInside(
+  start: number,
+  size: number,
+  areaStart: number,
+  areaSize: number
+): number {
   const toStart = areaStart - start;
   const toEnd = toStart + areaSize - size;
   return Math.max(Math.min(toStart, toEnd), Math.min(0, Math.max(toStart, toEnd)));
