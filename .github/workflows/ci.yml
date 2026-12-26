@@ -51,6 +51,27 @@ jobs:
       - name: Test
         run: pnpm run test:run
 
+  compat:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test with React 18.0 and Vue 3.3
+        run: pnpm run test:compat
+
   e2e:
     runs-on: ubuntu-latest
 

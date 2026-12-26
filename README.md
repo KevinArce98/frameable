@@ -206,6 +206,8 @@ pnpm dev
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), because the release reads them. Until `1.0`, a breaking change (`feat!:`) publishes a new minor version.
 
+`pnpm test:compat` runs the tests of the bindings with the oldest versions they support, React 18.0 and Vue 3.3.
+
 `pnpm test:e2e` drives the demo in Chromium, Firefox and WebKit. Install the browsers once with `pnpm --filter demo exec playwright install`. Add `--project=chromium` to use only one.
 
 `pnpm brand` redraws the images in [`assets`](assets). It needs Google Chrome.

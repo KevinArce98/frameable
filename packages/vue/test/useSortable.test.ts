@@ -50,11 +50,13 @@ function setup(
         })
       );
       return () =>
-        lists.value.map(({ id: list, items }) =>
-          h(container, { key: list }, () =>
-            items.map(card => h('li', { key: card.id, ...result.getItemProps(card) }, card.id))
-          )
-        );
+        lists.value.map(({ id: list, items }) => {
+          const children = () =>
+            items.map(card => h('li', { key: card.id, ...result.getItemProps(card) }, card.id));
+          return typeof container === 'string'
+            ? h(container, { key: list }, children())
+            : h(container, { key: list }, children);
+        });
     })
   );
   return {

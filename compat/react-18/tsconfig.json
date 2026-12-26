@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": [],
+    "paths": {
+      "react": ["./node_modules/@types/react/index.d.ts"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime.d.ts"],
+      "frameable-core": ["../../packages/core/src/index.ts"],
+      "frameable-core/internal": ["../../packages/core/src/internal.ts"],
+      "frameable-interactions": ["../../packages/interactions/src/index.ts"],
+      "frameable-interactions/core": ["../../packages/interactions/src/core.ts"]
+    }
+  },
+  "include": ["../../packages/react/src"]
+}
