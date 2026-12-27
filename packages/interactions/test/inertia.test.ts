@@ -219,15 +219,26 @@ describe('inertia', () => {
     expect(frame()).toEqual(start);
   });
 
-  it('ends where it is when the hook cancels it', () => {
+  it('ends where it is when the hook is interrupted', () => {
     const { controller, fling, frame, onTransaction } = setup();
     fling();
     vi.advanceTimersByTime(100);
     const { x } = frame();
-    controller.cancel();
+    controller.interrupt();
     settle();
     expect(phasesOf(onTransaction).at(-1)).toBe('end');
     expect(frame().x).toBe(x);
+  });
+
+  it('goes back to the start when the app cancels it', () => {
+    const { controller, fling, frame, onTransaction } = setup();
+    fling();
+    vi.advanceTimersByTime(100);
+    expect(frame().x).toBeGreaterThan(start.x);
+    controller.cancel();
+    settle();
+    expect(phasesOf(onTransaction).at(-1)).toBe('cancel');
+    expect(frame()).toEqual(start);
   });
 
   it('ignores the pointer that hovers over the gliding frame', () => {

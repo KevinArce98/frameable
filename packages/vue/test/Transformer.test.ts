@@ -125,11 +125,20 @@ describe('Transformer', () => {
     pointer(root(), 'down', 0, 0);
     pointer(root(), 'move', 30, 0);
     await nextFrame();
-    expect(root().dataset['active']).toBe('');
+    expect(root().dataset['frameableActive']).toBe('');
     expect(frame.value?.x).toBe(40);
     wrapper.unmount();
     expect(frame.value).toEqual(start);
     expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'cancel']);
+  });
+
+  it('keeps what a held key did when it unmounts', () => {
+    const onTransaction = vi.fn<(transaction: Transaction) => void>();
+    const { frame, root, wrapper } = setup({ onTransaction });
+    key(root(), 'ArrowRight');
+    wrapper.unmount();
+    expect(frame.value?.x).toBe(start.x + 1);
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end']);
   });
 
   it('emits guides while snapping, clears them on unmount and is quiet otherwise', async () => {

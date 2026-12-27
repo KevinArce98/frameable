@@ -109,7 +109,7 @@ describe('keyboard mode', () => {
       ['update', 'move'],
       ['update', 'resize'],
       ['update', 'rotate'],
-      ['end', 'rotate'],
+      ['end', 'resize'],
     ]);
     expect(new Set(all.map(({ id }) => id)).size).toBe(1);
     expect(all.every(({ initial }) => initial === start)).toBe(true);
@@ -315,5 +315,18 @@ describe('keyboard mode', () => {
     interrupt(harness);
     expect(harness.phases()).toEqual(['start', 'update', 'cancel']);
     expect(harness.onFrame.mock.calls.map(([frame]) => frame.x)).toEqual([11, 10]);
+  });
+
+  it.each<[string, string, (harness: ReturnType<typeof setup>) => void]>([
+    ['goes back', 'cancel() is called', ({ state }) => act(() => state.result.cancel())],
+    ['stays', 'it becomes disabled', ({ update }) => update({ disabled: true })],
+    ['stays', 'it unmounts', ({ unmount }) => unmount()],
+  ])('%s when %s while a key is held', (outcome, _reason, interrupt) => {
+    const harness = setup();
+    harness.press('ArrowRight');
+    interrupt(harness);
+    const goesBack = outcome === 'goes back';
+    expect(harness.phases()).toEqual(['start', 'update', goesBack ? 'cancel' : 'end']);
+    expect(harness.onFrame.mock.lastCall?.[0].x).toBe(goesBack ? 10 : 11);
   });
 });

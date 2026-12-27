@@ -18,8 +18,8 @@ const add = () => frames.value.push(avoidFrames(newFrame, frames.value) ?? newFr
       v-for="(frame, index) in frames"
       :key="index"
       v-model:frame="frames[index]"
-      :rotate="false"
       :constraints="{
+        operations: ['move', 'resize'],
         minWidth: 40,
         minHeight: 40,
         obstacles: frames.filter(other => other !== frame),

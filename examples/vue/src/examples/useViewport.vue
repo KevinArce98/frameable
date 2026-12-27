@@ -16,7 +16,7 @@ const { fit, reveal, zoomTo } = useViewport({
 
 <template>
   <div class="toolbar">
-    <button @click="zoomTo(1, undefined, { duration: 200 })">100%</button>
+    <button @click="zoomTo(1, { duration: 200 })">100%</button>
     <button @click="fit(frame, { padding: 48, duration: 200 })">Fit</button>
     <button @click="reveal(frame, { padding: 48, duration: 200 })">Reveal</button>
     {{ Math.round(viewport.zoom * 100) }}%

@@ -27,6 +27,7 @@ export type {
   TransformOptions,
   WheelMode,
   WarpTransaction,
+  ZoomToOptions,
 } from 'frameable-interactions';
 export { Surface } from './Surface';
 export type { SurfaceProps } from './Surface';

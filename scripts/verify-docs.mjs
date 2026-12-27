@@ -149,9 +149,11 @@ function membersOf(program, { target, name }) {
 
 const isOurs = declaration => !declaration.getSourceFile().fileName.includes('node_modules');
 
+const CODE = /^```[\s\S]*?^```|``[^\n]+?``|`[^`\n]+`/gm;
+
 function missingFrom(files, names) {
-  const text = files.map(read).join('\n');
-  return names.filter(name => !new RegExp(`\\b${name}\\b`).test(text));
+  const code = files.flatMap(file => read(file).match(CODE) ?? []).join('\n');
+  return names.filter(name => !new RegExp(`\\b${name}\\b`).test(code));
 }
 
 function undocumented() {

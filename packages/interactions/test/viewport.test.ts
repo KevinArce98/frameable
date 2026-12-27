@@ -216,7 +216,7 @@ describe('zoomTo and fit', () => {
     expect(state.viewport.zoom).toBe(2);
     expect(contentAt(500, 350)).toEqual(middle);
     const corner = contentAt(100, 50);
-    controller.zoomTo(100, { x: 100, y: 50 });
+    controller.zoomTo(100, { point: { x: 100, y: 50 } });
     expect(state.viewport.zoom).toBe(8);
     expect(contentAt(100, 50)).toEqual(corner);
   });
@@ -545,7 +545,7 @@ describe('animations', () => {
   it('reach the target over time, around the same point', () => {
     const { state, controller, contentAt } = setup();
     const before = contentAt(400, 200);
-    controller.zoomTo(3, { x: 400, y: 200 }, { duration: 200 });
+    controller.zoomTo(3, { point: { x: 400, y: 200 }, duration: 200 });
     expect(state.viewport).toEqual({});
     frames(4);
     expect(state.viewport.zoom).toBeGreaterThan(1);
@@ -559,7 +559,7 @@ describe('animations', () => {
   it('follow the clock of the frames, even when it runs behind performance.now()', () => {
     const { state, controller } = setup();
     vi.spyOn(performance, 'now').mockReturnValue(1e6);
-    controller.zoomTo(3, undefined, { duration: 200 });
+    controller.zoomTo(3, { duration: 200 });
     frames(16);
     expect(state.viewport.zoom).toBe(3);
     vi.restoreAllMocks();
@@ -580,7 +580,7 @@ describe('animations', () => {
       ({ controller }: ReturnType<typeof setup>) => controller.disconnect(),
     ]) {
       const context = setup();
-      context.controller.zoomTo(3, undefined, { duration: 200 });
+      context.controller.zoomTo(3, { duration: 200 });
       frames(3);
       interrupt(context);
       const { zoom } = context.state.viewport;
@@ -592,7 +592,7 @@ describe('animations', () => {
   it('are skipped for people who prefer reduced motion', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     const { state, controller } = setup();
-    controller.zoomTo(3, undefined, { duration: 200 });
+    controller.zoomTo(3, { duration: 200 });
     expect(state.viewport.zoom).toBe(3);
     vi.unstubAllGlobals();
   });
@@ -621,12 +621,31 @@ describe('the wheel option', () => {
   });
 
   it('leaves the plain wheel to the page and still zooms with a command key', () => {
-    const { state, onChange, wheel } = setup({ wheel: false });
+    const { state, onChange, wheel } = setup({ wheel: 'page' });
     expect(wheel({ deltaY: 10 }).defaultPrevented).toBe(false);
     expect(wheel({ deltaY: 10, shiftKey: true }).defaultPrevented).toBe(false);
     expect(onChange).not.toHaveBeenCalled();
     expect(wheel({ deltaY: -10, ctrlKey: true }).defaultPrevented).toBe(true);
     expect(state.viewport.zoom).toBeGreaterThan(1);
+  });
+
+  it('turns every wheel and trackpad gesture off', () => {
+    const { element, onChange, wheel } = setup({ wheel: false });
+    const gesture = (type: string, scale: number) => {
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+        scale,
+        clientX: 100,
+        clientY: 100,
+      });
+      element.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const isTaken = [{}, { shiftKey: true }, { ctrlKey: true }, { metaKey: true }].map(
+      keys => wheel({ deltaY: -10, ...keys }).defaultPrevented
+    );
+    isTaken.push(gesture('gesturestart', 1), gesture('gesturechange', 2));
+    expect(isTaken).not.toContain(true);
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 
@@ -966,7 +985,7 @@ describe('an animation', () => {
     'gives way to a viewport that the app sets: %o',
     change => {
       const { controller, state } = setup();
-      controller.zoomTo(3, undefined, { duration: 200 });
+      controller.zoomTo(3, { duration: 200 });
       frames(4);
       const jump = { ...state.viewport, ...change };
       state.viewport = jump;
@@ -977,7 +996,7 @@ describe('an animation', () => {
 
   it('starts from a viewport that the app set in the same handler', () => {
     const { controller, state } = setup();
-    controller.zoomTo(3, undefined, { duration: 200 });
+    controller.zoomTo(3, { duration: 200 });
     state.viewport = { zoom: 2, pan: { x: 500, y: 0 } };
     frames(3);
     expect(state.viewport.zoom).toBeGreaterThan(2);
@@ -998,13 +1017,13 @@ describe('an animation', () => {
         state.viewport = asked.at(-3) ?? state.viewport;
       }
     };
-    controller.zoomTo(3, undefined, { duration: 200 });
+    controller.zoomTo(3, { duration: 200 });
     await answerLate(20);
     expect(asked.at(-1)?.zoom).toBe(3);
 
     asked.length = 0;
     state.viewport = jump;
-    controller.zoomTo(3, undefined, { duration: 200 });
+    controller.zoomTo(3, { duration: 200 });
     await answerLate(6);
     state.viewport = jump;
     const { length } = asked;
@@ -1015,7 +1034,7 @@ describe('an animation', () => {
   it('gives way to a return to where it started', async () => {
     const { controller, state } = setup();
     const back = { zoom: 1, pan: { x: 0, y: 0 } };
-    controller.zoomTo(3, undefined, { duration: 200 });
+    controller.zoomTo(3, { duration: 200 });
     for (let passed = 0; passed < 4; passed += 1) {
       frames(1);
       await Promise.resolve();
@@ -1027,7 +1046,7 @@ describe('an animation', () => {
 
   it('gives way to an app that changes in place the object it received', async () => {
     const { controller, state } = setup();
-    controller.zoomTo(3, undefined, { duration: 200 });
+    controller.zoomTo(3, { duration: 200 });
     for (let passed = 0; passed < 4; passed += 1) {
       frames(1);
       await Promise.resolve();
@@ -1042,7 +1061,7 @@ describe('an animation', () => {
     options.onChange = ({ zoom, pan }) => {
       state.viewport = { zoom, pan: { x: Math.max(pan.x, -150), y: pan.y } };
     };
-    controller.zoomTo(3, undefined, { duration: 200 });
+    controller.zoomTo(3, { duration: 200 });
     for (let passed = 0; passed < 20; passed += 1) {
       frames(1);
       await Promise.resolve();
@@ -1065,7 +1084,7 @@ describe('an animation', () => {
       options.onChange = next => {
         state.viewport = answer(next);
       };
-      controller.zoomTo(3, undefined, { duration: 200 });
+      controller.zoomTo(3, { duration: 200 });
       for (let passed = 0; passed < 20; passed += 1) {
         frames(1);
         await Promise.resolve();
@@ -1076,7 +1095,7 @@ describe('an animation', () => {
 
   it('goes on when the window loses the focus', () => {
     const { controller, state } = setup();
-    controller.zoomTo(3, undefined, { duration: 200 });
+    controller.zoomTo(3, { duration: 200 });
     frames(4);
     window.dispatchEvent(new Event('blur'));
     frames(16);

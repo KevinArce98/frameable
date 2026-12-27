@@ -1,12 +1,12 @@
 import type { Viewport } from 'frameable-core';
 import { getCurrentInstance, onDeactivated, onScopeDispose, watch } from 'vue';
 
-export function cancelWhenInterrupted(isDisabled: () => boolean, cancel: () => void): void {
+export function whenInterrupted(isDisabled: () => boolean, stop: () => void): void {
   watch(isDisabled, disabled => {
-    if (disabled) cancel();
+    if (disabled) stop();
   });
-  if (getCurrentInstance()) onDeactivated(cancel);
-  onScopeDispose(cancel);
+  if (getCurrentInstance()) onDeactivated(stop);
+  onScopeDispose(stop);
 }
 
 export function afterViewportChange(

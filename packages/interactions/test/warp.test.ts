@@ -141,9 +141,36 @@ describe('a change from code', () => {
     expect(end).not.toHaveProperty('corner');
     expect(end && describeWarp(end)).toBeNull();
     controller.transform({ se: { x: 0.2, y: 0 }, nw: { x: 0, y: 0 } });
-    expect(phases()).toHaveLength(3);
     controller.transform({});
+    expect(phases()).toHaveLength(3);
+    controller.reset();
     expect(warp()).toEqual({});
+    expect(phases()).toHaveLength(6);
+    expect(onTransaction.mock.lastCall?.[0]).toMatchObject({ initial: next, warp: {} });
+    controller.reset();
+    expect(phases()).toHaveLength(6);
+  });
+
+  it('changes only the corners that it gets', () => {
+    const { controller, warp } = setup();
+    controller.transform({ nw: { x: 0.1, y: 0 }, se: { x: 0.2, y: 0 } });
+    controller.transform({ ne: { x: 0.3, y: 0 } });
+    expect(warp()).toEqual({
+      nw: { x: 0.1, y: 0 },
+      ne: { x: 0.3, y: 0 },
+      se: { x: 0.2, y: 0 },
+    });
+    controller.transform({
+      se: { x: 0, y: 0 },
+      nw: { x: NaN, y: 0 },
+      ne: { x: 0, y: Infinity },
+      sw: undefined,
+    } as unknown as Warp);
+    expect(warp()).toEqual({
+      nw: { x: 0.1, y: 0 },
+      ne: { x: 0.3, y: 0 },
+      se: { x: 0, y: 0 },
+    });
   });
 
   it('waits for the end of a drag and does nothing while it is disabled', () => {
@@ -152,8 +179,9 @@ describe('a change from code', () => {
     controller.transform({ se: { x: 0.2, y: 0 } });
     expect(onChange).not.toHaveBeenCalled();
     controller.cancel();
-    const disabled = setup({ disabled: true });
-    disabled.controller.transform({ se: { x: 0.2, y: 0 } });
+    const disabled = setup({ disabled: true, warp: { se: { x: 0.2, y: 0 } } });
+    disabled.controller.transform({ se: { x: 0.4, y: 0 } });
+    disabled.controller.reset();
     expect(disabled.onChange).not.toHaveBeenCalled();
   });
 });

@@ -63,6 +63,7 @@ export type FrameInteractions = {
   blur: (event: FocusInput) => void;
   transform: Transform;
   cancel: () => void;
+  interrupt: () => void;
 };
 
 type GlideStep = { offset: Point; frame: Frame };
@@ -146,6 +147,10 @@ function transactionOf(
   } as Transaction;
 }
 
+function kindAtEnd({ kind, initial }: KeyboardSession, frame: Frame): Operation {
+  return framesEqual(initial, frame) ? kind : kindOfChange(frameDelta(initial, frame));
+}
+
 function isTypedOnFrame({ defaultPrevented, target, currentTarget }: KeyInput): boolean {
   return (
     !defaultPrevented && target === currentTarget && !(currentTarget as Element).matches(EDITABLE)
@@ -161,6 +166,7 @@ export function createFrameController({
   let session: Session | null = null;
   let pressed: Pressed | null = null;
   let isClosing = false;
+  let cancelledKey: string | null = null;
   let { guides, transaction: reported } = IDLE_FRAME;
   const pendingWrite = createPendingWrite<Frame, Frame>();
   const hold = createHold();
@@ -268,7 +274,7 @@ export function createFrameController({
       const transaction =
         s.source === 'pointer'
           ? pointerTransaction(s, phase, frame)
-          : transactionOf(s, phase, frame);
+          : transactionOf({ ...s, kind: kindAtEnd(s, frame) }, phase, frame);
       const duplicate = () => {
         if (transaction.duplicate) options().onDuplicate?.(transaction);
       };
@@ -283,11 +289,18 @@ export function createFrameController({
 
   const isHoldingKey = () => session?.source === 'keyboard' && session.heldKey !== null;
 
-  const cancel = () => {
+  const stop = (phase: 'end' | 'cancel') => {
     hold.cancel();
     drag.cancel();
-    finish(isGliding() || isHoldingKey() ? 'end' : 'cancel');
+    finish(phase);
   };
+
+  const cancel = () => {
+    if (session?.source === 'keyboard') cancelledKey = session.heldKey;
+    stop('cancel');
+  };
+
+  const interrupt = () => stop(isGliding() || isHoldingKey() ? 'end' : 'cancel');
 
   const leapsOverObstacle = (s: PointerSession, from: GlideStep, to: GlideStep) => {
     const { constraints, snapThreshold } = options();
@@ -478,6 +491,8 @@ export function createFrameController({
   const keyDown = (event: KeyInput) => {
     if (!isTypedOnFrame(event) || options().disabled) return;
     if (drag.isLive() || session?.source === 'pointer') return;
+    if (event.repeat && event.key === cancelledKey) return event.preventDefault();
+    cancelledKey = null;
     endHeldKeyBefore(event);
     const modifiers = readModifiers(event);
     if (event.key === 'Enter') toggleWithEnter(event, modifiers);
@@ -501,5 +516,6 @@ export function createFrameController({
     blur,
     transform,
     cancel,
+    interrupt,
   };
 }

@@ -178,17 +178,29 @@ describe('rotationFromPointer within bounds', () => {
   const pointerAt = (degrees: number) => rotatePoint(start, center(frame), degrees);
 
   it('limits the pointer sweep to the bounds', () => {
-    const rotated = rotationFromPointer(frame, start, pointerAt(80), undefined, tightBounds);
+    const rotated = rotationFromPointer(frame, start, pointerAt(80), { bounds: tightBounds });
     expect(rotated.rotation).toBeCloseTo(limitAngle, 6);
     expect(isInside(rotated, tightBounds)).toBe(true);
   });
 
   it('combines the step with the bounds', () => {
-    expect(rotationFromPointer(frame, start, pointerAt(80), 5, tightBounds).rotation).toBe(10);
+    expect(
+      rotationFromPointer(frame, start, pointerAt(80), { step: 5, bounds: tightBounds }).rotation
+    ).toBe(10);
   });
 
   it('ignores the bounds when none are given', () => {
     expect(rotationFromPointer(frame, start, pointerAt(80)).rotation).toBeCloseTo(80);
-    expect(rotationFromPointer(frame, start, pointerAt(80), 15).rotation).toBe(75);
+    expect(rotationFromPointer(frame, start, pointerAt(80), { step: 15 }).rotation).toBe(75);
+  });
+
+  it('stops at the obstacles, as rotate does', () => {
+    const obstacles = [{ ...frame, y: frame.y + frame.height + 5 }];
+    const free = rotationFromPointer(frame, start, pointerAt(80));
+    const stopped = rotationFromPointer(frame, start, pointerAt(80), { obstacles });
+    const expected = rotate(frame, { to: 80, obstacles });
+    expect(stopped.y).toBeCloseTo(expected.y, 6);
+    expect(stopped.rotation).toBeCloseTo(expected.rotation, 6);
+    expect(Math.abs(stopped.y - free.y)).toBeGreaterThan(1);
   });
 });

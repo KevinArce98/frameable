@@ -44,9 +44,9 @@ describe('the viewport itself', () => {
 
   it('leaves an animation for the next one', () => {
     const { controller, state } = setup();
-    controller.zoomTo(3, undefined, { duration: 200 });
+    controller.zoomTo(3, { duration: 200 });
     frames(4);
-    controller.zoomTo(0.5, undefined, { duration: 200 });
+    controller.zoomTo(0.5, { duration: 200 });
     frames(30);
     expect(state.viewport.zoom).toBe(0.5);
   });
@@ -89,7 +89,7 @@ describe('two fingers', () => {
     const { element, controller, state } = setup();
     pointer(element, 'down', 300, 300, finger(1));
     pointer(element, 'down', 400, 300, finger(2));
-    controller.zoomTo(3, undefined, { duration: 200 });
+    controller.zoomTo(3, { duration: 200 });
     pointer(element, 'move', 300, 300, finger(1));
     frames(20);
     expect(state.viewport).toEqual({});

@@ -17,11 +17,9 @@ export {
   type Quad,
 } from './geometry';
 export {
-  identity,
   multiply,
-  apply,
-  scaling,
   fromViewport,
+  surfaceToScreen,
   screenToSurface,
   screenDeltaToSurface,
 } from './matrix';

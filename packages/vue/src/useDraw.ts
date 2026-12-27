@@ -4,7 +4,7 @@ import type { DrawConstraints, DrawOptions } from 'frameable-interactions';
 import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
 import type { Complete } from './complete';
-import { cancelWhenInterrupted } from './lifecycle';
+import { whenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
 
@@ -12,7 +12,7 @@ export type UseDrawOptions = {
   onDraw: (frame: Frame) => void;
   constraints?: MaybeRefOrGetter<DrawConstraints | undefined>;
   defaultSize?: MaybeRefOrGetter<{ width: number; height: number } | undefined>;
-  minSize?: MaybeRefOrGetter<number | undefined>;
+  sizeThreshold?: MaybeRefOrGetter<number | undefined>;
   snap?: MaybeRef<Snapper | readonly Snapper[] | undefined>;
   snapThreshold?: MaybeRefOrGetter<number | undefined>;
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
@@ -46,7 +46,7 @@ export function useDraw(options: UseDrawOptions): UseDrawResult {
         onDraw: options.onDraw,
         constraints: toValue(options.constraints),
         defaultSize: toValue(options.defaultSize),
-        minSize: toValue(options.minSize),
+        sizeThreshold: toValue(options.sizeThreshold),
         snap: unref(options.snap),
         snapThreshold: toValue(options.snapThreshold),
         dragThreshold: toValue(options.dragThreshold),
@@ -59,7 +59,7 @@ export function useDraw(options: UseDrawOptions): UseDrawResult {
         state.value = next;
       },
     });
-  cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
+  whenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
 
   return {
     isActive: computed(() => state.value.isActive),

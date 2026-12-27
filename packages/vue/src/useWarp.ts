@@ -5,7 +5,7 @@ import type { WarpTransaction, WarpOptions } from 'frameable-interactions';
 import { computed, shallowRef, toValue } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRefOrGetter } from 'vue';
 import type { Complete } from './complete';
-import { cancelWhenInterrupted } from './lifecycle';
+import { whenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
 
@@ -38,7 +38,8 @@ export type UseWarpResult = {
   corners: ComputedRef<Quad>;
   isActive: ComputedRef<boolean>;
   transaction: ComputedRef<WarpTransaction | null>;
-  transform: (warp: Warp) => void;
+  transform: (changes: Warp) => void;
+  reset: () => void;
   cancel: () => void;
   getCornerProps: (corner: Corner) => CornerProps;
 };
@@ -53,7 +54,7 @@ export function useWarp(options: UseWarpOptions): UseWarpResult {
   const frame = computed(() => ({ ...toValue(options.frame) }));
   const warp = computed(() => copyOf(toValue(options.warp)));
   const transaction = shallowRef<WarpTransaction | null>(null);
-  const { pointerDown, keyDown, transform, cancel } = createWarpController({
+  const { pointerDown, keyDown, transform, reset, cancel } = createWarpController({
     options: (): Complete<WarpOptions> => ({
       frame: frame.value,
       warp: warp.value,
@@ -69,13 +70,14 @@ export function useWarp(options: UseWarpOptions): UseWarpResult {
     },
   });
   const isDisabled = () => Boolean(toValue(options.disabled));
-  cancelWhenInterrupted(isDisabled, cancel);
+  whenInterrupted(isDisabled, cancel);
 
   return {
     corners: computed(() => warpedCorners(frame.value, warp.value)),
     isActive: computed(() => transaction.value !== null),
     transaction: computed(() => transaction.value),
     transform,
+    reset,
     cancel,
     getCornerProps: corner => ({
       tabindex: 0,

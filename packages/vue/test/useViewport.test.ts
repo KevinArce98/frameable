@@ -174,7 +174,7 @@ it('reads reactive bounds, shortcuts and touch, and animates', async () => {
   shortcuts.value = false;
   key(surface, '+', { ctrlKey: true });
   expect(viewport.value.zoom).toBe(1.25);
-  view.zoomTo(2, undefined, { duration: 60 });
+  view.zoomTo(2, { duration: 60 });
   expect(viewport.value.zoom).toBe(1.25);
   await passFrames(3);
   expect(viewport.value.zoom).toBeGreaterThan(1.25);

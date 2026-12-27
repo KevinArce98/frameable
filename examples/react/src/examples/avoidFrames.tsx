@@ -10,7 +10,7 @@ function Box({ frame, obstacles, onChange }: BoxProps) {
   const box = useFrame({
     frame,
     onChange,
-    constraints: { minWidth: 40, minHeight: 40, obstacles },
+    constraints: { operations: ['move', 'resize'], minWidth: 40, minHeight: 40, obstacles },
   });
 
   return (

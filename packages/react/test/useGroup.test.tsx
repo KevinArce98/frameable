@@ -121,6 +121,19 @@ describe('useGroup', () => {
     expect(next.y).toBeCloseTo(pivot.y, 6);
   });
 
+  it('keeps what a held key did when its items change', () => {
+    const onTransaction = vi.fn<(t: GroupTransaction) => void>();
+    const { state, root } = setup({ onTransaction });
+    fireEvent.keyDown(root, { key: 'ArrowRight' });
+    act(() => state.setItems(state.items.slice(0, 1)));
+    expect(onTransaction.mock.calls.map(([{ phase }]) => phase)).toEqual([
+      'start',
+      'update',
+      'end',
+    ]);
+    expect(state.items.map(({ frame }) => frame.x)).toEqual([1]);
+  });
+
   it('falls back to an unrotated frame when the items change outside the group', () => {
     const mixed: Item[] = [initial[0]!, { id: 'b', frame: { ...initial[1]!.frame, rotation: 20 } }];
     const { state, root } = setup({ start: mixed });

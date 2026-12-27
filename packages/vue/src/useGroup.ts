@@ -19,7 +19,7 @@ import type {
 } from 'frameable-interactions';
 import { computed, shallowRef, toValue, watch } from 'vue';
 import type { ComputedRef, MaybeRefOrGetter } from 'vue';
-import { useFrameWithPress } from './useFrame';
+import { useInterruptibleFrame } from './useFrame';
 import type { FrameController, UseFrameOptions } from './useFrame';
 import type { PinchController } from './usePinch';
 
@@ -100,7 +100,7 @@ export function useGroup<T>(options: GroupOptionsBase<T> & OptionalId<T>): UseGr
   const rememberIds = () => {
     transformedIds = ids.value;
   };
-  const result = useFrameWithPress(
+  const { result, interrupt } = useInterruptibleFrame(
     {
       ...options,
       constraints: () => constraints.value.drag,
@@ -117,7 +117,7 @@ export function useGroup<T>(options: GroupOptionsBase<T> & OptionalId<T>): UseGr
   );
   const { cancel, transaction } = result;
   watch(ids, currentIds => {
-    if (currentIds !== transformedIds) cancel();
+    if (currentIds !== transformedIds) interrupt();
   });
 
   const pinchOptions: GroupPinchOptions = {

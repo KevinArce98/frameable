@@ -16,7 +16,7 @@ import type {
 } from 'frameable-core';
 import { onNextFrame } from './batch';
 import { viewOf } from './dom';
-import { clientPoint, readModifiers, startsOutside, tryCapture } from './events';
+import { clientPoint, readModifiers, startsOnIgnored, startsOutside, tryCapture } from './events';
 import type { PointerInput } from './events';
 import { evenIfItThrows } from './evenIfItThrows';
 import { claimPointer, interruptPointers } from './pointerClaims';
@@ -301,7 +301,7 @@ export function createPinchController({
   };
 
   const pointerDownCapture = (event: PointerInput) => {
-    if (startsOutside(event)) return;
+    if (startsOutside(event) || startsOnIgnored(event)) return;
     const { pointerId, pointerType } = event;
     if (event.isPrimary) forgetLostContacts(pointerType);
     const ignored = session !== null;

@@ -20,7 +20,7 @@ import type {
   Rearrange,
 } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useFrame } from './useFrame';
+import { useInterruptibleFrame } from './useFrame';
 import type { FrameController, UseFrameOptions, UseFrameResult } from './useFrame';
 import { useLatest } from './useLatest';
 import type { PinchController } from './usePinch';
@@ -146,7 +146,7 @@ export function useGroup<T>(options: GroupOptionsBase<T> & OptionalId<T>): UseGr
   const pinchConstraints = useStable(ownPinchConstraints, sameConstraints);
   const disabled = isDisabled || frame === null;
 
-  const result = useFrame({
+  const { result, interrupt } = useInterruptibleFrame({
     ...frameOptions,
     ...(constraints ? { constraints } : {}),
     frame: frame ?? EMPTY_FRAME,
@@ -158,7 +158,7 @@ export function useGroup<T>(options: GroupOptionsBase<T> & OptionalId<T>): UseGr
 
   const { cancel, transaction } = result;
   const ids = memberIds(members);
-  useEffect(() => cancel, [ids, cancel]);
+  useEffect(() => interrupt, [ids, interrupt]);
 
   const controller = useMemo<FrameController>(() => ({ ...result, frame }), [result, frame]);
   const getTransformerProps = useCallback(() => ({ controller }), [controller]);

@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, useImperativeHandle, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { Surface, Transformer, identity, useGroup, useSelection } from '../src';
+import { Surface, Transformer, useGroup, useSelection } from '../src';
 import { nextFrame, phasesOf, pointer } from './helpers';
-import { translation } from 'frameable-core/internal';
+import { identity, translation } from 'frameable-core/internal';
 import type {
   Frame,
   GroupTransaction,

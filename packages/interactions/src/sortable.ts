@@ -37,7 +37,7 @@ export type SortableOptions<T> = {
   getLabel?: ((item: T) => string) | undefined;
   onChange: (lists: SortableList<T>[]) => void;
   onTransaction?: ((transaction: SortTransaction<T>) => void) | undefined;
-  canDrop?: ((item: T, to: SortPosition, from: SortPosition) => boolean) | undefined;
+  canDrop?: ((move: { item: T; from: SortPosition; to: SortPosition }) => boolean) | undefined;
   dragThreshold?: number | undefined;
   pressDelay?: number | undefined;
   disabled?: boolean | undefined;
@@ -202,7 +202,7 @@ export function createSortableController<T>({
   };
 
   const accepts = ({ item, from }: Session<T>, to: SortPosition): boolean =>
-    samePosition(to, from) || options().canDrop?.(item, to, from) !== false;
+    samePosition(to, from) || options().canDrop?.({ item, from, to }) !== false;
 
   const droppedAt = (s: Session<T>, frame: Frame): SortPosition => {
     const to = sortPositionAt(center(frame), s.targets, s.from);

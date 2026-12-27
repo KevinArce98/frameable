@@ -177,7 +177,7 @@ it('passes the bounds, the shortcuts and an animation on to the viewport', () =>
   update({ bounds, shortcuts: false });
   fireEvent.keyDown(surface, { key: '+', ctrlKey: true });
   expect(state.viewport.zoom).toBe(1.25);
-  act(() => state.view.zoomTo(2, undefined, { duration: 60 }));
+  act(() => state.view.zoomTo(2, { duration: 60 }));
   expect(state.viewport.zoom).toBe(1.25);
   passFrames(3);
   expect(state.viewport.zoom).toBeGreaterThan(1.25);
@@ -194,7 +194,7 @@ it('animates from a viewport that is set in the same handler', () => {
     const view = useViewport({ viewport, onChange: setViewport, surface });
     const jump = () => {
       setViewport({ zoom: 2, pan: { x: 500, y: 0 } });
-      view.zoomTo(4, undefined, { duration: 60 });
+      view.zoomTo(4, { duration: 60 });
     };
     return (
       <Surface ref={surface} viewport={viewport}>

@@ -31,7 +31,7 @@ type SortableOptionsBase<T> = {
   getLabel?: ((item: T) => string) | undefined;
   onChange: (lists: SortableList<T>[]) => void;
   onTransaction?: ((transaction: SortTransaction<T>) => void) | undefined;
-  canDrop?: ((item: T, to: SortPosition, from: SortPosition) => boolean) | undefined;
+  canDrop?: ((move: { item: T; from: SortPosition; to: SortPosition }) => boolean) | undefined;
   dragThreshold?: number | undefined;
   pressDelay?: number | undefined;
   disabled?: boolean | undefined;

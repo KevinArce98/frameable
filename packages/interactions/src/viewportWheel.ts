@@ -18,15 +18,17 @@ export function createWheelInput({ element, options, store }: ViewportPart) {
 
   const onWheel = (event: WheelEvent) => {
     const { wheel = 'pan', disabled } = options();
-    if (disabled || event.defaultPrevented) return;
+    if (disabled || wheel === false || event.defaultPrevented) return;
     const hasCommand = event.ctrlKey || event.metaKey;
-    if (!hasCommand && (wheel === false || isOnIgnored(event))) return;
+    if (!hasCommand && (wheel === 'page' || isOnIgnored(event))) return;
     event.preventDefault();
     const { deltaX, deltaY, shiftKey } = event;
     const unit = pixelsPerUnit(event, viewOf(element));
     if (hasCommand || (wheel === 'zoom' && !shiftKey)) {
       const delta = Math.min(MAX_ZOOM_DELTA, Math.max(-MAX_ZOOM_DELTA, deltaY * unit));
-      store.zoomTo(store.current().zoom * Math.exp(-delta * ZOOM_SPEED), clientPoint(event));
+      store.zoomTo(store.current().zoom * Math.exp(-delta * ZOOM_SPEED), {
+        point: clientPoint(event),
+      });
       return;
     }
     const isSideways = shiftKey && deltaX === 0;
@@ -36,11 +38,12 @@ export function createWheelInput({ element, options, store }: ViewportPart) {
   };
 
   const onGesture = (event: Event) => {
-    if (options().disabled) return;
+    const { wheel, disabled } = options();
+    if (disabled || wheel === false) return;
     event.preventDefault();
     const gesture = event as GestureInput;
     if (event.type === 'gesturestart') zoomAtStart = store.current().zoom;
-    else store.zoomTo(zoomAtStart * gesture.scale, clientPoint(gesture));
+    else store.zoomTo(zoomAtStart * gesture.scale, { point: clientPoint(gesture) });
   };
 
   return { onWheel, onGesture };

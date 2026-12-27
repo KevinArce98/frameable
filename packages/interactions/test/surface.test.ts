@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { identity, screenToSurface } from 'frameable-core';
+import { screenToSurface } from 'frameable-core';
+import { identity } from 'frameable-core/internal';
 import type { Matrix, Viewport } from 'frameable-core';
 import { createSurface, measureSurface } from '../src';
 import { invert } from '../../core/src/matrix';

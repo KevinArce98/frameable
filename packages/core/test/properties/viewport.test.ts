@@ -2,13 +2,13 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   aabb,
-  apply,
   clampViewport,
   fitViewport,
   fromViewport,
   interpolateViewport,
   revealViewport,
   screenToSurface,
+  surfaceToScreen,
   visibleFrame,
   zoomAround,
 } from '../../src';
@@ -21,7 +21,7 @@ describe('any viewport', () => {
   it('takes a point to the screen and back', () =>
     forAll(viewports, points, (viewport, point) => {
       const matrix = fromViewport(viewport);
-      expectSamePoint(screenToSurface(apply(matrix, point), matrix), point);
+      expectSamePoint(screenToSurface(surfaceToScreen(point, matrix), matrix), point);
     }));
 
   it('zooms around what is under the pointer', () =>

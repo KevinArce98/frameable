@@ -86,6 +86,15 @@ describe('useGroup', () => {
     expect(items.value).toBe(before);
   });
 
+  it('keeps what a held key did when its members change', async () => {
+    const { ids, root, xs, onTransaction } = setup();
+    key(root, 'ArrowRight');
+    ids.value = ['a'];
+    await nextTick();
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end']);
+    expect(xs()).toEqual([1, 201]);
+  });
+
   it('keeps its rotation until the items change elsewhere', () => {
     const { group, root, items } = setup();
     const pivot = center(group.frame.value as Frame);

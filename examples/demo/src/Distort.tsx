@@ -39,7 +39,7 @@ export function Distort({
     constraints,
     label: `${name}, frame`,
   });
-  const { corners, getCornerProps, transform } = useWarp({
+  const { corners, getCornerProps, reset } = useWarp({
     frame,
     warp,
     onChange: next => onWarp(id, next),
@@ -48,7 +48,7 @@ export function Distort({
   useImperativeHandle(controls, () => ({
     reset: () => {
       slant.transform({ skewX: 0, skewY: 0 });
-      transform({});
+      reset();
     },
   }));
 

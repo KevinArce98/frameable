@@ -310,7 +310,7 @@ export function App() {
   const draw = useDraw({
     constraints: { ...constraints, ...apartFrom([]) },
     defaultSize: NEW_SHAPE,
-    minSize: 8,
+    sizeThreshold: 8,
     disabled: tool !== 'draw',
     snap: snapFor([]),
     surface,
@@ -332,7 +332,9 @@ export function App() {
     rotationThreshold: TURN_THRESHOLD,
     canStart: fingers =>
       Boolean(pinched) &&
-      fingers.some(finger => containsPoint(pinched ?? EMPTY_FRAME, finger, PINCH_REACH / zoom)),
+      fingers.some(finger =>
+        containsPoint(pinched ?? EMPTY_FRAME, finger, { margin: PINCH_REACH / zoom })
+      ),
     ...(tool === 'draw' ? { disabled: true } : {}),
   });
 

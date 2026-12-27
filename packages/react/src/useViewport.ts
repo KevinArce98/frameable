@@ -1,5 +1,5 @@
 'use client';
-import type { FitOptions, Frame, Point, RevealOptions, Viewport, ZoomLimits } from 'frameable-core';
+import type { FitOptions, Frame, RevealOptions, Viewport, ZoomLimits } from 'frameable-core';
 import { createViewportController, onSurfaceMount, panStateFor } from 'frameable-interactions';
 import type {
   AnimationOptions,
@@ -9,6 +9,7 @@ import type {
   PanState,
   SurfaceHandle,
   WheelMode,
+  ZoomToOptions,
 } from 'frameable-interactions';
 import { useEffect, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
@@ -22,6 +23,7 @@ export type {
   PanOnDrag,
   PanState,
   WheelMode,
+  ZoomToOptions,
 } from 'frameable-interactions';
 
 export type UseViewportOptions = ZoomLimits & {
@@ -40,7 +42,7 @@ export type UseViewportOptions = ZoomLimits & {
 
 export type UseViewportResult = {
   panState: PanState;
-  zoomTo: (zoom: number, point?: Point, options?: AnimationOptions) => void;
+  zoomTo: (zoom: number, options?: ZoomToOptions) => void;
   fit: (target: Frame | readonly Frame[], options?: FitOptions & AnimationOptions) => void;
   reveal: (target: Frame | readonly Frame[], options?: RevealOptions & AnimationOptions) => void;
   cancel: () => void;

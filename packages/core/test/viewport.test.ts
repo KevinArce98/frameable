@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  apply,
   clampViewport,
   clampZoom,
   fitViewport,
@@ -8,10 +7,10 @@ import {
   interpolateViewport,
   revealViewport,
   screenToSurface,
+  surfaceToScreen,
   visibleFrame,
   zoomAround,
 } from '../src';
-import { surfaceToScreen } from '../src/matrix';
 import type { Frame, Viewport } from '../src';
 
 const frame = (x: number, y: number, width: number, height: number, rotation = 0): Frame => ({
@@ -52,15 +51,15 @@ describe('fitViewport', () => {
   it('centers a frame and fills the tighter axis', () => {
     const viewport = fitViewport(frame(100, 100, 400, 100), size, { padding: 40 });
     expect(viewport?.zoom).toBeCloseTo(1.8);
-    const middle = apply(fromViewport(viewport ?? {}), { x: 300, y: 150 });
+    const middle = surfaceToScreen({ x: 300, y: 150 }, fromViewport(viewport ?? {}));
     expect(middle.x).toBeCloseTo(400);
     expect(middle.y).toBeCloseTo(300);
   });
 
   it('covers several frames, rotated ones included', () => {
     const viewport = fitViewport([frame(0, 0, 100, 100), frame(300, 0, 200, 100, 90)], size);
-    const topLeft = apply(fromViewport(viewport ?? {}), { x: 0, y: -50 });
-    const bottomRight = apply(fromViewport(viewport ?? {}), { x: 450, y: 150 });
+    const topLeft = surfaceToScreen({ x: 0, y: -50 }, fromViewport(viewport ?? {}));
+    const bottomRight = surfaceToScreen({ x: 450, y: 150 }, fromViewport(viewport ?? {}));
     expect(topLeft.x).toBeCloseTo(0);
     expect(bottomRight.x).toBeCloseTo(800);
     expect(topLeft.y).toBeGreaterThanOrEqual(0);

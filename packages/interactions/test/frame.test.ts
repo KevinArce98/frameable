@@ -232,6 +232,101 @@ describe('flipping', () => {
   });
 });
 
+describe('an ignored part of a frame', () => {
+  it.each([undefined, '.mine', false] as const)(
+    'never drags it, with %s as interactiveSelector',
+    interactiveSelector => {
+      const { element, frame } = setup({ interactiveSelector });
+      const ignored = element.appendChild(document.createElement('div'));
+      ignored.toggleAttribute('data-frameable-ignore');
+      const drag = (target: Element) => {
+        pointer(target, 'down', 0, 0);
+        pointer(target, 'up', 30, 0);
+      };
+      drag(ignored.appendChild(document.createElement('span')));
+      expect(frame()).toEqual(start);
+      drag(element.appendChild(document.createElement('span')));
+      expect(frame().x).toBe(start.x + 30);
+    }
+  );
+});
+
+describe('stopping a frame from code', () => {
+  const hold = (element: HTMLElement) => {
+    key(element, 'ArrowRight');
+    key(element, 'ArrowRight', { repeat: true });
+  };
+
+  it('restores the frame when a held key is cancelled, and ignores the key until its release', () => {
+    const { controller, element, frame, onTransaction } = setup();
+    hold(element);
+    expect(frame().x).toBe(start.x + 2);
+    controller.cancel();
+    expect(frame()).toEqual(start);
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'update', 'cancel']);
+    expect(key(element, 'ArrowRight', { repeat: true }).defaultPrevented).toBe(true);
+    expect(frame()).toEqual(start);
+    key(window, 'ArrowRight', { type: 'keyup' });
+    key(element, 'ArrowRight');
+    expect(frame().x).toBe(start.x + 1);
+  });
+
+  it('takes another key right after it cancels one', () => {
+    const { controller, element, frame } = setup();
+    hold(element);
+    controller.cancel();
+    key(element, 'ArrowDown');
+    expect(frame()).toEqual({ ...start, y: start.y + 1 });
+    key(element, 'ArrowRight', { repeat: true });
+    expect(frame()).toEqual({ ...start, x: start.x + 1, y: start.y + 1 });
+  });
+
+  it('keeps what a held key did when the hook is interrupted, and nothing else', () => {
+    const held = setup();
+    hold(held.element);
+    held.controller.interrupt();
+    expect(held.frame().x).toBe(start.x + 2);
+    expect(phasesOf(held.onTransaction).at(-1)).toBe('end');
+
+    const open = setup();
+    key(open.element, 'Enter');
+    hold(open.element);
+    open.controller.interrupt();
+    expect(open.frame()).toEqual(start);
+    expect(phasesOf(open.onTransaction).at(-1)).toBe('cancel');
+  });
+});
+
+describe('the kind of a keyboard transaction', () => {
+  const kindsAfter = (keys: [string, KeyboardEventInit?][]) => {
+    const { element, onTransaction } = setup();
+    key(element, 'Enter');
+    for (const [name, init] of keys) key(element, name, init);
+    key(element, 'Enter');
+    return onTransaction.mock.calls.map(([{ kind }]) => kind);
+  };
+
+  it('says at the end what changed, not what the last key did', () => {
+    const resize: [string, KeyboardEventInit] = ['ArrowRight', { altKey: true }];
+    const rotate: [string, KeyboardEventInit] = [']', { ctrlKey: true }];
+    expect(kindsAfter([resize, rotate, ['ArrowRight']])).toEqual([
+      'move',
+      'resize',
+      'rotate',
+      'move',
+      'resize',
+    ]);
+    expect(kindsAfter([rotate, ['ArrowRight']]).at(-1)).toBe('rotate');
+    expect(kindsAfter([['ArrowRight']]).at(-1)).toBe('move');
+  });
+
+  it('is the one of the last key when nothing changed', () => {
+    const wider: [string, KeyboardEventInit] = ['ArrowRight', { altKey: true }];
+    const narrower: [string, KeyboardEventInit] = ['ArrowLeft', { altKey: true }];
+    expect(kindsAfter([wider, narrower]).at(-1)).toBe('resize');
+  });
+});
+
 describe('transform', () => {
   it('is one programmatic transaction with the kind of the change', () => {
     const { controller, frame, onTransaction } = setup();

@@ -337,7 +337,7 @@ it('brings an item that moves with the keyboard into view, unless the canvas pan
 describe('a place that does not take the item', () => {
   it('keeps the last place that did, and asks with the item and both positions', () => {
     const canDrop = vi.fn<NonNullable<SortableOptions<Card>['canDrop']>>(
-      (_, to) => to.list !== 'done'
+      ({ to }) => to.list !== 'done'
     );
     const { element, order, onChange } = setup({ canDrop });
     pointer(element('a'), 'down', 0, 0);
@@ -346,15 +346,15 @@ describe('a place that does not take the item', () => {
     pointer(element('a'), 'up', 200, 55);
     expect(order()).toBe('abc|d');
     expect(onChange).not.toHaveBeenCalled();
-    expect(canDrop).toHaveBeenCalledWith(
-      { id: 'a' },
-      { list: 'done', index: 1 },
-      { list: 'todo', index: 0 }
-    );
+    expect(canDrop).toHaveBeenCalledWith({
+      item: { id: 'a' },
+      from: { list: 'todo', index: 0 },
+      to: { list: 'done', index: 1 },
+    });
   });
 
   it('always takes an item back to where it came from', () => {
-    const { element, order } = setup({ canDrop: (_, { list }) => list === 'done' });
+    const { element, order } = setup({ canDrop: ({ to }) => to.list === 'done' });
     pointer(element('a'), 'down', 0, 0);
     pointer(element('a'), 'move', 200, 0);
     pointer(element('a'), 'up', 0, 0);
@@ -368,7 +368,7 @@ describe('a place that does not take the item', () => {
   });
 
   it('is passed over by the arrow keys', () => {
-    const { element, order } = setup({ canDrop: (_, { index }) => index !== 1 });
+    const { element, order } = setup({ canDrop: ({ to }) => to.index !== 1 });
     press(element('a'), 'Enter');
     press(element('a'), 'ArrowDown');
     expect(order()).toBe('bca|d');

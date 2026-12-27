@@ -17,7 +17,7 @@ export function Example() {
   return (
     <>
       <div className="toolbar">
-        <button onClick={() => view.zoomTo(1, undefined, { duration: 200 })}>100%</button>
+        <button onClick={() => view.zoomTo(1, { duration: 200 })}>100%</button>
         <button onClick={() => view.fit(frame, { padding: 48, duration: 200 })}>Fit</button>
         <button onClick={() => view.reveal(frame, { padding: 48, duration: 200 })}>Reveal</button>
         {Math.round(zoom * 100)}%

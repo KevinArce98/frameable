@@ -1,5 +1,5 @@
 export { framesEqual, rotateVector } from './geometry';
-export { rotationMatrix, translation, surfaceToScreen } from './matrix';
+export { apply, identity, rotationMatrix, scaling, translation } from './matrix';
 export { satisfiesConstraints } from './constraints';
 export { overlapsAny, placeWithin } from './obstacles';
 export { sharedRotation } from './group';

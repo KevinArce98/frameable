@@ -163,7 +163,7 @@ describe('a minimum size', () => {
   const defaultSize = { width: 80, height: 40 };
 
   it('drops a drawing with a short side, on the screen, and does not preview it', async () => {
-    const { element, drag, onDraw, state } = setup({ minSize: 10, defaultSize }, 2);
+    const { element, drag, onDraw, state } = setup({ sizeThreshold: 10, defaultSize }, 2);
     pointer(element, 'down', 0, 0);
     pointer(element, 'move', 200, 8);
     await nextFrame();
@@ -177,7 +177,7 @@ describe('a minimum size', () => {
   });
 
   it('drops a thin drawing, which is no click either', () => {
-    const { drag, onDraw } = setup({ minSize: 10, defaultSize });
+    const { drag, onDraw } = setup({ sizeThreshold: 10, defaultSize });
     drag([0, 0], [200, 4]);
     drag([0, 0], [4, 200]);
     drag([200, 4], [0, 0]);
@@ -187,41 +187,41 @@ describe('a minimum size', () => {
 
   it('goes by where the pointer went, not by what the limits and the grid make of it', () => {
     const constraints = { minWidth: 30, minHeight: 30 };
-    const { drag, onDraw } = setup({ minSize: 10, constraints });
+    const { drag, onDraw } = setup({ sizeThreshold: 10, constraints });
     drag([0, 0], [6, 6]);
     drag([0, 0], [200, 4]);
     expect(onDraw).not.toHaveBeenCalled();
     expect(drag([0, 0], [12, 12])).toEqual(frame(0, 0, 30, 30));
-    const onGrid = setup({ minSize: 10, defaultSize, snap: snapToGrid(100) });
+    const onGrid = setup({ sizeThreshold: 10, defaultSize, snap: snapToGrid(100) });
     expect(onGrid.drag([140, 140], [144, 144])).toEqual(frame(100, 100, 80, 40));
     expect(onGrid.drag([140, 140], [260, 260])).toEqual(frame(100, 100, 200, 200));
   });
 
   it('counts the whole side with Alt, and the square with Shift', () => {
-    const { drag } = setup({ minSize: 10 });
+    const { drag } = setup({ sizeThreshold: 10 });
     expect(drag([50, 50], [56, 56], { altKey: true })).toEqual(frame(44, 44, 12, 12));
     expect(drag([50, 50], [90, 52], { shiftKey: true })).toEqual(frame(50, 50, 40, 40));
-    const wide = setup({ minSize: 10, constraints: { aspectRatio: 2 } });
+    const wide = setup({ sizeThreshold: 10, constraints: { aspectRatio: 2 } });
     expect(wide.drag([0, 0], [40, 2])).toEqual(frame(0, 0, 40, 20));
-    const plain = setup({ minSize: 10, modifiers: false });
+    const plain = setup({ sizeThreshold: 10, modifiers: false });
     plain.drag([50, 50], [90, 52], { shiftKey: true });
     expect(plain.onDraw).not.toHaveBeenCalled();
   });
 
   it('takes a slip of the pointer for a click', () => {
-    const { drag, onDraw } = setup({ minSize: 10, defaultSize });
+    const { drag, onDraw } = setup({ sizeThreshold: 10, defaultSize });
     expect(drag([20, 20], [26, 24])).toEqual(frame(20, 20, 80, 40));
     expect(onDraw).toHaveBeenCalledOnce();
-    const plain = setup({ minSize: 10 });
+    const plain = setup({ sizeThreshold: 10 });
     plain.drag([20, 20], [26, 24]);
     expect(plain.onDraw).not.toHaveBeenCalled();
-    const wide = setup({ minSize: 10, defaultSize, constraints: { aspectRatio: 4 } });
+    const wide = setup({ sizeThreshold: 10, defaultSize, constraints: { aspectRatio: 4 } });
     expect(wide.drag([20, 20], [22, 29])).toEqual(frame(20, 20, 80, 40));
   });
 
   it.each([1 / 3, 0.67, 1.1, 1.5, 3])('takes a drawing of exactly that size at zoom %s', zoom => {
     for (let from = 0; from < 40; from += 1) {
-      const { drag } = setup({ minSize: 10, defaultSize }, zoom);
+      const { drag } = setup({ sizeThreshold: 10, defaultSize }, zoom);
       expect(drag([from, from], [from + 10, from + 10])?.width).toBeCloseTo(10 / zoom);
     }
   });
@@ -234,14 +234,14 @@ describe('a minimum size', () => {
       [{ constraints: { obstacles } }, 40],
       [{ snap: snapToFrames([frame(47, 300, 50, 50)]), snapThreshold: 8 }, 40],
     ] as const) {
-      const { drag, onDraw } = setup({ minSize: 10, defaultSize, ...options });
+      const { drag, onDraw } = setup({ sizeThreshold: 10, defaultSize, ...options });
       drag([from, 20], [from + 14, 60]);
       expect(onDraw).not.toHaveBeenCalled();
     }
   });
 
   it('does not take a drawing that goes back to where it started for a click', async () => {
-    const { element, onDraw } = setup({ minSize: 10, defaultSize });
+    const { element, onDraw } = setup({ sizeThreshold: 10, defaultSize });
     pointer(element, 'down', 0, 0);
     pointer(element, 'move', 50, 50);
     await nextFrame();

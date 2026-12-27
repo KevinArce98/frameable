@@ -73,4 +73,5 @@ export type {
   PanState,
   ViewportOptions,
   WheelMode,
+  ZoomToOptions,
 } from './viewportOptions';

@@ -73,10 +73,9 @@ export function rotationFromPointer(
   initial: Frame,
   start: Point,
   current: Point,
-  step?: number,
-  bounds?: Frame
+  options?: Omit<RotateOptions, 'to'>
 ): Frame {
   const origin = center(initial);
   const to = initial.rotation + pointerAngle(origin, current) - pointerAngle(origin, start);
-  return rotateWithin(initial, to, step, bounds);
+  return rotate(initial, { ...options, to });
 }

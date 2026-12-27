@@ -81,14 +81,20 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 A matrix does that conversion in one place. Make it from your zoom and pan:
 
 ```ts
-import { fromViewport, screenDeltaToSurface, screenToSurface } from 'frameable-core';
+import {
+  fromViewport,
+  screenDeltaToSurface,
+  screenToSurface,
+  surfaceToScreen,
+} from 'frameable-core';
 
 const matrix = fromViewport({ zoom: 2, pan: { x: 100, y: 40 } });
 screenToSurface({ x: 300, y: 140 }, matrix);
 screenDeltaToSurface({ x: 10, y: 10 }, matrix);
+surfaceToScreen({ x: 100, y: 50 }, matrix);
 ```
 
-The point is `{ x: 100, y: 50 }` on the canvas and the delta is `{ x: 5, y: 5 }`. Matrices compose with `multiply`, so an outer CSS scale and an inner viewport resolve through one call.
+The point is `{ x: 100, y: 50 }` on the canvas and the delta is `{ x: 5, y: 5 }`. `surfaceToScreen` takes the point back to `{ x: 300, y: 140 }`. Matrices compose with `multiply`, so an outer CSS scale and an inner viewport resolve through one call.
 
 ## Everything a canvas editor needs
 
@@ -182,7 +188,7 @@ pinch(frame, [fingerA, fingerB], [movedA, movedB], { minWidth: 40, bounds });
 
 `resize` keeps the handle opposite to the one being dragged fixed in surface space, for any rotation. `fromCenter: true` keeps the center fixed instead. `bounds` takes a `Frame` and stops the dragged edge there instead of shifting the frame. `obstacles` takes a list of frames and stops it at them. `flip: true` mirrors the frame when the handle goes past the opposite edge, and `mirroredHandle(handle, before, after)` tells which handle the pointer holds then.
 
-`rotate` also takes `bounds` and `obstacles`: the frame turns around its center, is pushed back inside, and stops at the closest angle that fits. `pinch` applies the move, uniform scale and rotation of two fingers, within the same `Constraints` as the hooks. `rotationThreshold`, in degrees, leaves a small turn out.
+`rotate` also takes `bounds` and `obstacles`: the frame turns around its center, is pushed back inside, and stops at the closest angle that fits. `rotationFromPointer` takes the same options, without `to`, in a last argument. `pinch` applies the move, uniform scale and rotation of two fingers, within the same `Constraints` as the hooks. `rotationThreshold`, in degrees, leaves a small turn out.
 
 ### Skew and warp
 
@@ -211,7 +217,7 @@ const next = moveItem(lists, from, to);
 arrangeFrames(sizes, { x: 0, y: 0, columns: 3, gap: 8 });
 ```
 
-A position is `{ list, index }`. `sortTargets` takes a snapshot of the lists and `sortPositionAt` finds the position for a point in it, half way between two places. `nextSortPosition` does the same for an arrow key. `arrangeFrames` lays out sizes in a column, a grid, or a row with `columns: Infinity`.
+A position is `{ list, index }`. `sortTargets` takes a snapshot of the lists, to pass on as it is, and `sortPositionAt` finds the position for a point in it, half way between two places. `nextSortPosition` does the same for an arrow key. `arrangeFrames` lays out sizes in a column, a grid, or a row with `columns: Infinity`.
 
 ### Inertia
 
@@ -315,7 +321,7 @@ const selected = combineSelection(
 
 `groupBounds` returns `null` for no frames. `groupSizeLimits` returns how small or large the group can get before one of its frames passes the limits.
 
-`hitTest(items, point, getFrame, { margin })` returns the items under a point, the last one of the list first, because it is the one drawn on top. `containsPoint(frame, point, margin)` checks a single frame. Both follow the rotation and the skew.
+`hitTest(items, point, getFrame, { margin })` returns the items under a point, the last one of the list first, because it is the one drawn on top. `containsPoint(frame, point, { margin })` checks a single frame. Both follow the rotation and the skew.
 
 ### Geometry helpers
 
@@ -325,7 +331,7 @@ const selected = combineSelection(
 
 ## Where it is going
 
-`0.5` adds `hitTest`, `constrain`, `avoidFrames`, `snapToSizes`, `groupSizeLimits`, `revealViewport`, `visibleFrame` and the functions for nested frames. `1.0` freezes the API, after two months without a breaking change. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
+`1.0` adds `hitTest`, `constrain`, `avoidFrames`, `snapToSizes`, `groupSizeLimits`, `revealViewport`, `visibleFrame` and the functions for nested frames. From `1.0` on the API is stable: a breaking change needs a new major version, and [the reference](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#versions) says what counts as one. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in code written for `0.4`.
 
 `HANDLES` and `SKEW_HANDLES` list the names of the handles. `frameable-core/internal` is for the packages of this repository and can change in any release.
 

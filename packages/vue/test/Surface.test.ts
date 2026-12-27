@@ -1,7 +1,8 @@
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick, ref, shallowRef } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import { Surface, identity, screenToSurface, useFrame, useSurface, useViewport } from '../src';
+import { Surface, screenToSurface, useFrame, useSurface, useViewport } from '../src';
+import { identity } from 'frameable-core/internal';
 import type { Frame, SurfaceHandle, SurfaceProps, Viewport } from '../src';
 import { attach, find, nextFrame, pointer, start } from './helpers';
 

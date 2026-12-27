@@ -25,7 +25,7 @@ import { planGlide } from './inertia';
 import { prefersReducedMotion } from './motion';
 import { measureSurface } from './surface';
 import type { SurfaceHandle } from './surface';
-import type { AnimationOptions, ViewportOptions } from './viewportOptions';
+import type { AnimationOptions, ViewportOptions, ZoomToOptions } from './viewportOptions';
 
 type View = Required<Viewport>;
 
@@ -42,7 +42,7 @@ export type ViewportStore = {
   contentUnder: (client: Point) => Point;
   change: (requested: View) => void;
   panBy: (screenDelta: Point) => void;
-  zoomTo: (zoom: number, point?: Point, options?: AnimationOptions) => void;
+  zoomTo: (zoom: number, options?: ZoomToOptions) => void;
   fit: (target: Frame | readonly Frame[], options?: FitOptions & AnimationOptions) => void;
   reveal: (target: Frame | readonly Frame[], options?: RevealOptions & AnimationOptions) => void;
   glideOn: (samples: readonly PointSample[]) => void;
@@ -178,7 +178,7 @@ export function createViewportStore({ options, surface, view, batch }: StoreHost
     return { x: scroll.x + size.width / 2, y: scroll.y + size.height / 2 };
   };
 
-  const zoomTo: ViewportStore['zoomTo'] = (zoom, point, { duration = 0 } = {}) => {
+  const zoomTo: ViewportStore['zoomTo'] = (zoom, { point, duration = 0 } = {}) => {
     const anchor = point ? toLocal(point) : visibleCenter();
     changeOver(duration, zoomAround(current(), clampZoom(zoom, options()), anchor));
   };

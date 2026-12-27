@@ -4,7 +4,7 @@ import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
 import type { PinchOptions } from 'frameable-interactions';
 import type { Complete } from './complete';
-import { cancelWhenInterrupted } from './lifecycle';
+import { whenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
 
@@ -68,7 +68,7 @@ export function usePinch(options: UsePinchOptions): UsePinchResult {
     },
   });
   const { cancel } = controller;
-  cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
+  whenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
 
   return {
     isActive: computed(() => state.value.isActive),

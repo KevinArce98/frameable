@@ -68,7 +68,7 @@ function TransformerView({
     <div
       {...root}
       className={classes}
-      data-active={controller.isActive ? '' : undefined}
+      data-frameable-active={controller.isActive ? '' : undefined}
       style={{
         ...toStyle(frame),
         ...(movable ? grip.style : { pointerEvents: 'none' }),

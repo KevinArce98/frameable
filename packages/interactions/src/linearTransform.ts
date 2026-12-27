@@ -1,5 +1,5 @@
-import { identity, multiply, scaling } from 'frameable-core';
-import { rotationMatrix } from 'frameable-core/internal';
+import { multiply } from 'frameable-core';
+import { identity, rotationMatrix, scaling } from 'frameable-core/internal';
 import type { Matrix } from 'frameable-core';
 import { composedAncestors } from './dom';
 

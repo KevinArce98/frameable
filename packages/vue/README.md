@@ -14,7 +14,7 @@ Headless Vue 3 composables that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable-vue?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![41.8 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-41.8%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
+[![42.1 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-42.1%20kB-2454ff?labelColor=0b1020)](#you-own-the-geometry-frameable-owns-the-math)
 [![types included](https://img.shields.io/npm/types/frameable-vue?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable-vue)
 [![MIT license](https://img.shields.io/npm/l/frameable-vue?color=2454ff&labelColor=0b1020)](https://github.com/KevinArce98/frameable/blob/main/LICENSE)
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable-vue
 ```
 
-Needs Vue 3.3 or newer, and [Chrome 92, Firefox 90 or Safari 15.4](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#browser-support). The whole package is 41.8 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
+Needs Vue 3.3 or newer, and [Chrome 92, Firefox 90 or Safari 15.4](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#browser-support). The whole package is 42.1 kB min+gzip, with `frameable-core` and without Vue. For React, install [`frameable`](https://www.npmjs.com/package/frameable).
 
 ## Quick start
 
@@ -178,7 +178,7 @@ The composables run the same interaction code as the hooks of [`frameable`](http
 - **Prop getters** return an object for `v-bind`. Call them in the template. An element takes a single `v-bind` object, so combine getters with a spread. When two getters listen to the same event, use `mergeProps` from Vue, which keeps both listeners. Put `getDrawProps()` and `getPinchProps()` before `getSurfaceProps()`, so that they take a press before the selection does.
 - **Your own listeners** go next to `v-bind` and both run. To skip an interaction, write your listener before `v-bind` and call `event.preventDefault()` in it.
 - **Styles** need units in Vue, so `toStyle`, `toWarpedStyle` and `guideToStyle` from this package return pixel strings. `frameable-core` returns numbers. Everything else in `frameable-core` is re-exported unchanged.
-- **Clean up** is automatic. Unmounting, stopping the effect scope or deactivating a `KeepAlive` child cancels a live interaction and restores the initial frame. A frame that is already gliding by [inertia](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia) stays where it is.
+- **Clean up** is automatic. Unmounting, stopping the effect scope or deactivating a `KeepAlive` child cancels a live interaction and restores the initial frame. A frame that is already gliding by [inertia](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#inertia), or that a held key moved, stays where it is.
 
 ### `useFrame`
 
@@ -278,7 +278,7 @@ const { frame: drawn, getDrawProps } = useDraw({
 </template>
 ```
 
-Same options as in React. Returns `{ isActive, frame, guides, cancel, getDrawProps }`, where the first three are refs. With `defaultSize`, a click draws a frame of that size. With `minSize`, a drawing with a shorter side is dropped.
+Same options as in React. Returns `{ isActive, frame, guides, cancel, getDrawProps }`, where the first three are refs. With `defaultSize`, a click draws a frame of that size. With `sizeThreshold`, a drawing with a shorter side is dropped.
 
 ### `Transformer`
 
@@ -320,7 +320,7 @@ const { corners, getCornerProps } = useWarp({
 </template>
 ```
 
-`transform(warp)` changes the whole shape from code, and `transform({})` resets it.
+`transform(changes)` moves the corners that you pass from code, and `reset()` takes the shape back to its frame.
 
 ### `useSortable`
 
@@ -413,7 +413,7 @@ Renders one element per guide and no wrapper. `class`, `style` and other attribu
 
 ## Where it is going
 
-`0.5` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, a canvas that glides, snapping to equal sizes and snapping while you pinch. `1.0` freezes the API, after two months without a breaking change. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
+`1.0` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, a canvas that glides, snapping to equal sizes and snapping while you pinch. From `1.0` on the API is stable: a breaking change needs a new major version, and [the reference](https://github.com/KevinArce98/frameable/blob/main/docs/api.md#versions) says what counts as one. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in code written for `0.4`.
 
 The design started from the open issues of `react-moveable`, `react-rnd` and `@use-gesture/react`. Most of them are about five things: sizes and angles that drift, a parent that is zoomed or turned, groups, snapping, and inputs inside the element. They share one cause: the library reads the geometry from the DOM and writes styles back. Here the geometry stays in your state.
 

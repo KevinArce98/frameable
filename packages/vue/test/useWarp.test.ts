@@ -99,4 +99,6 @@ it('changes the shape from code in one transaction', () => {
   result.transform({ se: { x: 0.5, y: 0 } });
   expect(warp.value).toEqual({ se: { x: 0.5, y: 0 } });
   expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end']);
+  result.reset();
+  expect(warp.value).toEqual({});
 });

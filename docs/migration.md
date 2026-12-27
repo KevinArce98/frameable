@@ -1,6 +1,6 @@
 # Migrating
 
-## From 0.4 to 0.5
+## From 0.4 to 1.0
 
 ### A click sends nothing
 
@@ -117,7 +117,28 @@ A press on a disabled frame reaches what is under it: a marquee can start there,
 
 ### Changes of a warp from code
 
-`useWarp` returns `transform(warp)`. Its transactions have no `corner`, so `corner` is optional in `WarpTransaction`.
+`useWarp` returns `transform(changes)` and `reset()`. Their transactions have no `corner`, so `corner` is optional in `WarpTransaction`.
+
+### `cancel()` restores the frame
+
+`cancel()` of `useFrame` and `useGroup` does what `Escape` does in every case. While a frame was gliding, it used to stop it where it was and send `end`. A press anywhere and `disabled` still do that.
+
+### The kind of a keyboard transaction
+
+The `end` of a transaction opened with `Enter` has the `kind` of the whole change: `resize` if the size changed, `rotate` if only the angle and the position did. It used to have the one of the last key.
+
+### `zoomTo` and `rotationFromPointer` take options
+
+```ts
+view.zoomTo(2, { point: { x: 300, y: 140 }, duration: 200 });
+```
+
+The point came before the options. `rotationFromPointer(initial, start, current, { step, bounds })` took its last two one by one, and has `obstacles` now.
+
+### Attributes
+
+- `data-frameable-ignore` counts also when you pass your own `interactiveSelector`, and for a pinch.
+- `Transformer` has `data-frameable-active` instead of `data-active` while it changes the frame.
 
 ### The canvas takes the arrow keys
 
@@ -132,4 +153,4 @@ A hook that you call above every `Surface` looks for the one around the element 
 `frameable` and `frameable-vue` list what they export from `frameable-core` one by one. These functions are gone from the three packages:
 
 - `HANDLE_DIRECTION`, `applyToVector`, `frameContains`, `framesIntersect`, `invert` and `rotatePoint`, which no document mentioned.
-- `framesEqual`, `rotateVector`, `rotationMatrix`, `satisfiesConstraints`, `sharedRotation`, `surfaceToScreen`, `toggleSelection` and `translation`, which moved to `frameable-core/internal`. That entry can change in any release.
+- `apply`, `framesEqual`, `identity`, `rotateVector`, `rotationMatrix`, `satisfiesConstraints`, `scaling`, `sharedRotation`, `toggleSelection` and `translation`, which moved to `frameable-core/internal`. That entry can change in any release. Instead of `apply(matrix, point)`, use `surfaceToScreen(point, matrix)`.

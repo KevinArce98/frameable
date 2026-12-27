@@ -45,6 +45,7 @@ export type {
   PanOnDrag,
   PanState,
   WheelMode,
+  ZoomToOptions,
   UseViewportOptions,
   UseViewportResult,
 } from './useViewport';

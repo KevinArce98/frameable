@@ -16,7 +16,7 @@ export type UseDrawOptions = {
   onDraw: (frame: Frame) => void;
   constraints?: DrawConstraints | undefined;
   defaultSize?: { width: number; height: number } | undefined;
-  minSize?: number | undefined;
+  sizeThreshold?: number | undefined;
   snap?: Snapper | readonly Snapper[] | undefined;
   snapThreshold?: number | undefined;
   dragThreshold?: number | undefined;

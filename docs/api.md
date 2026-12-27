@@ -6,7 +6,7 @@ Everything that `frameable` exports for React. [`frameable-vue`](https://www.npm
 - Snapping: [snappers](#snapping), [`Guides`](#guides)
 - Several elements: [`useSelection`](#useselectionoptions), [`useGroup` and `Transformer`](#usegroupoptions-and-transformer), [`useDraw`](#usedrawoptions), [align and distribute](#align-and-distribute), [`useSortable`](#usesortableoptions)
 - The canvas: [server components](#server-components), [`Surface`](#surface), [zoomed canvases](#zoomed-canvases), [nested frames](#nested-frames), [iframes, windows and web components](#iframes-windows-and-web-components), [`useViewport`](#useviewportoptions), [`usePinch`](#usepinchoptions), [`useAnnouncer`](#useannounceroptions), [`useHistory`](#usehistoryoptions), [hit testing](#hit-testing)
-- Reference: [accessibility](#accessibility), [attributes](#attributes), [types](#types), [browser support](#browser-support), [testing](#testing)
+- Reference: [accessibility](#accessibility), [attributes](#attributes), [types](#types), [browser support](#browser-support), [versions](#versions), [testing](#testing)
 
 ## `useFrame(options)`
 
@@ -21,7 +21,7 @@ Everything that `frameable` exports for React. [`frameable-vue`](https://www.npm
 | `snapThreshold`       | `number`               | Snap distance in screen pixels. Default `4`                                                                                                     |
 | `dragThreshold`       | `number`               | Screen pixels the pointer must travel before the frame changes. Default `3`. `0` reacts to the first pixel                                      |
 | `pressDelay`          | `number`               | Milliseconds that a finger rests on the frame before it moves it, so that a swipe scrolls the page. Off by default, see [touch](#touch)         |
-| `disabled`            | `boolean`              | Handlers stay attached but do nothing. Turning it on mid-interaction cancels the live transaction                                               |
+| `disabled`            | `boolean`              | Handlers stay attached but do nothing. Turning it on cancels a live drag. What a held key or a glide already did stays                          |
 | `interactiveSelector` | `string \| false`      | Elements inside the frame, not its ancestors, that should receive pointer events instead of starting a drag                                     |
 | `modifiers`           | `boolean`              | Set to `false` to turn off the modifiers below, also for the keyboard                                                                           |
 | `keyboardSteps`       | `KeyboardSteps`        | `{ distance: 1, largeDistance: 10, angle: 1, largeAngle: 15 }` by default. Pass only the ones you change                                        |
@@ -31,9 +31,9 @@ Everything that `frameable` exports for React. [`frameable-vue`](https://www.npm
 
 Returns `{ frame, isActive, transaction, guides, operations, transform, cancel, getDragProps, getHandleProps, getRotateProps, getSkewProps, getKeyboardProps }`. Spread the prop getters on your elements, and pass them your own props, see [prop getters](#prop-getters). `operations` lists the allowed operations, so you can skip the handles you do not need. It stays the same while the frame is disabled, and `Transformer` hides its handles then. Handles are named `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`.
 
-A click never changes the frame, even with snapping on and a slightly shaky pointer, and sends nothing: `isActive` turns on and the transaction starts when the pointer passes `dragThreshold`. Once the pointer passes `dragThreshold`, the frame follows it from the point where it was pressed, and the click that the browser sends after the release is stopped. An `onClick` on the same element only runs for real clicks. The same goes for sortable items, warp corners, marquees and panning with `Space`. Unmounting mid-interaction emits `cancel`.
+A click never changes the frame, even with snapping on and a slightly shaky pointer, and sends nothing: `isActive` turns on and the transaction starts when the pointer passes `dragThreshold`. Once the pointer passes `dragThreshold`, the frame follows it from the point where it was pressed, and the click that the browser sends after the release is stopped. An `onClick` on the same element only runs for real clicks. The same goes for sortable items, warp corners, marquees and panning with `Space`. `cancel()` does what `Escape` does: the frame goes back to where the interaction started, and the transaction ends with `cancel`. Unmounting does the same to a live drag.
 
-A press on something inside the frame that has its own use does not drag it. By default that is `input`, `textarea`, `select`, `button`, `a`, editable elements and anything with the attribute `data-frameable-ignore`. If you pass your own `interactiveSelector`, it replaces that list. To add to it, start from the exported one: `` `${INTERACTIVE_SELECTOR}, .my-widget` ``. A frame that is itself a `<button>` or a link can be dragged from its icon or text. A frame that is editable cannot be dragged from its text, and keeps its keys. `contenteditable="false"` does not count as editable.
+A press on something inside the frame that has its own use does not drag it. By default that is `input`, `textarea`, `select`, `button`, `a`, editable elements and anything with the attribute `data-frameable-ignore`. If you pass your own `interactiveSelector`, it replaces that list, except for `data-frameable-ignore`, which always counts. To add to it, start from the exported one: `` `${INTERACTIVE_SELECTOR}, .my-widget` ``. A frame that is itself a `<button>` or a link can be dragged from its icon or text. A frame that is editable cannot be dragged from its text, and keeps its keys. `contenteditable="false"` does not count as editable.
 
 A press that a frame takes stops there. It does not reach the `onPointerDown` of the elements around it, so that a frame inside another one moves alone. To react to every press, listen in the capture phase. A disabled frame takes nothing: the press goes on. A marquee can start on top of it, and a click selects the item under it, or clears the selection when there is none.
 
@@ -126,7 +126,7 @@ Same semantics as Figma, on by default. Pressing or releasing a modifier mid-dra
 | `Enter`                | Start a keyboard transaction, `Enter` again confirms it                     |
 | `Escape`               | Cancel the keyboard transaction and restore the initial frame               |
 
-`keyboardSteps` changes the distances and angles. Arrows with `Cmd` or `Ctrl` are left to the browser. Without `Enter`, every key press is its own transaction, from the press to the release, so holding an arrow is one step of undo. After `Enter`, all keys belong to one transaction until it is confirmed, cancelled or the element loses focus, so undo sees a single step. `getKeyboardProps()` returns `onKeyDown` and `onBlur`: pass your own to the getter, or call these too.
+`keyboardSteps` changes the distances and angles. Arrows with `Cmd` or `Ctrl` are left to the browser. Without `Enter`, every key press is its own transaction, from the press to the release, so holding an arrow is one step of undo. After `Enter`, all keys belong to one transaction until it is confirmed, cancelled or the element loses focus, so undo sees a single step. Each `update` has the `kind` of its key, and the `end` the one of the whole change, chosen as in [`transform`](#changes-from-code). `getKeyboardProps()` returns `onKeyDown` and `onBlur`: pass your own to the getter, or call these too.
 
 It also returns the role, the label and `aria-roledescription`, in English. To translate one, pass yours: `box.getKeyboardProps({ 'aria-roledescription': 'marco móvil' })`. The same works for the items of `useSortable` and the corners of `useWarp`. `Transformer` takes them as props. While `disabled` is on, the element has `aria-disabled` and touches scroll the page as usual.
 
@@ -210,7 +210,7 @@ When the pointer is released while it moves, the frame continues in the same dir
 
 - Every step goes through the same path as the drag. `bounds`, `axis`, `snap` and the modifiers held at the release apply on the way, and the frame rests on a snapped position. It ends early when it can go no further.
 - The glide belongs to the transaction of the drag. It keeps sending `update`, `isActive` stays `true`, and there is one `end` when it stops, so undo sees a single step. With `Alt`, `onDuplicate` is called when it stops.
-- A new press anywhere stops the frame where it is and ends the transaction. `Escape` cancels it and restores the initial frame. Unmounting, `disabled` and `cancel()` stop the frame where it is and send `end`, because the pointer was already released.
+- A new press anywhere stops the frame where it is and ends the transaction. `Escape` and `cancel()` restore the initial frame. Unmounting and `disabled` stop the frame where it is and send `end`, because the pointer was already released.
 - Nothing glides for people who set `prefers-reduced-motion`.
 
 ## Skew
@@ -263,9 +263,9 @@ type Warp = Partial<Record<Corner, { x: number; y: number }>>;
 
 Each entry is how far that corner is from the corner of the frame, as a fraction of its width and height. `{ ne: { x: -0.2, y: 0 } }` pulls the top right corner in by a fifth of the width. Because of that, the warp follows when the frame moves, resizes, rotates or skews. A flip mirrors the content and leaves the warp as it is.
 
-It takes `frame`, `warp`, `onChange`, `onTransaction`, `dragThreshold`, `keyboardSteps`, `disabled` and `surface`, and returns `{ corners, isActive, transaction, transform, cancel, getCornerProps }`. `corners` are the four points in surface units, in the order of `CORNERS`: `nw`, `ne`, `se`, `sw`. Transactions have the kind `warp`, with `corner`, `initial` and `warp`. Arrows move a focused corner by 1, or by 10 with `Shift`, and each press is its own transaction. `keyboardSteps: { distance, largeDistance }` changes both. To announce the result, pass `onTransaction` of [`useAnnouncer`](#useannounceroptions). `Escape` cancels a drag.
+It takes `frame`, `warp`, `onChange`, `onTransaction`, `dragThreshold`, `keyboardSteps`, `disabled` and `surface`, and returns `{ corners, isActive, transaction, transform, reset, cancel, getCornerProps }`. `corners` are the four points in surface units, in the order of `CORNERS`: `nw`, `ne`, `se`, `sw`. Transactions have the kind `warp`, with `corner`, `initial` and `warp`. Arrows move a focused corner by 1, or by 10 with `Shift`, and each press is its own transaction. `keyboardSteps: { distance, largeDistance }` changes both. To announce the result, pass `onTransaction` of [`useAnnouncer`](#useannounceroptions). `Escape` cancels a drag.
 
-`transform(warp)` replaces the whole warp from code in one transaction with the source `'programmatic'`, without a `corner`. `transform({})` takes the shape back to its frame.
+`transform(changes)` moves corners from code, in one transaction with the source `'programmatic'` and without a `corner`. The corners that you leave out stay where they are. `reset()` takes the whole shape back to its frame.
 
 `toWarpedStyle(frame, warp)` is `toStyle` plus a `matrix3d`, so the content of the element is projected too. Draw the corner handles outside of that element, or they are distorted with it. On canvas or SVG, draw the polygon of `warpedCorners(frame, warp)`.
 
@@ -429,7 +429,7 @@ const group = useGroup({
 - `constraints` apply to the group box. `memberConstraints` takes `minWidth`, `minHeight`, `maxWidth` and `maxHeight` for each member, and the group stops at the first one that reaches its limit, also in a pinch. `groupSizeLimits(frames, box, limits)` returns the limits of the box.
 - Resizing never adds a [skew](#skew) to a member that has none, so a non-uniform scale is only exact for members aligned to the group axes in quarter turns. `nonUniformScale` decides what happens otherwise. `'lock'` (default) keeps the aspect ratio of the group while any member is turned off the group axes, so every resize stays exact. `'approximate'` allows free resizing and fits each turned member to its stretched axis, keeping its area. When all members share one rotation, the group adopts it and resizes freely and exactly.
 - Give a `Transformer` that works alone a `key` with the id of its item: `<Transformer key={item.id} frame={item.frame} … />`. Without it, an interaction that is still live when you select another item, such as a glide, goes on with the new one.
-- `Transformer` also works alone with `frame` and `onChange`, accepts every `useFrame` option plus `handles`, `rotate`, [`skew`](#skew), `draggable`, `zoom`, `className` and `onGuidesChange`. Pass the viewport `zoom` so handles and outline keep their on-screen size. It hides the handles for operations that `constraints.operations` excludes. Any other DOM or ARIA attribute goes to its root element. Style it with `--frameable-color`, `--frameable-handle-size` and `--frameable-hit-size`, which can be set on any ancestor. The last one is the invisible area that takes the pointer, 24 px by default and less on a frame shorter than 72 px on screen, so its body can still be dragged. Handle cursors follow the rotation of the frame. If you draw your own handles, `handleCursor(handle, rotation)` returns the cursor.
+- `Transformer` also works alone with `frame` and `onChange`, accepts every `useFrame` option plus `handles`, `rotate`, [`skew`](#skew), `draggable`, `zoom`, `className` and `onGuidesChange`. Pass the viewport `zoom` so handles and outline keep their on-screen size. `handles`, `rotate`, `skew` and `draggable` only say which grips it draws, and the keys still work. To forbid an operation, leave it out of `constraints.operations`, which also hides its handles. Any other DOM or ARIA attribute goes to its root element. Style it with `--frameable-color`, `--frameable-handle-size` and `--frameable-hit-size`, which can be set on any ancestor, or with the classes `frameable-transformer`, `frameable-handle`, `frameable-handle--se` and so on, and `frameable-rotate`. `--frameable-hit-size` is the invisible area that takes the pointer, 24 px by default and less on a frame shorter than 72 px on screen, so its body can still be dragged. Handle cursors follow the rotation of the frame. If you draw your own handles, `handleCursor(handle, rotation)` returns the cursor.
 - Draw the handles after all the items, for one frame and for a group alike, or the items that come later cover them. For a frame that has its own `useFrame`, render `<Transformer controller={box} draggable={false} />` there, for example through a portal, and give the item `tabIndex={-1}` while its `Transformer` is on screen, so that `Tab` stops once.
 
 ## `useDraw(options)`
@@ -455,7 +455,7 @@ const draw = useDraw({
 
 - `frame` is the live preview, or `null`, also while the drawing is still a line. `isActive` is `true` from the first movement to the release. `onDraw` receives the finished frame once, and `cancel()` or `Escape` drops it.
 - A click draws nothing, unless you pass `defaultSize: { width, height }`. Then it draws a frame of that size with its corner at the press.
-- `minSize` drops what is too small to be meant, in screen pixels. A drawing with a shorter side is not shown in `frame` nor handed to `onDraw`. One that never gets that long in any direction counts as a click. The limits `minWidth` and `minHeight`, which make a small drawing bigger, do not change that.
+- `sizeThreshold` drops what is too small to be meant, in screen pixels. A drawing with a shorter side is not shown in `frame` nor handed to `onDraw`. One that never gets that long in any direction counts as a click. The limits `minWidth` and `minHeight`, which make a small drawing bigger, do not change that.
 - `Shift` draws a square, `Alt` draws from the center and `Cmd` or `Ctrl` turns snapping off.
 - `constraints` takes the size limits, `aspectRatio`, `bounds` and `obstacles`. `snap`, `snapThreshold`, `dragThreshold`, `modifiers` and `surface` work as in `useFrame`. The corner where you press snaps too, and a press on an obstacle starts at its edge.
 - While it is on, a press draws even on top of an item, without selecting or moving it. A press on a control of the surface that is not inside an item, such as a button of a toolbar, does not draw: `interactiveSelector` sets which ones, as in `useFrame`. Turning it off mid-drag drops the drawing.
@@ -524,7 +524,7 @@ As everywhere else, the geometry is yours. `getFrame` says where an item is laid
 | `onTransaction`       | `sort` lifecycle with `itemId`, `label`, `from`, `to`, `initial`, `lists` and `frame`. `from` and `to` are `{ list, index }` |
 | `getId`               | Required unless items have a string `id`. Ids are unique across all lists                                                    |
 | `getLabel`            | Accessible name of an item. The id by default                                                                                |
-| `canDrop`             | `(item, to, from) => boolean`. Return `false` for a place that does not take the item                                        |
+| `canDrop`             | `({ item, from, to }) => boolean`. Return `false` for a place that does not take the item                                    |
 | `dragThreshold`       | Screen pixels before a press becomes a drag. Default `3`                                                                     |
 | `pressDelay`          | Milliseconds that a finger rests before it lifts an item, so that a swipe scrolls the list. See [touch](#touch)              |
 | `interactiveSelector` | Presses on matching elements inside an item never start a drag. Same default as `useFrame`                                   |
@@ -537,8 +537,8 @@ An item changes places with a neighbor when it is half way to its new place, wha
 `canDrop` keeps the item in the last place that took it, and the arrow keys pass over the places that do not. `lists` already has the item in its live place during a drag, so leave it out when you count:
 
 ```ts
-const canDrop = (task: Task, to: SortPosition) =>
-  to.list !== 'doing' || doing.items.filter(({ id }) => id !== task.id).length < 3;
+const canDrop = ({ item, to }: { item: Task; to: SortPosition }) =>
+  to.list !== 'doing' || doing.items.filter(({ id }) => id !== item.id).length < 3;
 ```
 
 | Keys     | Action                                                                                                     |
@@ -580,7 +580,7 @@ usePinch({
   frame,
   onChange,
   surface,
-  canStart: fingers => fingers.some(point => containsPoint(frame, point, 24)),
+  canStart: fingers => fingers.some(point => containsPoint(frame, point, { margin: 24 })),
 });
 ```
 
@@ -657,7 +657,7 @@ const point = screenToSurface({ x: event.clientX, y: event.clientY }, matrix);
 const [top] = hitTest(items, point, item => item.frame);
 ```
 
-`margin` widens every frame, in surface units. For a margin in screen pixels, divide it by the zoom. `containsPoint(frame, point, margin)` checks a single frame.
+`margin` widens every frame, in surface units. For a margin in screen pixels, divide it by the zoom. `containsPoint(frame, point, { margin })` checks a single frame.
 
 `visibleFrame(viewport, size)` returns the part of the canvas that is on screen, for a surface of that size in pixels. With `selectInMarquee` it finds the items to render:
 
@@ -692,20 +692,20 @@ It listens on the `Surface` element, so there are no props to spread:
 | `Cmd` or `Ctrl` + `+` `-` `0`                  | Zoom in, zoom out, back to 100%, while the focus is inside the `Surface` |
 | Arrows, while the `Surface` itself has focus   | Pan by 40 pixels, or by 200 with `Shift`                                 |
 
-| Option                 | Description                                                                                                                                                        |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `viewport`, `onChange` | Controlled value, always reported with `zoom` and `pan`                                                                                                            |
-| `surface`              | The `Surface` ref. Needed when the hook is called in the component that renders `Surface`                                                                          |
-| `minZoom`, `maxZoom`   | `0.1` and `8` by default                                                                                                                                           |
-| `autoPan`              | `true` by default. `false` turns off panning at the edges. `{ margin, speed }` sets the zone in screen pixels, `40`, and the top speed in pixels per second, `800` |
-| `bounds`               | A `Frame` the view cannot leave. On an axis where all of it fits, it stays centered                                                                                |
-| `wheel`                | `'pan'` by default. `'zoom'` zooms with the plain wheel. `false` leaves it to the page, and `Ctrl` or `Cmd` + wheel still zooms                                    |
-| `panOnDrag`            | `false` by default. `true` pans from anywhere, like a hand tool, and nothing else reacts. `'background'` pans from anywhere that nothing else drags                |
-| `touch`, `shortcuts`   | `true` by default. `false` leaves the fingers to the page, or turns off the keys that zoom and pan                                                                 |
-| `inertia`              | Lets the canvas go on and slow down after a pan with one finger, `Space` or the middle button. Off by default, with the options of [inertia](#inertia)             |
-| `disabled`             | Turns off every input. `zoomTo`, `fit` and `reveal` keep working                                                                                                   |
+| Option                 | Description                                                                                                                                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `viewport`, `onChange` | Controlled value, always reported with `zoom` and `pan`                                                                                                                                        |
+| `surface`              | The `Surface` ref. Needed when the hook is called in the component that renders `Surface`                                                                                                      |
+| `minZoom`, `maxZoom`   | `0.1` and `8` by default                                                                                                                                                                       |
+| `autoPan`              | `true` by default. `false` turns off panning at the edges. `{ margin, speed }` sets the zone in screen pixels, `40`, and the top speed in pixels per second, `800`                             |
+| `bounds`               | A `Frame` the view cannot leave. On an axis where all of it fits, it stays centered                                                                                                            |
+| `wheel`                | `'pan'` by default. `'zoom'` zooms with the plain wheel. `'page'` leaves the plain wheel to the page, and `Ctrl` or `Cmd` + wheel still zooms. `false` leaves all of it, also a trackpad pinch |
+| `panOnDrag`            | `false` by default. `true` pans from anywhere, like a hand tool, and nothing else reacts. `'background'` pans from anywhere that nothing else drags                                            |
+| `touch`, `shortcuts`   | `true` by default. `false` leaves the fingers to the page, or turns off the keys that zoom and pan                                                                                             |
+| `inertia`              | Lets the canvas go on and slow down after a pan with one finger, `Space` or the middle button. Off by default, with the options of [inertia](#inertia)                                         |
+| `disabled`             | Turns off every input. `zoomTo`, `fit` and `reveal` keep working                                                                                                                               |
 
-- `zoomTo(zoom, point?, { duration })` keeps a client point in place, or the center of the surface. `fit(frames, { padding, minZoom, maxZoom, duration })` centers one frame or several.
+- `zoomTo(zoom, { point, duration })` keeps the content under `point`, in client pixels, in place. Without it, the center of the surface stays. `fit(frames, { padding, minZoom, maxZoom, duration })` centers one frame or several.
 - `reveal(frames, { padding, duration })` pans just enough to show them, without zooming. Call it when you select an item in a list.
 - `padding` is in screen pixels: a number, or `{ top, right, bottom, left }` to leave room for a panel.
 - With `panOnDrag: 'background'`, a click on the background still clears the selection, and `Shift` + drag and `Alt` + drag still draw a marquee. In both modes, a press on an input, a button, a link or an element with `data-frameable-ignore` does not pan. When one of two fingers lifts, the other one goes on panning.
@@ -765,7 +765,7 @@ const outside = toParentSpace(inside, parentFrame);
 ```
 
 - The frame keeps its place, size and angle on the canvas.
-- A mirrored parent mirrors its children. Add `toFlipTransform(parentFrame)` after the `transform` of `toStyle(parentFrame)`, so that the browser draws them that way.
+- A mirrored parent mirrors its children. Add `toFlipTransform(parentFrame)` after the `transform` of `toStyle(parentFrame)`, so that the browser draws them that way. Leave out the one that is `'none'`, which CSS does not accept next to another.
 - `bounds`, `obstacles` and the frames of a snapper have to use the same coordinates as the frame. Convert the ones that live somewhere else.
 - A CSS border on the parent moves its children by its width. Draw it with `outline` instead.
 
@@ -775,13 +775,13 @@ const outside = toParentSpace(inside, parentFrame);
 
 Provides the coordinate system. Renders a `div`, accepts `viewport={{ zoom, pan }}` and any div props. Its ref is a `SurfaceHandle`, which you pass to the hooks as `surface`:
 
-| Member                | Description                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------- |
-| `getMatrix()`         | From surface units to the screen. `screenToSurface(point, surface.current.getMatrix())` goes back |
-| `element()`           | The `div`, or `null` before it mounts                                                             |
-| `invalidate()`        | Measures again. Call it when you transform an ancestor during a drag                              |
-| `subscribe(listener)` | Calls you when the matrix may have changed, and returns the function that stops it                |
-| `autoScrolls()`       | The value of `autoScroll`                                                                         |
+| Member                | Description                                                                                                                                                    |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getMatrix()`         | From surface units to the screen. `surfaceToScreen(point, matrix)` says where to put a toolbar next to a frame, and `screenToSurface(point, matrix)` goes back |
+| `element()`           | The `div`, or `null` before it mounts                                                                                                                          |
+| `invalidate()`        | Measures again. Call it when you transform an ancestor during a drag                                                                                           |
+| `subscribe(listener)` | Calls you when the matrix may have changed, and returns the function that stops it                                                                             |
+| `autoScrolls()`       | The value of `autoScroll`                                                                                                                                      |
 
 A hook uses the first of these:
 
@@ -848,7 +848,9 @@ What each getter puts on your element, besides handlers and `style`. In Vue they
 | `getListProps(id)`           | `role="list"`, `aria-label`, `aria-owns`                                                                                                                                                                |
 | `getLiveRegionProps()`       | `role="status"`, `aria-live="polite"`, `aria-atomic="true"`                                                                                                                                             |
 
-While a hook is disabled, its elements have `aria-disabled` or `data-frameable-disabled`. Style with these attributes, but do not set them yourself, because the hooks read them. The only one that is yours is `data-frameable-ignore`, which keeps an element out of every interaction.
+While a hook is disabled, its elements have `aria-disabled` or `data-frameable-disabled`. Style with these attributes, but do not set them yourself, because the hooks read them. `Transformer` has `data-frameable-active` while it changes the frame.
+
+The only one that is yours is `data-frameable-ignore`. A press on an element that has it, or on something inside, never starts a drag, a sort, a marquee, a pinch or a pan, whatever `interactiveSelector` says. `useDraw` still draws over it when it is inside an item.
 
 ## Types
 
@@ -906,7 +908,7 @@ type SortableList<T> = {
 };
 ```
 
-`x` and `y` are the top left corner before the rotation, which turns the frame around its center. `rotation` is in degrees, clockwise. `width` and `height` are always numbers. There is no `auto`: for a text box that grows with its text, measure the content when it changes and store the result. `getFrame` and `getId` can return anything you compute, so your items do not need these shapes.
+`x` and `y` are the top left corner before the rotation, which turns the frame around its center. `rotation` is in degrees, clockwise. The hooks can give back an equal angle between -180 and 180, such as -90 for 270. `width` and `height` are always numbers. There is no `auto`: for a text box that grows with its text, measure the content when it changes and store the result. `getFrame` and `getId` can return anything you compute, so your items do not need these shapes.
 
 ## Browser support
 
@@ -915,6 +917,23 @@ The packages ship ES2022 and are not compiled further: Chrome 92, Edge 92, Firef
 - Scroll containers, CSS `zoom`, 2D transforms on ancestors, portals, iframes and open shadow roots work.
 - 3D transforms with perspective on an ancestor do not. The matrix of a `Surface` is flat.
 - Two copies of the package on one page, such as the ESM and the CommonJS build, find each other.
+
+## Versions
+
+The packages follow [semantic versioning](https://semver.org). These only break in a new major version:
+
+- What the packages export, and the options of each hook with their defaults, its results and its transactions.
+- The keys, and what each modifier does.
+- The attributes, classes and custom properties that this page names.
+- The oldest React, Vue and browsers that work.
+
+These can change in any version:
+
+- `frameable-core/internal`, and every attribute, class or custom property that this page does not name, also when a type has it.
+- The elements inside `Transformer`, besides those classes.
+- The words that a screen reader reads, the text of an error and the last decimals of a number.
+
+A minor version can add a value to a union, such as a new `kind` of transaction or of guide. Leave a `default` in your `switch`, and draw guides with `Guides` or `guideToStyle`, which know every kind. A minor version can also ask for a newer TypeScript. The types work with TypeScript 5.9, 6.0 and 7.1.
 
 ## Testing
 

@@ -157,7 +157,7 @@ it('useViewport shows every step of an animation in its own frame', async () => 
     });
     return (
       <Surface ref={surface}>
-        <button onClick={() => zoomTo(4, undefined, { duration: 60 })}>Zoom</button>
+        <button onClick={() => zoomTo(4, { duration: 60 })}>Zoom</button>
         <Painted value={viewport.zoom} />
       </Surface>
     );

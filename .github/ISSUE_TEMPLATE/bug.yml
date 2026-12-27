@@ -17,7 +17,7 @@ body:
     attributes:
       label: Versions
       description: The package, the framework and the browser
-      placeholder: frameable 0.5.0, React 19.2, Safari on iOS 26
+      placeholder: frameable 1.0.0, React 19.2, Safari on iOS 26
     validations:
       required: true
   - type: dropdown

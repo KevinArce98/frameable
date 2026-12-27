@@ -62,7 +62,7 @@ pnpm verify:docs
 
 `pnpm verify:docs` compiles the examples of the documents, and fails when a public name or option is not in them. `pnpm format` and `pnpm lint:fix` correct what they can.
 
-Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), because the release reads them. Until `1.0`, a breaking change (`feat!:`) publishes a new minor version.
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), because the release reads them. A `fix:` publishes a patch, a `feat:` a minor version and a breaking change (`feat!:`) a major one. Talk a breaking change over first: [what counts as one](docs/api.md#versions) is in the reference.
 
 ## Tests
 

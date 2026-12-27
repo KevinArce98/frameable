@@ -97,8 +97,8 @@ export function Board({
     lists,
     getFrame,
     getLabel: ({ title }) => title,
-    canDrop: (item, { list }) =>
-      list !== 'pinned' || pinned.filter(({ id }) => id !== item.id).length < MOST_PINNED,
+    canDrop: ({ item, to }) =>
+      to.list !== 'pinned' || pinned.filter(({ id }) => id !== item.id).length < MOST_PINNED,
     onChange: setContents,
     onTransaction: next => {
       onTransaction(next);

@@ -42,7 +42,8 @@ export type UseWarpResult = {
   corners: Quad;
   isActive: boolean;
   transaction: WarpTransaction | null;
-  transform: (warp: Warp) => void;
+  transform: (changes: Warp) => void;
+  reset: () => void;
   cancel: () => void;
   getCornerProps: <P extends object = NoProps>(
     corner: Corner,
@@ -62,7 +63,7 @@ export function useWarp(options: UseWarpOptions): UseWarpResult {
       batch: flushSync,
     })
   );
-  const { transform, cancel } = controller;
+  const { transform, reset, cancel } = controller;
 
   const disabled = Boolean(options.disabled);
   useEffect(() => cancel, [disabled, cancel]);
@@ -94,9 +95,10 @@ export function useWarp(options: UseWarpOptions): UseWarpResult {
       isActive: transaction !== null,
       transaction,
       transform,
+      reset,
       cancel,
       getCornerProps,
     }),
-    [corners, transaction, transform, cancel, getCornerProps]
+    [corners, transaction, transform, reset, cancel, getCornerProps]
   );
 }

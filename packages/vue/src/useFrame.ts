@@ -18,7 +18,7 @@ import type { FrameOptions, Inertia, KeyboardSteps, Transform } from 'frameable-
 import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
 import type { Complete } from './complete';
-import { cancelWhenInterrupted } from './lifecycle';
+import { whenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
 
@@ -84,13 +84,16 @@ export type FrameController = Omit<UseFrameResult, 'frame'> & {
 };
 
 export function useFrame(options: UseFrameOptions): UseFrameResult {
-  return useFrameWithPress(options, () => undefined);
+  return useInterruptibleFrame(options).result;
 }
 
-export function useFrameWithPress(options: UseFrameOptions, onPress: () => void): UseFrameResult {
+export function useInterruptibleFrame(
+  options: UseFrameOptions,
+  onPress: () => void = () => undefined
+): { result: UseFrameResult; interrupt: () => void } {
   const frame = computed(() => ({ ...toValue(options.frame) }));
   const state = shallowRef(IDLE_FRAME);
-  const { pointerDown, pointerMove, pointerUp, pointerCancel, keyDown, blur, transform, cancel } =
+  const { pointerDown, pointerMove, pointerUp, pointerCancel, keyDown, blur, ...controller } =
     createFrameController({
       options: (): Complete<FrameOptions> => ({
         frame: frame.value,
@@ -115,7 +118,8 @@ export function useFrameWithPress(options: UseFrameOptions, onPress: () => void)
       },
     });
   const isDisabled = () => Boolean(toValue(options.disabled));
-  cancelWhenInterrupted(isDisabled, cancel);
+  const { transform, cancel, interrupt } = controller;
+  whenInterrupted(isDisabled, interrupt);
 
   const pointerProps = (kind: Operation, handle?: Handle): PointerProps => ({
     onPointerdown: event => {
@@ -133,7 +137,7 @@ export function useFrameWithPress(options: UseFrameOptions, onPress: () => void)
     ...(handle ? { 'data-frameable-handle': handle } : {}),
   });
 
-  return {
+  const result: UseFrameResult = {
     frame,
     isActive: computed(() => state.value.transaction !== null),
     transaction: computed(() => state.value.transaction),
@@ -157,4 +161,5 @@ export function useFrameWithPress(options: UseFrameOptions, onPress: () => void)
       onBlur: blur,
     }),
   };
+  return { result, interrupt };
 }

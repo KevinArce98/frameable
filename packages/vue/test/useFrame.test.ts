@@ -243,6 +243,17 @@ describe('useFrame interrupted', () => {
     expect(harness.onTransaction).toHaveBeenCalledTimes(3);
   });
 
+  it.each<[string, number, (harness: ReturnType<typeof setup>) => unknown]>([
+    ['cancel()', 10, ({ result }) => result.cancel()],
+    ['unmount', 11, ({ wrapper }) => wrapper.unmount()],
+  ])('leaves a held key at the right place on %s', (_, x, interrupt) => {
+    const harness = setup();
+    key(harness.element('box'), 'ArrowRight');
+    interrupt(harness);
+    expect(harness.frame.value.x).toBe(x);
+    expect(phasesOf(harness.onTransaction).at(-1)).toBe(x === 10 ? 'cancel' : 'end');
+  });
+
   it('cancels when a disabled ref turns on and works again when it turns off', async () => {
     const disabled = ref(false);
     const { box, frame, onTransaction } = await dragging({ disabled });

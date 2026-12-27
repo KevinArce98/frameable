@@ -67,6 +67,24 @@ function setup() {
   };
 }
 
+it('does not count a finger on an ignored part of the frame', async () => {
+  const { element, frame, onTransaction } = setup();
+  const map = element.appendChild(document.createElement('div'));
+  map.toggleAttribute('data-frameable-ignore');
+  const tile = map.appendChild(document.createElement('span'));
+  pointer(tile, 'down', 10, 35, finger(1));
+  pointer(element, 'down', 110, 35, finger(2));
+  pointer(element, 'move', 210, 35, finger(2));
+  await nextFrame();
+  expect(frame()).toEqual(start);
+  pointer(element, 'down', 10, 35, finger(3));
+  pointer(element, 'move', 310, 35, finger(2));
+  await nextFrame();
+  expect(frame().width).toBeGreaterThan(start.width);
+  pointer(element, 'up', 310, 35, finger(2));
+  expect(phasesOf(onTransaction).at(-1)).toBe('end');
+});
+
 it('pinches with two native touch pointers', async () => {
   const { element, frame, isActive, onTransaction } = setup();
   pointer(element, 'down', 10, 35, finger(1));

@@ -77,7 +77,7 @@ const draw: Values<DrawOptions> = {
     { width: 1, height: 1 },
     { width: 2, height: 2 },
   ],
-  minSize: [51, 52],
+  sizeThreshold: [51, 52],
   constraints: limits,
   snap: snappers,
   snapThreshold: [11, 12],

@@ -115,6 +115,17 @@ describe('Transformer', () => {
     expect(parts(container).root.style.width).toBe('130px');
   });
 
+  it('marks its root while it changes', () => {
+    const { container } = render(<Standalone />);
+    const { root } = parts(container);
+    expect(root.hasAttribute('data-frameable-active')).toBe(false);
+    fireEvent.pointerDown(root, pointer(0, 0));
+    fireEvent.pointerMove(root, pointer(20, 0));
+    expect(root.getAttribute('data-frameable-active')).toBe('');
+    fireEvent.pointerUp(root, pointer(20, 0));
+    expect(root.hasAttribute('data-frameable-active')).toBe(false);
+  });
+
   it('exposes the zoom as a custom property', () => {
     const { container } = render(<Standalone zoom={2.5} />);
     expect(parts(container).root.style.getPropertyValue('--frameable-zoom')).toBe('2.5');

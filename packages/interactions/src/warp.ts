@@ -32,7 +32,8 @@ export type WarpOptions = {
 export type WarpInteractions = {
   pointerDown: (corner: Corner, event: PointerInput) => void;
   keyDown: (corner: Corner, event: KeyInput) => void;
-  transform: (warp: Warp) => void;
+  transform: (changes: Warp) => void;
+  reset: () => void;
   cancel: () => void;
 };
 
@@ -63,6 +64,14 @@ function sameWarp(a: Warp, b: Warp): boolean {
     const other = b[corner] ?? { x: 0, y: 0 };
     return Math.abs(x - other.x) < 1e-9 && Math.abs(y - other.y) < 1e-9;
   });
+}
+
+function finiteCornersOf(warp: Warp): Warp {
+  return Object.fromEntries(
+    Object.entries(warp).filter(
+      ([, offset]) => Number.isFinite(offset?.x) && Number.isFinite(offset?.y)
+    )
+  );
 }
 
 export function createWarpController({
@@ -161,10 +170,16 @@ export function createWarpController({
     changeAtOnce(s, warpAt(s, { x: arrow.x * amount, y: arrow.y * amount }), modifiers);
   };
 
-  const transform = (warp: Warp) => {
+  const changeFromCode = (changeOf: (warp: Warp) => Warp) => {
     if (options().disabled || drag.isLive()) return;
-    changeAtOnce(open('programmatic'), warp, NO_MODIFIERS);
+    const s = open('programmatic');
+    changeAtOnce(s, changeOf(s.initial), NO_MODIFIERS);
   };
 
-  return { pointerDown, keyDown, transform, cancel: drag.cancel };
+  const transform = (changes: Warp) =>
+    changeFromCode(warp => ({ ...warp, ...finiteCornersOf(changes) }));
+
+  const reset = () => changeFromCode(() => NO_WARP);
+
+  return { pointerDown, keyDown, transform, reset, cancel: drag.cancel };
 }

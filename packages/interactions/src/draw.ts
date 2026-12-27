@@ -29,7 +29,7 @@ export type DrawOptions = Pick<
   onDraw: (frame: Frame) => void;
   constraints?: DrawConstraints | undefined;
   defaultSize?: { width: number; height: number } | undefined;
-  minSize?: number | undefined;
+  sizeThreshold?: number | undefined;
 };
 
 export type DrawState = { isActive: boolean; frame: Frame | null; guides: Guide[] };
@@ -75,7 +75,7 @@ export function createDrawController({
   };
 
   const drawingAt = (point: Point, { start, matrix, modifiers }: DragState): DrawState => {
-    const { constraints, minSize = 0, ...others } = options();
+    const { constraints, sizeThreshold = 0, ...others } = options();
     const grip: Grip = {
       kind: 'resize',
       handle: 'se',
@@ -93,7 +93,7 @@ export function createDrawController({
       modifiers: others.modifiers,
       constraints: { aspectRatio: constraints?.aspectRatio, flip: true },
     });
-    const minLength = thresholdIn(matrix, minSize) - ROUNDING;
+    const minLength = thresholdIn(matrix, sizeThreshold) - ROUNDING;
     const went = { x: Math.abs(point.x - pressedAt.x), y: Math.abs(point.y - pressedAt.y) };
     if (Math.max(went.x, went.y) >= minLength) isClick = false;
     const { x, y, width, height } = frame;

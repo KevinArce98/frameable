@@ -1,4 +1,4 @@
-import type { FitOptions, Frame, Point, RevealOptions, Viewport } from 'frameable-core';
+import type { FitOptions, Frame, RevealOptions, Viewport } from 'frameable-core';
 import { createViewportController, panStateFor } from 'frameable-interactions';
 import type {
   AnimationOptions,
@@ -8,6 +8,7 @@ import type {
   PanState,
   ViewportOptions,
   WheelMode,
+  ZoomToOptions,
 } from 'frameable-interactions';
 import {
   computed,
@@ -21,7 +22,7 @@ import {
 } from 'vue';
 import type { ComputedRef, MaybeRefOrGetter } from 'vue';
 import type { Complete } from './complete';
-import { cancelWhenInterrupted } from './lifecycle';
+import { whenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
 
@@ -43,7 +44,7 @@ export type UseViewportOptions = {
 
 export type UseViewportResult = {
   panState: ComputedRef<PanState>;
-  zoomTo: (zoom: number, point?: Point, options?: AnimationOptions) => void;
+  zoomTo: (zoom: number, options?: ZoomToOptions) => void;
   fit: (target: Frame | readonly Frame[], options?: FitOptions & AnimationOptions) => void;
   reveal: (target: Frame | readonly Frame[], options?: RevealOptions & AnimationOptions) => void;
   cancel: () => void;
@@ -87,7 +88,7 @@ export function useViewport(options: UseViewportOptions): UseViewportResult {
     () => connect(),
     { flush: 'post', immediate: true }
   );
-  cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
+  whenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
   onScopeDispose(disconnect);
   if (getCurrentInstance()) {
     onActivated(connect);

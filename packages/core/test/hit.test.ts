@@ -19,8 +19,8 @@ it('follows the rotation and the skew instead of the bounding box', () => {
 });
 
 it('widens every side by the margin', () => {
-  expect(containsPoint(box, { x: 104, y: 24 }, 4)).toBe(true);
-  expect(containsPoint(box, { x: 105, y: 10 }, 4)).toBe(false);
+  expect(containsPoint(box, { x: 104, y: 24 }, { margin: 4 })).toBe(true);
+  expect(containsPoint(box, { x: 105, y: 10 }, { margin: 4 })).toBe(false);
 });
 
 it('lists the items under a point, the last one drawn first', () => {

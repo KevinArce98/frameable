@@ -6,7 +6,7 @@ import { computed, defineComponent, h, mergeProps, onBeforeUnmount, toRefs } fro
 import type { PropType } from 'vue';
 import type { PublicComponent } from './component';
 import { toStyle } from './style';
-import { useFrame } from './useFrame';
+import { useInterruptibleFrame } from './useFrame';
 import type { FrameController, UseFrameOptions } from './useFrame';
 
 type DuplicateListener = (transaction: Transaction) => void;
@@ -66,7 +66,7 @@ const component = defineComponent({
   },
   emits: ['update:frame', 'transaction', 'guidesChange'],
   setup(props, { emit, slots }) {
-    const own = useFrame({
+    const { result: own, interrupt } = useInterruptibleFrame({
       ...toRefs(props),
       frame: () => props.frame ?? EMPTY_FRAME,
       disabled: () => props.disabled || props.frame === null,
@@ -85,7 +85,7 @@ const component = defineComponent({
       ...own,
       frame: computed(() => (props.frame ? own.frame.value : null)),
     };
-    onBeforeUnmount(own.cancel);
+    onBeforeUnmount(interrupt);
 
     return () => {
       const { controller = ownController, handles, rotate, skew, draggable, zoom } = props;
@@ -99,7 +99,7 @@ const component = defineComponent({
         movable ? drag : { style: { pointerEvents: 'none' } },
         {
           class: 'frameable-transformer',
-          'data-active': controller.isActive.value ? '' : undefined,
+          'data-frameable-active': controller.isActive.value ? '' : undefined,
           style: {
             ...toStyle(frame),
             '--frameable-zoom': zoom,

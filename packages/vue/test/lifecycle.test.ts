@@ -107,7 +107,7 @@ describe('values changed in place', () => {
       })
     );
     await nextFrame();
-    zoomTo?.(3, { x: 100, y: 0 }, { duration: 60 });
+    zoomTo?.(3, { point: { x: 100, y: 0 }, duration: 60 });
     const anchors: number[] = [];
     while (viewport.zoom < 3) {
       await nextFrame();

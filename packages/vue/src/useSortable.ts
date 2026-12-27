@@ -17,7 +17,7 @@ import type {
 import { computed, shallowRef, toValue } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRefOrGetter } from 'vue';
 import type { Complete } from './complete';
-import { cancelWhenInterrupted } from './lifecycle';
+import { whenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
 
@@ -27,7 +27,7 @@ type SortableOptionsBase<T> = {
   getLabel?: ((item: T) => string) | undefined;
   onChange: (lists: SortableList<T>[]) => void;
   onTransaction?: ((transaction: SortTransaction<T>) => void) | undefined;
-  canDrop?: ((item: T, to: SortPosition, from: SortPosition) => boolean) | undefined;
+  canDrop?: ((move: { item: T; from: SortPosition; to: SortPosition }) => boolean) | undefined;
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
   pressDelay?: MaybeRefOrGetter<number | undefined>;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
@@ -105,7 +105,7 @@ export function useSortable<T>(
     },
   });
   const isDisabled = () => Boolean(toValue(options.disabled));
-  cancelWhenInterrupted(isDisabled, cancel);
+  whenInterrupted(isDisabled, cancel);
 
   const activeId = computed(() => transaction.value?.itemId ?? null);
   return {

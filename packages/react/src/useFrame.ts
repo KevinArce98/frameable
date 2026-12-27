@@ -103,6 +103,10 @@ function sameOperations(a: readonly Operation[], b: readonly Operation[]): boole
 }
 
 export function useFrame(options: UseFrameOptions): UseFrameResult {
+  return useInterruptibleFrame(options).result;
+}
+
+export function useInterruptibleFrame(options: UseFrameOptions) {
   const contextSurface = useSurface();
   const latest = useLatest(options);
   const [{ transaction, guides }, setState] = useState(IDLE_FRAME);
@@ -114,10 +118,10 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       batch: flushSync,
     })
   );
-  const { transform, cancel } = controller;
+  const { transform, cancel, interrupt } = controller;
 
   const disabled = Boolean(options.disabled);
-  useEffect(() => cancel, [disabled, cancel]);
+  useEffect(() => interrupt, [disabled, interrupt]);
 
   const { frame, label, pressDelay } = options;
   const pointerGetters = useMemo(() => {
@@ -162,7 +166,7 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
 
   const operations = useStable(allowedOperations(options.constraints?.operations), sameOperations);
 
-  return useMemo(
+  const result = useMemo<UseFrameResult>(
     () => ({
       frame,
       isActive: transaction !== null,
@@ -176,4 +180,5 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
     }),
     [frame, transaction, guides, operations, transform, cancel, pointerGetters, getKeyboardProps]
   );
+  return { result, interrupt };
 }

@@ -86,10 +86,12 @@ it('moves a corner by the steps that the app sets', () => {
 
 it('changes the shape from code with a stable function', () => {
   const { current, onTransaction } = setup();
-  const { transform } = current.result;
+  const { transform, reset } = current.result;
   act(() => transform({ se: { x: 0.5, y: 0 } }));
   expect(current.warp).toEqual({ se: { x: 0.5, y: 0 } });
   expect(current.result.corners[2]).toEqual({ x: 160, y: 70 });
   expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end']);
-  expect(current.result.transform).toBe(transform);
+  act(() => reset());
+  expect(current.warp).toEqual({});
+  expect(current.result).toMatchObject({ transform, reset });
 });

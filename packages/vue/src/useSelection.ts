@@ -9,7 +9,7 @@ import type {
 import { computed, shallowRef, toValue } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRefOrGetter } from 'vue';
 import type { Complete } from './complete';
-import { afterViewportChange, cancelWhenInterrupted } from './lifecycle';
+import { afterViewportChange, whenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
 
@@ -98,7 +98,7 @@ export function useSelection<T>(
   });
   const { cancel, clear, selectAll } = controller;
   afterViewportChange(viewport, controller.remeasure);
-  cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
+  whenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
 
   const isSelected = (id: string) => selectedSet.value.has(id);
 

@@ -132,14 +132,22 @@ export function isHovering({ pointerType, buttons }: PointerInput): boolean {
   return (pointerType === 'mouse' || pointerType === 'pen') && buttons === 0;
 }
 
+function startsOn(event: FocusInput, selector: string): boolean {
+  const host = event.currentTarget as Element;
+  if (event.target === host) return false;
+  const holdsContent = host.matches(selector) && !host.matches(PRESSABLE);
+  return holdsContent || matchesAny(elementsInside(event), selector);
+}
+
+export function startsOnIgnored(event: FocusInput): boolean {
+  return startsOn(event, IGNORED);
+}
+
 export function startsOnInteractive(
   event: FocusInput,
   selector: string | false = INTERACTIVE
 ): boolean {
-  const host = event.currentTarget as Element;
-  if (!selector || event.target === host) return false;
-  const holdsContent = host.matches(selector) && !host.matches(PRESSABLE);
-  return holdsContent || matchesAny(elementsInside(event), selector);
+  return startsOnIgnored(event) || (selector ? startsOn(event, selector) : false);
 }
 
 export function tryCapture(element: Element, pointerId: number): void {
