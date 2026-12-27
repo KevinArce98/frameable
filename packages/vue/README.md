@@ -413,13 +413,13 @@ Renders one element per guide and no wrapper. `class`, `style` and other attribu
 
 ## Where it is going
 
-`0.5` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, a canvas that glides, snapping to equal sizes and snapping while you pinch. `1.0` freezes the API. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
+`0.5` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, a canvas that glides, snapping to equal sizes and snapping while you pinch. `1.0` freezes the API, after two months without a breaking change. The [changelog](https://github.com/KevinArce98/frameable/blob/main/CHANGELOG.md) lists what each release changed. The [migration guide](https://github.com/KevinArce98/frameable/blob/main/docs/migration.md) says what to change in your code.
 
-The design started from the open issues of `react-moveable`, `react-rnd` and `@use-gesture/react`. [RFC 001](https://github.com/KevinArce98/frameable/blob/main/RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
+The design started from the open issues of `react-moveable`, `react-rnd` and `@use-gesture/react`. Most of them are about five things: sizes and angles that drift, a parent that is zoomed or turned, groups, snapping, and inputs inside the element. They share one cause: the library reads the geometry from the DOM and writes styles back. Here the geometry stays in your state.
 
 ## Contributing
 
-Issues and pull requests are welcome. The [repository README](https://github.com/KevinArce98/frameable/blob/main/README.md#contributing) explains how to set up the project.
+Issues and pull requests are welcome. The [contributing guide](https://github.com/KevinArce98/frameable/blob/main/CONTRIBUTING.md) explains how to set up the project, test it and send a change. To report a vulnerability, read the [security policy](https://github.com/KevinArce98/frameable/blob/main/SECURITY.md).
 
 ## License
 

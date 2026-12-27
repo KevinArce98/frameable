@@ -4,6 +4,7 @@ import {
   aabb,
   alignFrames,
   applyToGroup,
+  corners,
   distributeFrames,
   groupBounds,
   groupScaleIsExact,
@@ -11,8 +12,9 @@ import {
   toParentSpace,
 } from '../../src';
 import type { Alignment, Axis, Frame } from '../../src';
-import { angles, anyFrames, turnedFrames } from './arbitraries';
-import { expectSameCorners, forAll } from './helpers';
+import { rotatePoint } from '../../src/geometry';
+import { angles, anyFrames, points, turnedFrames } from './arbitraries';
+import { expectSameCorners, expectSamePoint, forAll } from './helpers';
 
 const members = fc.array(anyFrames, { minLength: 1, maxLength: 5 });
 const rows = fc.array(anyFrames, { minLength: 3, maxLength: 6 });
@@ -42,6 +44,16 @@ describe('any group', () => {
       const from = groupBounds(frames, rotation)!;
       fc.pre(groupScaleIsExact(frames, from));
       expectSameCorners(groupBounds(applyToGroup(frames, from, to), to.rotation)!, to);
+    }));
+
+  it('turns its members around a point when it has no size', () =>
+    forAll(anyFrames, points, angles, (frame, point, rotation) => {
+      const pivot = { ...point, width: 0, height: 0, rotation: 0 };
+      const [turned] = applyToGroup([frame], pivot, { ...pivot, rotation });
+      const before = corners(frame);
+      corners(turned!).forEach((corner, index) =>
+        expectSamePoint(corner, rotatePoint(before[index]!, point, rotation))
+      );
     }));
 
   it('aligns once and for all', () =>

@@ -191,34 +191,13 @@ Pick something else when it fits better:
 
 ## Where it is going
 
-`0.5` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, a canvas that glides, snapping to equal sizes and snapping while you pinch. `1.0` freezes the API. The [changelog](CHANGELOG.md) lists what each release changed. The [migration guide](docs/migration.md) says what to change in your code.
+`0.5` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, a canvas that glides, snapping to equal sizes and snapping while you pinch. `1.0` freezes the API, after two months without a breaking change. The [changelog](CHANGELOG.md) lists what each release changed. The [migration guide](docs/migration.md) says what to change in your code.
 
-The design started from the open issues of the libraries above. [RFC 001](RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
+The design started from the open issues of the libraries above. Most of them are about five things: sizes and angles that drift, a parent that is zoomed or turned, groups, snapping, and inputs inside the element. They share one cause: the library reads the geometry from the DOM and writes styles back. Here the geometry stays in your state.
 
 ## Contributing
 
-Issues and pull requests are welcome.
-
-```bash
-pnpm install
-pnpm dev
-```
-
-`pnpm dev` starts the demo. `pnpm --filter example-react dev` and `pnpm --filter example-vue dev` start the small examples. Before you open a pull request, run `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test:run` and `pnpm verify:docs`, which compiles the examples of the documents.
-
-Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), because the release reads them. Until `1.0`, a breaking change (`feat!:`) publishes a new minor version.
-
-`pnpm test` runs the unit tests and repeats them while you edit. `pnpm coverage` runs them once, lists the lines that they miss and fails below a minimum. The tests in [`packages/core/test/properties`](packages/core/test/properties) try random frames. When one fails, it prints the smallest frame that breaks it and the seed to repeat the run.
-
-`pnpm test:compat` runs the tests of the bindings with the oldest versions they support, React 18.0 and Vue 3.3.
-
-`pnpm test:e2e` drives the demo and the examples in Chromium, Firefox and WebKit, and the demo on two phones. It also looks for accessibility problems with axe. Install the browsers once with `pnpm --filter demo exec playwright install`. Add `--project=chromium` to use only one.
-
-`pnpm verify:size` compares the size of the packages with the one in the READMEs, after `pnpm build`. `pnpm bench` times the math with up to 10,000 frames.
-
-`pnpm brand` redraws the images in [`assets`](assets). It needs Google Chrome.
-
-A merge to `main` publishes the three packages. If the release stops before it publishes all of them, run the Release workflow by hand with the tag of that version.
+Issues and pull requests are welcome. The [contributing guide](CONTRIBUTING.md) explains how to set up the project, test it and send a change. To report a vulnerability, read the [security policy](SECURITY.md).
 
 ## License
 

@@ -186,6 +186,13 @@ The same function is exported as `constrain(frame, changes, constraints)`.
 
 For a group, `transform` changes the group box, and [`arrange`](#align-and-distribute) changes each member.
 
+A frame always turns around its center. To turn it around another point from code, such as one of its corners, put a group box without size there and turn that:
+
+```ts
+const pivot = { x: 120, y: 80, width: 0, height: 0, rotation: 0 };
+const [turned] = applyToGroup([frame], pivot, { ...pivot, rotation: 15 });
+```
+
 ## Inertia
 
 ```tsx
@@ -899,7 +906,7 @@ type SortableList<T> = {
 };
 ```
 
-`x` and `y` are the top left corner before the rotation, which turns the frame around its center. `rotation` is in degrees, clockwise. `getFrame` and `getId` can return anything you compute, so your items do not need these shapes.
+`x` and `y` are the top left corner before the rotation, which turns the frame around its center. `rotation` is in degrees, clockwise. `width` and `height` are always numbers. There is no `auto`: for a text box that grows with its text, measure the content when it changes and store the result. `getFrame` and `getId` can return anything you compute, so your items do not need these shapes.
 
 ## Browser support
 
