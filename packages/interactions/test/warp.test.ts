@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Corner, Warp } from 'frameable-core';
-import { createSurface, createWarpController } from '../src';
+import { createSurface, createWarpController, describeWarp } from '../src';
 import type { WarpOptions, WarpTransaction } from '../src';
 import { elementWith, nextFrame, pointer, start } from './helpers';
 
@@ -53,8 +53,9 @@ describe('createWarpController', () => {
     const { handle, warp, transaction, phases } = setup({}, 2);
     const corner = handle('ne');
     pointer(corner, 'down', 0, 0);
-    expect(transaction()).toMatchObject({ kind: 'warp', phase: 'start', corner: 'ne' });
+    expect(transaction()).toBeNull();
     pointer(corner, 'move', 20, 10);
+    expect(transaction()).toMatchObject({ kind: 'warp', phase: 'start', corner: 'ne' });
     await nextFrame();
     expect(warp()).toEqual({ ne: { x: 0.1, y: 0.1 } });
     pointer(corner, 'up', 40, 10);
@@ -88,7 +89,7 @@ describe('createWarpController', () => {
     pointer(corner, 'down', 0, 0);
     pointer(corner, 'up', 1, 0);
     expect(onChange).not.toHaveBeenCalled();
-    expect(phases()).toEqual(['start', 'end']);
+    expect(phases()).toEqual([]);
   });
 
   it('moves a corner with the arrow keys, each press on its own', () => {
@@ -108,6 +109,7 @@ describe('createWarpController', () => {
     pointer(corner, 'down', 0, 0, { button: 2 });
     expect(transaction()).toBeNull();
     pointer(corner, 'down', 0, 0);
+    pointer(corner, 'move', 9, 0);
     pointer(corner, 'up', 50, 50, { pointerId: 9 });
     expect(phases()).toEqual(['start']);
 
@@ -116,5 +118,70 @@ describe('createWarpController', () => {
     pointer(idle, 'down', 0, 0);
     press(idle, 'ArrowRight');
     expect(disabled.phases()).toEqual([]);
+  });
+});
+
+it('moves a corner by the steps that the app sets', () => {
+  const { handle, warp } = setup({ keyboardSteps: { distance: 5, largeDistance: 20 } });
+  press(handle('nw'), 'ArrowRight');
+  expect(warp()?.nw?.x).toBeCloseTo(0.05);
+  press(handle('nw'), 'ArrowRight', { shiftKey: true });
+  expect(warp()?.nw?.x).toBeCloseTo(0.25);
+});
+
+describe('a change from code', () => {
+  it('is one transaction without a corner, which the announcer leaves to the app', () => {
+    const { controller, warp, onTransaction, phases } = setup();
+    const next = { se: { x: 0.2, y: 0 } };
+    controller.transform(next);
+    expect(warp()).toEqual(next);
+    expect(phases()).toEqual(['start', 'update', 'end']);
+    const [end] = onTransaction.mock.lastCall ?? [];
+    expect(end).toMatchObject({ source: 'programmatic', initial: {}, warp: next });
+    expect(end).not.toHaveProperty('corner');
+    expect(end && describeWarp(end)).toBeNull();
+    controller.transform({ se: { x: 0.2, y: 0 }, nw: { x: 0, y: 0 } });
+    controller.transform({});
+    expect(phases()).toHaveLength(3);
+    controller.reset();
+    expect(warp()).toEqual({});
+    expect(phases()).toHaveLength(6);
+    expect(onTransaction.mock.lastCall?.[0]).toMatchObject({ initial: next, warp: {} });
+    controller.reset();
+    expect(phases()).toHaveLength(6);
+  });
+
+  it('changes only the corners that it gets', () => {
+    const { controller, warp } = setup();
+    controller.transform({ nw: { x: 0.1, y: 0 }, se: { x: 0.2, y: 0 } });
+    controller.transform({ ne: { x: 0.3, y: 0 } });
+    expect(warp()).toEqual({
+      nw: { x: 0.1, y: 0 },
+      ne: { x: 0.3, y: 0 },
+      se: { x: 0.2, y: 0 },
+    });
+    controller.transform({
+      se: { x: 0, y: 0 },
+      nw: { x: NaN, y: 0 },
+      ne: { x: 0, y: Infinity },
+      sw: undefined,
+    } as unknown as Warp);
+    expect(warp()).toEqual({
+      nw: { x: 0.1, y: 0 },
+      ne: { x: 0.3, y: 0 },
+      se: { x: 0, y: 0 },
+    });
+  });
+
+  it('waits for the end of a drag and does nothing while it is disabled', () => {
+    const { controller, handle, onChange } = setup();
+    pointer(handle('nw'), 'down', 0, 0);
+    controller.transform({ se: { x: 0.2, y: 0 } });
+    expect(onChange).not.toHaveBeenCalled();
+    controller.cancel();
+    const disabled = setup({ disabled: true, warp: { se: { x: 0.2, y: 0 } } });
+    disabled.controller.transform({ se: { x: 0.4, y: 0 } });
+    disabled.controller.reset();
+    expect(disabled.onChange).not.toHaveBeenCalled();
   });
 });

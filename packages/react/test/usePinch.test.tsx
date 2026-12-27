@@ -11,6 +11,7 @@ import type {
   UsePinchResult,
   Viewport,
 } from '../src';
+import { nextFrame } from './helpers';
 
 const initial: Frame = { x: 100, y: 100, width: 100, height: 100, rotation: 0 };
 
@@ -42,11 +43,12 @@ function Editor({
     onChange?.(next);
   };
   const drag = useFrame({ frame, onChange: change, ...(onDrag ? { onTransaction: onDrag } : {}) });
+  const items = [
+    { id: 'a', frame },
+    { id: 'b', frame: { ...frame, x: 400 } },
+  ];
   const selection = useSelection({
-    items: [
-      { id: 'a', frame },
-      { id: 'b', frame: { ...frame, x: 400 } },
-    ],
+    items,
     selected,
     onChange: setSelected,
     getFrame: item => item.frame,
@@ -55,7 +57,6 @@ function Editor({
     frame,
     onChange: change,
     disabled,
-    controller: [selection, drag],
     ...(onPinch ? { onTransaction: onPinch } : {}),
     ...(constraints ? { constraints } : {}),
   });
@@ -64,7 +65,7 @@ function Editor({
   return (
     <div data-testid="wrapper" {...pinch.getPinchProps()}>
       <div data-testid="surface" {...selection.getSurfaceProps()}>
-        <div {...selection.getItemProps('a')}>
+        <div {...selection.getItemProps(items[0]!)}>
           <div
             data-testid="box"
             {...drag.getDragProps()}
@@ -92,9 +93,6 @@ const finger = (pointerId: number, clientX: number, clientY: number, extra: obje
   clientY,
   ...extra,
 });
-
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
 
 function putTwoFingers(target: Element = box()) {
   fireEvent.pointerDown(target, finger(1, 100, 150));
@@ -152,8 +150,10 @@ describe('usePinch gesture', () => {
   it('resizes the frame around the fingers and reports pinch transactions', async () => {
     const { onPinch } = setup();
     putTwoFingers();
+    expect(text('active')).toBe('false');
+    await spread();
     expect(text('active')).toBe('true');
-    expect(onPinch.mock.lastCall?.[0]).toMatchObject({
+    expect(onPinch.mock.calls[0]?.[0]).toMatchObject({
       kind: 'pinch',
       phase: 'start',
       source: 'pointer',
@@ -161,7 +161,6 @@ describe('usePinch gesture', () => {
       frame: initial,
       delta: {},
     });
-    await spread();
     expect(current()).toEqual(spreadFrame);
     fireEvent.pointerUp(box(), finger(2, 250, 150));
     expect(text('active')).toBe('false');
@@ -219,7 +218,7 @@ describe('usePinch gesture', () => {
     putTwoFingers();
     fireEvent.pointerUp(box(), finger(1, 100, 150));
     expect(current()).toEqual(initial);
-    expect(onPinch.mock.lastCall?.[0].delta).toEqual({});
+    expect(onPinch).not.toHaveBeenCalled();
   });
 
   it('captures both pointers and prevents the default of the second press', () => {
@@ -251,7 +250,8 @@ describe('usePinch gesture', () => {
     fireEvent.pointerDown(box(), finger(2, 200, 150, { pointerType: 'mouse' }));
     expect(onPinch).not.toHaveBeenCalled();
     fireEvent.pointerDown(box(), finger(3, 200, 150, { pointerType: 'pen' }));
-    expect(phases(onPinch)).toEqual(['pinch start']);
+    fireEvent.pointerUp(box(), finger(3, 250, 150));
+    expect(phases(onPinch)).toEqual(['pinch start', 'pinch end']);
   });
 
   it.each<[string, EditorProps]>([
@@ -329,7 +329,8 @@ describe('usePinch taking over a live interaction', () => {
     fireEvent.pointerDown(surface, finger(2, 300, 300));
     expect(text('marquee')).toBe('hidden');
     expect(text('ids')).toBe('b');
-    expect(phases(onPinch)).toEqual(['pinch start']);
+    fireEvent.pointerUp(surface, finger(2, 350, 300));
+    expect(phases(onPinch)).toEqual(['pinch start', 'pinch end']);
   });
 
   it('aborts the pending click of a multi selection', () => {
@@ -372,6 +373,7 @@ describe('usePinch leftover and extra fingers', () => {
     expect(onDrag).not.toHaveBeenCalled();
     expect(onPinch).not.toHaveBeenCalled();
     fireEvent.pointerDown(box(), finger(1, 100, 100));
+    fireEvent.pointerMove(box(), finger(1, 109, 100));
     expect(phases(onDrag)).toEqual(['move start']);
   });
 
@@ -399,11 +401,11 @@ describe('usePinch leftover and extra fingers', () => {
   it('pinches again with two new fingers', async () => {
     const { onPinch } = setup();
     putTwoFingers();
+    await spread();
     fireEvent.pointerUp(box(), finger(1, 100, 150));
     fireEvent.pointerUp(box(), finger(2, 200, 150));
     putTwoFingers();
     await spread();
-    expect(current()).toEqual(spreadFrame);
     expect(phases(onPinch).filter(phase => phase === 'pinch start')).toHaveLength(2);
   });
 
@@ -413,22 +415,26 @@ describe('usePinch leftover and extra fingers', () => {
     fireEvent.pointerDown(box(), finger(2, 200, 150, { isPrimary: true }));
     expect(onPinch).not.toHaveBeenCalled();
     fireEvent.pointerDown(box(), finger(3, 200, 150));
-    expect(phases(onPinch)).toEqual(['pinch start']);
+    fireEvent.pointerUp(box(), finger(3, 250, 150));
+    expect(phases(onPinch)).toEqual(['pinch start', 'pinch end']);
   });
 
   it('pairs a primary pen with a primary finger', () => {
     const { onPinch } = setup();
     fireEvent.pointerDown(box(), finger(1, 100, 150, { pointerType: 'pen', isPrimary: true }));
     fireEvent.pointerDown(box(), finger(2, 200, 150, { isPrimary: true }));
-    expect(phases(onPinch)).toEqual(['pinch start']);
+    fireEvent.pointerUp(box(), finger(2, 250, 150));
+    expect(phases(onPinch)).toEqual(['pinch start', 'pinch end']);
   });
 
-  it('cancels a pinch whose releases were lost instead of blocking new presses', () => {
+  it('cancels a pinch whose releases were lost instead of blocking new presses', async () => {
     const { onDrag, onPinch } = setup();
     putTwoFingers();
+    await spread();
     onDrag.mockClear();
     fireEvent.pointerDown(box(), finger(5, 100, 150, { isPrimary: true }));
-    expect(phases(onPinch)).toEqual(['pinch start', 'pinch cancel']);
+    fireEvent.pointerMove(box(), finger(5, 120, 150));
+    expect(phases(onPinch)).toEqual(['pinch start', 'pinch update', 'pinch cancel']);
     expect(phases(onDrag)).toEqual(['move start']);
   });
 });
@@ -470,13 +476,14 @@ describe('usePinch cancellation', () => {
     removed.mockRestore();
   });
 
-  it('cancels on unmount', () => {
+  it('cancels on unmount', async () => {
     const { onChange, onPinch, unmount } = setup();
     putTwoFingers();
     fireEvent.pointerMove(box(), finger(2, 250, 150));
+    await nextFrame();
     unmount();
     expect(onChange).toHaveBeenLastCalledWith(initial);
-    expect(phases(onPinch)).toEqual(['pinch start', 'pinch cancel']);
+    expect(phases(onPinch)).toEqual(['pinch start', 'pinch update', 'pinch cancel']);
   });
 
   it('does nothing when it is idle', () => {

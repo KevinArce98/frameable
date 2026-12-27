@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { snapToGrid } from 'frameable-core';
+import { snapToFrames, snapToGrid } from 'frameable-core';
 import type { Frame, Snapper, Transaction } from 'frameable-core';
 import { IDLE_FRAME, allowedOperations, createFrameController, createSurface } from '../src';
 import type { FrameOptions, FrameState } from '../src';
@@ -41,8 +41,9 @@ describe('createFrameController', () => {
   it('drags with native events and reports its state', async () => {
     const { element, frame, state, onTransaction } = setup({}, 2);
     pointer(element, 'down', 0, 0);
-    expect(state().transaction).toMatchObject({ phase: 'start', initial: start });
+    expect(state().transaction).toBeNull();
     pointer(element, 'move', 40, 20);
+    expect(state().transaction).toMatchObject({ phase: 'start', initial: start });
     await nextFrame();
     expect(frame()).toEqual({ ...start, x: 30, y: 20 });
     pointer(element, 'up', 60, 20);
@@ -61,6 +62,7 @@ describe('createFrameController', () => {
       pointerType: 'pen',
       isPrimary: true,
       button: 0,
+      buttons: 1,
       clientX: 0,
       clientY: 0,
       shiftKey: false,
@@ -72,9 +74,39 @@ describe('createFrameController', () => {
       stopPropagation: () => undefined,
     };
     controller.pointerDown('move', press);
+    controller.pointerMove({ ...press, clientX: 9 });
     expect(state().transaction?.phase).toBe('start');
     controller.cancel();
     expect(state().transaction).toBeNull();
+  });
+
+  it('finds a control under such a press, and takes its keys', () => {
+    const { controller, onTransaction } = setup();
+    const target = elementWith({});
+    const field = target.appendChild(document.createElement('input'));
+    const nothing = () => undefined;
+    const event = {
+      currentTarget: target,
+      pointerId: 3,
+      pointerType: 'mouse',
+      isPrimary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 0,
+      clientY: 0,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      ctrlKey: false,
+      repeat: false,
+      defaultPrevented: false,
+      preventDefault: nothing,
+      stopPropagation: nothing,
+    };
+    expect(controller.pointerDown('move', { ...event, target: field })).toBe(false);
+    for (const name of ['Enter', 'ArrowRight', 'Escape'])
+      controller.keyDown({ ...event, target, key: name });
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'cancel']);
   });
 
   it('does nothing while disabled', () => {
@@ -200,6 +232,101 @@ describe('flipping', () => {
   });
 });
 
+describe('an ignored part of a frame', () => {
+  it.each([undefined, '.mine', false] as const)(
+    'never drags it, with %s as interactiveSelector',
+    interactiveSelector => {
+      const { element, frame } = setup({ interactiveSelector });
+      const ignored = element.appendChild(document.createElement('div'));
+      ignored.toggleAttribute('data-frameable-ignore');
+      const drag = (target: Element) => {
+        pointer(target, 'down', 0, 0);
+        pointer(target, 'up', 30, 0);
+      };
+      drag(ignored.appendChild(document.createElement('span')));
+      expect(frame()).toEqual(start);
+      drag(element.appendChild(document.createElement('span')));
+      expect(frame().x).toBe(start.x + 30);
+    }
+  );
+});
+
+describe('stopping a frame from code', () => {
+  const hold = (element: HTMLElement) => {
+    key(element, 'ArrowRight');
+    key(element, 'ArrowRight', { repeat: true });
+  };
+
+  it('restores the frame when a held key is cancelled, and ignores the key until its release', () => {
+    const { controller, element, frame, onTransaction } = setup();
+    hold(element);
+    expect(frame().x).toBe(start.x + 2);
+    controller.cancel();
+    expect(frame()).toEqual(start);
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'update', 'cancel']);
+    expect(key(element, 'ArrowRight', { repeat: true }).defaultPrevented).toBe(true);
+    expect(frame()).toEqual(start);
+    key(window, 'ArrowRight', { type: 'keyup' });
+    key(element, 'ArrowRight');
+    expect(frame().x).toBe(start.x + 1);
+  });
+
+  it('takes another key right after it cancels one', () => {
+    const { controller, element, frame } = setup();
+    hold(element);
+    controller.cancel();
+    key(element, 'ArrowDown');
+    expect(frame()).toEqual({ ...start, y: start.y + 1 });
+    key(element, 'ArrowRight', { repeat: true });
+    expect(frame()).toEqual({ ...start, x: start.x + 1, y: start.y + 1 });
+  });
+
+  it('keeps what a held key did when the hook is interrupted, and nothing else', () => {
+    const held = setup();
+    hold(held.element);
+    held.controller.interrupt();
+    expect(held.frame().x).toBe(start.x + 2);
+    expect(phasesOf(held.onTransaction).at(-1)).toBe('end');
+
+    const open = setup();
+    key(open.element, 'Enter');
+    hold(open.element);
+    open.controller.interrupt();
+    expect(open.frame()).toEqual(start);
+    expect(phasesOf(open.onTransaction).at(-1)).toBe('cancel');
+  });
+});
+
+describe('the kind of a keyboard transaction', () => {
+  const kindsAfter = (keys: [string, KeyboardEventInit?][]) => {
+    const { element, onTransaction } = setup();
+    key(element, 'Enter');
+    for (const [name, init] of keys) key(element, name, init);
+    key(element, 'Enter');
+    return onTransaction.mock.calls.map(([{ kind }]) => kind);
+  };
+
+  it('says at the end what changed, not what the last key did', () => {
+    const resize: [string, KeyboardEventInit] = ['ArrowRight', { altKey: true }];
+    const rotate: [string, KeyboardEventInit] = [']', { ctrlKey: true }];
+    expect(kindsAfter([resize, rotate, ['ArrowRight']])).toEqual([
+      'move',
+      'resize',
+      'rotate',
+      'move',
+      'resize',
+    ]);
+    expect(kindsAfter([rotate, ['ArrowRight']]).at(-1)).toBe('rotate');
+    expect(kindsAfter([['ArrowRight']]).at(-1)).toBe('move');
+  });
+
+  it('is the one of the last key when nothing changed', () => {
+    const wider: [string, KeyboardEventInit] = ['ArrowRight', { altKey: true }];
+    const narrower: [string, KeyboardEventInit] = ['ArrowLeft', { altKey: true }];
+    expect(kindsAfter([wider, narrower]).at(-1)).toBe('resize');
+  });
+});
+
 describe('transform', () => {
   it('is one programmatic transaction with the kind of the change', () => {
     const { controller, frame, onTransaction } = setup();
@@ -236,12 +363,27 @@ describe('transform', () => {
     controller.transform({ x: start.x });
     expect(onTransaction).not.toHaveBeenCalled();
     pointer(element, 'down', 0, 0);
+    pointer(element, 'move', 9, 0);
+    onTransaction.mockClear();
     controller.transform({ x: 90 });
-    pointer(element, 'up', 0, 0);
-    expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
+    expect(onTransaction).not.toHaveBeenCalled();
+    controller.cancel();
     const locked = setup({ disabled: true });
     locked.controller.transform({ x: 90 });
     expect(locked.frame()).toEqual(start);
+  });
+
+  it('applies the constraints when asked', () => {
+    const { controller, frame, onTransaction } = setup({
+      constraints: { maxWidth: 80, aspectRatio: 'preserve' },
+    });
+    controller.transform({ width: 200 }, { constrain: true });
+    expect(frame()).toEqual({ ...start, width: 80, height: 40 });
+    onTransaction.mockClear();
+    controller.transform({ width: 300 }, { constrain: true });
+    expect(onTransaction).not.toHaveBeenCalled();
+    controller.transform({ width: 200 });
+    expect(frame().width).toBe(200);
   });
 
   it('confirms a live keyboard transaction first', () => {
@@ -288,7 +430,7 @@ describe('duplicating', () => {
     pointer(element, 'move', x, 0, init);
     pointer(element, end, x, 0, init);
     expect(onDuplicate).not.toHaveBeenCalled();
-    expect(onTransaction.mock.lastCall?.[0]).not.toHaveProperty('duplicate');
+    expect(onTransaction.mock.calls.some(([{ duplicate }]) => duplicate)).toBe(false);
   });
 
   it('is not reported to an app that does not handle it', () => {
@@ -305,4 +447,25 @@ describe('allowedOperations', () => {
     expect(allowedOperations([])).toEqual([]);
     expect(allowedOperations(['rotate'])).toEqual(['rotate']);
   });
+});
+
+it('reports the guides again when they stand for other frames, not for equal ones', async () => {
+  const first = { ...start, x: 100 };
+  const second = { ...first, width: 70 };
+  let others = [first];
+  const { element, state } = setup({ snap: (frame, ctx) => snapToFrames(others)(frame, ctx) });
+  pointer(element, 'down', 0, 0);
+  pointer(element, 'move', 89, 300);
+  await nextFrame();
+  const { guides } = state();
+  expect(guides[0]?.frames?.[0]).toBe(first);
+  others = [{ ...first }];
+  pointer(element, 'move', 91, 300);
+  await nextFrame();
+  expect(state().guides).toBe(guides);
+  others = [second];
+  pointer(element, 'move', 89, 300);
+  await nextFrame();
+  expect(state().guides[0]?.frames?.[0]).toBe(second);
+  pointer(element, 'up', 89, 300);
 });

@@ -14,11 +14,11 @@ Headless hooks for React and Vue that stay correct under any zoom.
 
 [![npm version](https://img.shields.io/npm/v/frameable?label=npm&color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![CI](https://img.shields.io/github/actions/workflow/status/KevinArce98/frameable/ci.yml?branch=develop&label=CI&labelColor=0b1020)](https://github.com/KevinArce98/frameable/actions/workflows/ci.yml)
-[![27.3 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-27.3%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
+[![42.0 kB min+gzip](https://img.shields.io/badge/min%2Bgzip-42.0%20kB-2454ff?labelColor=0b1020)](#how-it-compares)
 [![types included](https://img.shields.io/npm/types/frameable?color=2454ff&labelColor=0b1020)](https://www.npmjs.com/package/frameable)
 [![MIT license](https://img.shields.io/npm/l/frameable?color=2454ff&labelColor=0b1020)](LICENSE)
 
-[**Live demo**](https://kevinarce98.github.io/frameable/) &nbsp;&nbsp; [**API reference**](docs/api.md) &nbsp;&nbsp; [**Vue**](packages/vue/README.md) &nbsp;&nbsp; [**Core math**](packages/core/README.md)
+[**Live demo**](https://kevinarce98.github.io/frameable/) &nbsp;&nbsp; [**API reference**](docs/api.md) &nbsp;&nbsp; [**React**](https://www.npmjs.com/package/frameable) &nbsp;&nbsp; [**Vue**](https://www.npmjs.com/package/frameable-vue) &nbsp;&nbsp; [**Core math**](https://www.npmjs.com/package/frameable-core)
 
 </div>
 
@@ -32,7 +32,7 @@ The banner above is that idea at work. It is not a screen recording: [a script](
 npm i frameable
 ```
 
-Needs React 18 or newer. For Vue 3, install [`frameable-vue`](packages/vue/README.md).
+Needs React 18 or newer, and [Chrome 92, Firefox 90 or Safari 15.4](docs/api.md#browser-support). For Vue 3, install [`frameable-vue`](https://www.npmjs.com/package/frameable-vue).
 
 ## Quick start
 
@@ -100,30 +100,35 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
 <Surface viewport={{ zoom, pan }}>{children}</Surface>
 ```
 
-[`useViewport`](docs/api.md#useviewportoptions) adds the wheel, trackpad and touch pinch, space and drag, zoom to fit, and panning when a drag reaches the edge. In a native scroll container, a drag that reaches the edge scrolls it.
+[`useViewport`](docs/api.md#useviewportoptions) adds the wheel, trackpad and touch pinch, panning with space or one finger, zoom to fit, and panning when a drag reaches the edge. In a native scroll container, a drag that reaches the edge scrolls it.
 
 ## Everything a canvas editor needs
 
-| You want to                                            | Use                                                                                         |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| Move, resize and rotate an element                     | [`useFrame`](docs/api.md#useframeoptions)                                                   |
-| Get handles that are already drawn                     | [`Transformer`](docs/api.md#usegroupoptions-and-transformer)                                |
-| Select with a marquee, `Shift` + click or the keyboard | [`useSelection`](docs/api.md#useselectionoptions)                                           |
-| Transform many elements as one                         | [`useGroup`](docs/api.md#usegroupoptions-and-transformer)                                   |
-| Draw a new element by dragging                         | [`useDraw`](docs/api.md#usedrawoptions)                                                     |
-| Drag a copy with `Alt`                                 | [`onDuplicate`](docs/api.md#duplicating)                                                    |
-| Skew an element                                        | [`getSkewProps`](docs/api.md#skew)                                                          |
-| Move the four corners of an element                    | [`useWarp`](docs/api.md#usewarpoptions)                                                     |
-| Let a thrown element slow down and stop                | [`inertia`](docs/api.md#inertia)                                                            |
-| Reorder lists and move items between them              | [`useSortable`](docs/api.md#usesortableoptions)                                             |
-| Snap to a grid, other frames, a container, equal gaps  | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](docs/api.md#snapping)       |
-| Snap to guide lines or to the angle of other frames    | [`snapToLines`, `snapToRotation`](docs/api.md#snapping)                                     |
-| Draw the alignment guides                              | [`Guides`](docs/api.md#guides)                                                              |
-| Align and distribute a selection                       | [`group.arrange`, `alignFrames`, `distributeFrames`](docs/api.md#align-and-distribute)      |
-| Zoom, pan and fit the canvas                           | [`useViewport`](docs/api.md#useviewportoptions)                                             |
-| Scale and rotate with two fingers                      | [`usePinch`](docs/api.md#usepinchoptions)                                                   |
-| Read changes to a screen reader                        | [`useAnnouncer`](docs/api.md#useannounceroptions)                                           |
-| Compute layouts on a server or in another framework    | [`frameable-core`](packages/core/README.md), pure functions with no DOM and no dependencies |
+| You want to                                            | Use                                                                                                              |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Move, resize and rotate an element                     | [`useFrame`](docs/api.md#useframeoptions)                                                                        |
+| Get handles that are already drawn                     | [`Transformer`](docs/api.md#usegroupoptions-and-transformer)                                                     |
+| Select with a marquee, `Shift` + click or the keyboard | [`useSelection`](docs/api.md#useselectionoptions)                                                                |
+| Transform many elements as one                         | [`useGroup`](docs/api.md#usegroupoptions-and-transformer)                                                        |
+| Draw a new element by dragging                         | [`useDraw`](docs/api.md#usedrawoptions)                                                                          |
+| Drag a copy with `Alt`                                 | [`onDuplicate`](docs/api.md#duplicating)                                                                         |
+| Keep elements from overlapping                         | [`obstacles`, `avoidFrames`](docs/api.md#constraints)                                                            |
+| Put an element inside another one                      | [Nested `Surface`, `toChildSpace`](docs/api.md#nested-frames)                                                    |
+| Skew an element                                        | [`getSkewProps`](docs/api.md#skew)                                                                               |
+| Move the four corners of an element                    | [`useWarp`](docs/api.md#usewarpoptions)                                                                          |
+| Let a thrown element or canvas slow down and stop      | [`inertia`](docs/api.md#inertia)                                                                                 |
+| Reorder lists and move items between them              | [`useSortable`](docs/api.md#usesortableoptions)                                                                  |
+| Snap to a grid, other frames, a container, equal gaps  | [`snapToGrid`, `snapToFrames`, `snapToBounds`, `snapToSpacing`](docs/api.md#snapping)                            |
+| Snap to guide lines, or to the angle or size of others | [`snapToLines`, `snapToRotation`, `snapToSizes`](docs/api.md#snapping)                                           |
+| Draw the alignment guides                              | [`Guides`](docs/api.md#guides)                                                                                   |
+| Align and distribute a selection                       | [`group.arrange`, `alignFrames`, `distributeFrames`](docs/api.md#align-and-distribute)                           |
+| Zoom, pan and fit the canvas                           | [`useViewport`](docs/api.md#useviewportoptions)                                                                  |
+| Scroll a page over elements that a finger can move     | [`pressDelay`](docs/api.md#touch)                                                                                |
+| Scale and rotate with two fingers                      | [`usePinch`](docs/api.md#usepinchoptions)                                                                        |
+| Undo and redo                                          | [`useHistory`](docs/api.md#usehistoryoptions)                                                                    |
+| Find the elements under a point                        | [`hitTest`](docs/api.md#hit-testing)                                                                             |
+| Read changes to a screen reader                        | [`useAnnouncer`](docs/api.md#useannounceroptions)                                                                |
+| Compute layouts on a server or in another framework    | [`frameable-core`](https://www.npmjs.com/package/frameable-core), pure functions with no DOM and no dependencies |
 
 <p>
   <a href="https://kevinarce98.github.io/frameable/">
@@ -131,7 +136,7 @@ Pointer events arrive in screen pixels. Your `x` is in canvas units. Add one to 
   </a>
 </p>
 
-The [live demo](https://kevinarce98.github.io/frameable/) puts all of it on one canvas. Its source is in [`examples/demo`](examples/demo).
+The [live demo](https://kevinarce98.github.io/frameable/) puts all of it on one canvas. Its source is in [`examples/demo`](examples/demo). [`examples/react`](examples/react) has the smallest working example of each hook, one file per hook, and [`examples/vue`](examples/vue) the same for Vue.
 
 ## Made to be built on
 
@@ -147,16 +152,13 @@ const snapToBaseline: Snapper = (candidate, ctx) => {
 useFrame({ frame, onChange, snap: [snapToFrames(others), snapToBaseline] });
 ```
 
-**Undo has one place to live.** Every interaction is a transaction that knows the frame before and after it, and so is every change you make with `transform` or `arrange`:
+**Undo has one place to live.** Every interaction is a transaction that knows the frame before and after it, and so is every change you make with `transform` or `arrange`. [`useHistory`](docs/api.md#usehistoryoptions) turns them into steps:
 
 ```ts
-useFrame({
-  frame,
-  onChange,
-  onTransaction: t => {
-    if (t.phase === 'end') history.push({ undo: t.initial, redo: t.frame });
-  },
-});
+const history = useHistory({ value: frame, onChange: setFrame });
+useFrame({ frame, onChange: setFrame, onTransaction: history.onTransaction });
+
+history.undo();
 ```
 
 **The keyboard works.** Arrows move, `Alt` + arrows resize, `Cmd` or `Ctrl` + `[` `]` rotate, `Escape` restores the frame, `Space` selects. `Shift` and `Alt` do what they do in Figma, and holding `Cmd` or `Ctrl` turns snapping off. [All keys and modifiers](docs/api.md#keyboard).
@@ -176,10 +178,10 @@ useFrame({
 | Keyboard                    | Move, resize, rotate and select | No                       | No                             | Arrow keys drag       |
 | Drag under a scaled parent  | Follows the pointer             | Follows the pointer      | Follows it if you pass `scale` | You convert the delta |
 | Drag under a rotated parent | Follows the pointer             | Follows the pointer      | Drifts                         | You convert the delta |
-| Size, min+gzip              | 27.3 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
+| Size, min+gzip              | 42.0 kB                         | 77.1 kB                  | 14.2 kB                        | 9.1 kB                |
 | Last release                | Dec 2026                        | Dec 2023                 | Dec 2026                       | Mar 2024              |
 
-Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 9.4 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
+Checked in December 2026 with react-moveable 0.56.0, react-rnd 10.5.6 and @use-gesture/react 10.3.1. Sizes are the whole package bundled with esbuild, without React. The frameable size includes `frameable-core`, and importing only `useFrame` and `Surface` takes 16.3 kB. The two drag rows come from the same 100 px drag in Chrome under `scale(2)`, `zoom: 2` and `rotate(30deg)`.
 
 Pick something else when it fits better:
 
@@ -189,24 +191,13 @@ Pick something else when it fits better:
 
 ## Where it is going
 
-`0.4` adds `useViewport`, `useDraw`, `useSortable`, `useWarp`, skew, inertia, flipping, duplicating and changes from code, and `1.0` freezes the API. The [changelog](CHANGELOG.md) lists what each release changed.
+`1.0` adds undo and redo, hit testing, obstacles, nested frames, press and hold on touch screens, panning with one finger, a canvas that glides, snapping to equal sizes and snapping while you pinch. From `1.0` on the API is stable: a breaking change needs a new major version, and [the reference](docs/api.md#versions) says what counts as one. The [changelog](CHANGELOG.md) lists what each release changed. The [migration guide](docs/migration.md) says what to change in code written for `0.4`.
 
-The design started from the open issues of the libraries above. [RFC 001](RFC-001-api.md) has that analysis, the decisions it led to and where the shipped API differs.
+The design started from the open issues of the libraries above. Most of them are about five things: sizes and angles that drift, a parent that is zoomed or turned, groups, snapping, and inputs inside the element. They share one cause: the library reads the geometry from the DOM and writes styles back. Here the geometry stays in your state.
 
 ## Contributing
 
-Issues and pull requests are welcome.
-
-```bash
-pnpm install
-pnpm dev
-```
-
-`pnpm dev` starts the demo. Before you open a pull request, run `pnpm lint`, `pnpm format:check`, `pnpm typecheck` and `pnpm test:run`.
-
-`pnpm test:e2e` drives the demo in Chromium, Firefox and WebKit. Install the browsers once with `pnpm --filter demo exec playwright install`. Add `--project=chromium` to use only one.
-
-`pnpm brand` redraws the images in [`assets`](assets). It needs Google Chrome.
+Issues and pull requests are welcome. The [contributing guide](CONTRIBUTING.md) explains how to set up the project, test it and send a change. To report a vulnerability, read the [security policy](SECURITY.md).
 
 ## License
 

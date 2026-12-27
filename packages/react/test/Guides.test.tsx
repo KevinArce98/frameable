@@ -85,3 +85,18 @@ describe('Guides', () => {
     expect(renderGuides({ guides })).toHaveLength(4);
   });
 });
+
+it('measures equal sizes with their own class and length', () => {
+  const guide = { axis: 'x', position: 10, from: 0, to: 120.04, kind: 'size' } as const;
+  const { container } = render(<Guides guides={[guide]} />);
+  const line = container.querySelector('.frameable-guide--size');
+  expect(line?.getAttribute('data-frameable-size')).toBe('120');
+  expect(line?.hasAttribute('data-frameable-gap')).toBe(false);
+});
+
+it('writes the lengths the way the app wants', () => {
+  const guides: Guide[] = [{ axis: 'x', position: 0, from: 10, to: 34.5, kind: 'gap' }];
+  const format = (length: number) => `${length.toFixed(2)} mm`;
+  const { container } = render(<Guides guides={guides} formatLength={format} />);
+  expect(container.querySelector('[data-frameable-gap="24.50 mm"]')).not.toBeNull();
+});

@@ -1,5 +1,6 @@
 import {
   aabb,
+  boundsOfPoints,
   center,
   corners,
   flipped,
@@ -10,53 +11,35 @@ import {
   rotatePoint,
   surfaceToLocal,
 } from './geometry';
+import type { Size } from './fit';
+import { DEG } from './numeric';
 import { isSkewed, shearVector, unshearVector } from './shear';
-import type { Frame, Point } from './types';
+import type { Axis, Constraints, Frame, Point } from './types';
 
-const DEG = Math.PI / 180;
 const FLAT = 1e-9;
 const ORIGIN: Point = { x: 0, y: 0 };
 
-function unrotatedBounds(frames: readonly Frame[]): Frame {
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const frame of frames) {
-    const box = aabb(frame);
-    minX = Math.min(minX, box.x);
-    minY = Math.min(minY, box.y);
-    maxX = Math.max(maxX, box.x + box.width);
-    maxY = Math.max(maxY, box.y + box.height);
-  }
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY, rotation: 0 };
+export type SizeLimits = Pick<Constraints, 'minWidth' | 'minHeight' | 'maxWidth' | 'maxHeight'>;
+
+function extremesOf(frame: Frame): Point[] {
+  const { x, y, width, height } = aabb(frame);
+  return [
+    { x, y },
+    { x: x + width, y: y + height },
+  ];
 }
 
 export function groupBounds(frames: readonly Frame[], rotation = 0): Frame | null {
   if (frames.length === 0) return null;
-  if (rotation === 0) return unrotatedBounds(frames);
-  const origin = { x: 0, y: 0 };
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const frame of frames) {
-    for (const corner of corners(frame)) {
-      const local = rotatePoint(corner, origin, -rotation);
-      minX = Math.min(minX, local.x);
-      minY = Math.min(minY, local.y);
-      maxX = Math.max(maxX, local.x);
-      maxY = Math.max(maxY, local.y);
-    }
-  }
-  const width = maxX - minX;
-  const height = maxY - minY;
-  const middle = rotatePoint({ x: (minX + maxX) / 2, y: (minY + maxY) / 2 }, origin, rotation);
+  if (rotation === 0) return boundsOfPoints(frames.flatMap(extremesOf));
+  const upright = boundsOfPoints(
+    frames.flatMap(frame => corners(frame).map(corner => rotatePoint(corner, ORIGIN, -rotation)))
+  );
+  const middle = rotatePoint(center(upright), ORIGIN, rotation);
   return {
-    x: middle.x - width / 2,
-    y: middle.y - height / 2,
-    width,
-    height,
+    ...upright,
+    x: middle.x - upright.width / 2,
+    y: middle.y - upright.height / 2,
     rotation: normalizeAngle(rotation),
   };
 }
@@ -143,6 +126,57 @@ export function applyToGroup(members: readonly Frame[], from: Frame, to: Frame):
   });
 }
 
+type Scales = Record<Axis, number>;
+
+function scaleTo(limit: number, size: number): number {
+  return size === 0 ? 1 : limit / size;
+}
+
+function quarterTurnsBetween(member: Frame, group: Frame): number {
+  return normalizeAngle(member.rotation - group.rotation) / 90;
+}
+
+function alongGroup(
+  member: Frame,
+  group: Frame,
+  { width, height }: Size,
+  strictest: (...scales: number[]) => number
+): Scales {
+  const turns = quarterTurnsBetween(member, group);
+  const nearest = Math.round(turns);
+  if (isSkewed(member) || Math.abs(turns - nearest) > FLAT) {
+    const both = strictest(width, height);
+    return { x: both, y: both };
+  }
+  return nearest % 2 === 0 ? { x: width, y: height } : { x: height, y: width };
+}
+
+export function groupSizeLimits(
+  members: readonly Frame[],
+  group: Frame,
+  { minWidth = 0, minHeight = 0, maxWidth = Infinity, maxHeight = Infinity }: SizeLimits
+): Record<keyof SizeLimits, number> {
+  const least: Scales = { x: 0, y: 0 };
+  const most: Scales = { x: Infinity, y: Infinity };
+  for (const member of members) {
+    const { width, height } = member;
+    const toMin = { width: scaleTo(minWidth, width), height: scaleTo(minHeight, height) };
+    const toMax = { width: scaleTo(maxWidth, width), height: scaleTo(maxHeight, height) };
+    const low = alongGroup(member, group, toMin, Math.max);
+    const high = alongGroup(member, group, toMax, Math.min);
+    for (const axis of ['x', 'y'] as const) {
+      least[axis] = Math.max(least[axis], Math.min(low[axis], 1));
+      most[axis] = Math.min(most[axis], Math.max(high[axis], 1));
+    }
+  }
+  return {
+    minWidth: group.width * least.x,
+    minHeight: group.height * least.y,
+    maxWidth: group.width === 0 ? Infinity : group.width * most.x,
+    maxHeight: group.height === 0 ? Infinity : group.height * most.y,
+  };
+}
+
 export function groupScaleIsExact(
   members: readonly Frame[],
   group: Frame,
@@ -150,7 +184,7 @@ export function groupScaleIsExact(
 ): boolean {
   return members.every(member => {
     if (isSkewed(member)) return true;
-    const quarterTurns = normalizeAngle(member.rotation - group.rotation) / 90;
+    const quarterTurns = quarterTurnsBetween(member, group);
     return Math.abs(quarterTurns - Math.round(quarterTurns)) * 90 < epsilon;
   });
 }

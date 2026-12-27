@@ -1,0 +1,55 @@
+name: Bug
+description: Something does not work as the documentation says
+labels: [bug]
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - frameable (React)
+        - frameable-vue
+        - frameable-core
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The package, the framework and the browser
+      placeholder: frameable 1.0.0, React 19.2, Safari on iOS 26
+    validations:
+      required: true
+  - type: dropdown
+    id: input
+    attributes:
+      label: Input
+      description: How you move, resize or select when it happens
+      multiple: true
+      options:
+        - Mouse
+        - Trackpad
+        - Touch
+        - Pen
+        - Keyboard
+        - From code
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens
+      description: And what you expected instead
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce it
+      description: A link to a small project, or your code and the steps. If the [demo](https://kevinarce98.github.io/frameable/) does it too, say where.
+    validations:
+      required: true
+  - type: textarea
+    id: transactions
+    attributes:
+      label: Transactions
+      description: When a frame ends in the wrong place, log what `onTransaction` receives and paste it here. Those numbers are enough to repeat the math.
+      render: json

@@ -1,6 +1,5 @@
+import { DEG } from './numeric';
 import type { Frame, Point } from './types';
-
-const DEG = Math.PI / 180;
 
 type Skewed = Pick<Frame, 'skewX' | 'skewY'>;
 

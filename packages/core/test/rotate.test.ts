@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import {
-  aabb,
-  center,
-  framesEqual,
-  normalizeAngle,
-  rotate,
-  rotatePoint,
-  rotationFromPointer,
-  satisfiesConstraints,
-} from '../src';
+import { aabb, center, normalizeAngle, rotate, rotationFromPointer } from '../src';
+import { framesEqual, rotatePoint } from '../src/geometry';
+import { satisfiesConstraints } from '../src/constraints';
 import type { Frame } from '../src';
+import { seededRandom } from './random';
+import type { Random } from './random';
 
 const frame: Frame = { x: 10, y: 10, width: 100, height: 50, rotation: 0 };
 const tightBounds: Frame = { x: 0, y: 0, width: 120, height: 70, rotation: 0 };
@@ -29,15 +24,7 @@ function angleBetween(a: number, b: number): number {
   return Math.abs(normalizeAngle(a - b));
 }
 
-function seededRandom(seed: number): (min: number, max: number) => number {
-  let state = seed;
-  return (min, max) => {
-    state = (state * 48271) % 2147483647;
-    return min + (state / 2147483647) * (max - min);
-  };
-}
-
-function randomFrame(random: (min: number, max: number) => number): Frame {
+function randomFrame(random: Random): Frame {
   return {
     x: random(-600, 600),
     y: random(-600, 600),
@@ -47,7 +34,7 @@ function randomFrame(random: (min: number, max: number) => number): Frame {
   };
 }
 
-function boundsAround(initial: Frame, random: (min: number, max: number) => number): Frame {
+function boundsAround(initial: Frame, random: Random): Frame {
   const box = aabb(initial);
   return {
     x: random(-500, 500),
@@ -191,17 +178,29 @@ describe('rotationFromPointer within bounds', () => {
   const pointerAt = (degrees: number) => rotatePoint(start, center(frame), degrees);
 
   it('limits the pointer sweep to the bounds', () => {
-    const rotated = rotationFromPointer(frame, start, pointerAt(80), undefined, tightBounds);
+    const rotated = rotationFromPointer(frame, start, pointerAt(80), { bounds: tightBounds });
     expect(rotated.rotation).toBeCloseTo(limitAngle, 6);
     expect(isInside(rotated, tightBounds)).toBe(true);
   });
 
   it('combines the step with the bounds', () => {
-    expect(rotationFromPointer(frame, start, pointerAt(80), 5, tightBounds).rotation).toBe(10);
+    expect(
+      rotationFromPointer(frame, start, pointerAt(80), { step: 5, bounds: tightBounds }).rotation
+    ).toBe(10);
   });
 
   it('ignores the bounds when none are given', () => {
     expect(rotationFromPointer(frame, start, pointerAt(80)).rotation).toBeCloseTo(80);
-    expect(rotationFromPointer(frame, start, pointerAt(80), 15).rotation).toBe(75);
+    expect(rotationFromPointer(frame, start, pointerAt(80), { step: 15 }).rotation).toBe(75);
+  });
+
+  it('stops at the obstacles, as rotate does', () => {
+    const obstacles = [{ ...frame, y: frame.y + frame.height + 5 }];
+    const free = rotationFromPointer(frame, start, pointerAt(80));
+    const stopped = rotationFromPointer(frame, start, pointerAt(80), { obstacles });
+    const expected = rotate(frame, { to: 80, obstacles });
+    expect(stopped.y).toBeCloseTo(expected.y, 6);
+    expect(stopped.rotation).toBeCloseTo(expected.rotation, 6);
+    expect(Math.abs(stopped.y - free.y)).toBeGreaterThan(1);
   });
 });

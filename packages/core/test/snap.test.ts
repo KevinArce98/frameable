@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   HANDLES,
-  HANDLE_DIRECTION,
+  aabb,
   applyBounds,
   center,
   handlePosition,
   localToSurface,
   runSnappers,
-  satisfiesConstraints,
   snapToBounds,
   snapToFrames,
   snapToGrid,
+  snapToLines,
 } from '../src';
+import { HANDLE_DIRECTION } from '../src/geometry';
+import { satisfiesConstraints } from '../src/constraints';
 import type { Frame, Handle, SnapContext, Snapper } from '../src';
 
 const other: Frame = { x: 200, y: 100, width: 100, height: 100, rotation: 0 };
@@ -25,7 +27,7 @@ describe('snapToFrames on move', () => {
     const result = snap(candidate, moveCtx)!;
     expect(result.frame.x).toBe(200);
     expect(result.frame.y).toBe(400);
-    expect(result.guides).toEqual([{ axis: 'x', position: 200, from: 100, to: 450 }]);
+    expect(result.guides).toMatchObject([{ axis: 'x', position: 200, from: 100, to: 450 }]);
   });
 
   it('snaps centers to centers', () => {
@@ -56,7 +58,38 @@ describe('snapToFrames guides', () => {
     const snap = snapToFrames([other, above]);
     const candidate: Frame = { x: 198, y: 400, width: 50, height: 50, rotation: 0 };
     const result = snap(candidate, moveCtx)!;
-    expect(result.guides).toEqual([{ axis: 'x', position: 200, from: 0, to: 450 }]);
+    expect(result.guides).toMatchObject([{ axis: 'x', position: 200, from: 0, to: 450 }]);
+  });
+
+  it('names the frames that it aligns with, as they were passed', () => {
+    const above: Frame = { x: 200, y: 0, width: 40, height: 30, rotation: 0 };
+    const far: Frame = { x: 900, y: 0, width: 40, height: 30, rotation: 0 };
+    const snap = snapToFrames([other, above, far]);
+    const moved = snap({ x: 198, y: 399, width: 50, height: 50, rotation: 0 }, moveCtx)!;
+    expect(moved.guides[0]?.frames?.map(frame => [other, above, far].indexOf(frame))).toEqual([
+      0, 1,
+    ]);
+    const resizing: SnapContext = { kind: 'resize', handle: 'se', threshold: 4 };
+    const resized = snap({ x: 20, y: 60, width: 179, height: 41, rotation: 0 }, resizing)!;
+    expect(resized.guides).toMatchObject([
+      { axis: 'x', position: 200, frames: [other, above] },
+      { axis: 'y', position: 100, frames: [other] },
+    ]);
+  });
+
+  it('names a frame without a size once', () => {
+    const dot: Frame = { x: 200, y: 0, width: 0, height: 0, rotation: 0 };
+    const candidate: Frame = { x: 198, y: 400, width: 50, height: 50, rotation: 0 };
+    expect(snapToFrames([dot])(candidate, moveCtx)!.guides[0]?.frames).toEqual([dot]);
+  });
+
+  it('names no frame for a line, and the bounds for the bounds', () => {
+    const candidate: Frame = { x: 198, y: 400, width: 50, height: 50, rotation: 0 };
+    const line = snapToLines([{ axis: 'x', position: 200 }])(candidate, moveCtx)!;
+    expect(line.guides).toEqual([{ axis: 'x', position: 200 }]);
+    const inside = snapToBounds(other)({ ...candidate, y: 100 }, moveCtx)!;
+    for (const { frames } of inside.guides) expect(frames).toEqual([other]);
+    expect(inside.guides[0]?.frames?.[0]).toBe(other);
   });
 });
 
@@ -95,7 +128,7 @@ describe('snapToBounds', () => {
 
   it('snaps a moved frame to the edges with guides along the whole bounds', () => {
     const candidate: Frame = { x: 347, y: 2, width: 50, height: 50, rotation: 0 };
-    expect(snap(candidate, moveCtx)).toEqual({
+    expect(snap(candidate, moveCtx)).toMatchObject({
       frame: { ...candidate, x: 350, y: 0 },
       guides: [
         { axis: 'x', position: 400, from: 0, to: 300 },
@@ -106,7 +139,7 @@ describe('snapToBounds', () => {
 
   it('keeps the guide on the bounds when the frame sticks out', () => {
     const candidate: Frame = { x: 2, y: 280, width: 50, height: 90, rotation: 0 };
-    expect(snap(candidate, moveCtx)!.guides).toEqual([
+    expect(snap(candidate, moveCtx)!.guides).toMatchObject([
       { axis: 'x', position: 0, from: 0, to: 300 },
     ]);
   });
@@ -125,7 +158,7 @@ describe('snapToBounds', () => {
 
   it('snaps the dragged corner on resize', () => {
     const candidate: Frame = { x: 100, y: 100, width: 297, height: 52, rotation: 0 };
-    expect(snap(candidate, { kind: 'resize', handle: 'se', threshold: 4 })).toEqual({
+    expect(snap(candidate, { kind: 'resize', handle: 'se', threshold: 4 })).toMatchObject({
       frame: { ...candidate, width: 300, height: 50 },
       guides: [
         { axis: 'x', position: 400, from: 0, to: 300 },
@@ -161,54 +194,75 @@ describe('snapToGrid on resize', () => {
   const snap = snapToGrid(24);
   const alt = { shift: false, alt: true, meta: false, ctrl: false };
 
-  it('keeps the east edge fixed when the west handle is dragged', () => {
+  const offLine = (position: number) => Math.abs(position / 24 - Math.round(position / 24)) * 24;
+
+  it('puts the dragged edge on a line and keeps the other one', () => {
     const candidate: Frame = { x: 87, y: 100, width: 113, height: 50, rotation: 0 };
-    const result = snap(candidate, { kind: 'resize', handle: 'w', threshold: 4 })!;
-    expect(result.frame).toEqual({ x: 80, y: 100, width: 120, height: 50, rotation: 0 });
+    const result = snap(candidate, { kind: 'resize', handle: 'w', threshold: 4 });
+    expect(result?.frame).toEqual({ x: 96, y: 100, width: 104, height: 50, rotation: 0 });
   });
 
   for (const handle of HANDLES) {
     const [hx, hy] = HANDLE_DIRECTION[handle];
-    const rotated = [0, 30, 90, -135].map((rotation): Frame => ({
+    const turned = (rotation: number): Frame => ({
       x: 87,
       y: 103,
       width: 113,
       height: 53,
       rotation,
-    }));
+    });
 
-    it(`rounds only what handle ${handle} controls and keeps its anchor`, () => {
-      for (const candidate of rotated) {
-        const { frame } = snap(candidate, { kind: 'resize', handle, threshold: 4 })!;
-        expect(frame.width).toBe(hx === 0 ? 113 : 120);
-        expect(frame.height).toBe(hy === 0 ? 53 : 48);
-        const before = handlePosition(candidate, opposite[handle]);
-        const after = handlePosition(frame, opposite[handle]);
-        expect(after.x).toBeCloseTo(before.x, 9);
-        expect(after.y).toBeCloseTo(before.y, 9);
+    it.each([false, true])(`puts what handle ${handle} moves on lines, with alt %s`, isAlt => {
+      for (const candidate of [0, 90, -90, 180].map(turned)) {
+        const modifiers = { ...alt, alt: isAlt };
+        const ctx = { kind: 'resize', handle, threshold: 4, modifiers } as const;
+        const frame = snap(candidate, ctx)?.frame ?? candidate;
+        const anchor = (of: Frame) => (isAlt ? center(of) : handlePosition(of, opposite[handle]));
+        expect(anchor(frame).x).toBeCloseTo(anchor(candidate).x, 9);
+        expect(anchor(frame).y).toBeCloseTo(anchor(candidate).y, 9);
+        expect(frame.width === candidate.width).toBe(hx === 0);
+        expect(frame.height === candidate.height).toBe(hy === 0);
+        const [before, after] = [handlePosition(candidate, handle), handlePosition(frame, handle)];
+        for (const axis of ['x', 'y'] as const)
+          if (Math.abs(before[axis] - after[axis]) > 1e-9)
+            expect(offLine(after[axis])).toBeCloseTo(0);
       }
     });
 
-    it(`keeps the center for handle ${handle} with alt`, () => {
-      for (const candidate of rotated) {
-        const { frame } = snap(candidate, {
-          kind: 'resize',
-          handle,
-          threshold: 4,
-          modifiers: alt,
-        })!;
+    it(`rounds the size of a tilted frame with handle ${handle}`, () => {
+      for (const candidate of [30, -135].map(turned)) {
+        const frame = snap(candidate, { kind: 'resize', handle, threshold: 4 })?.frame ?? candidate;
         expect(frame.width).toBe(hx === 0 ? 113 : 120);
         expect(frame.height).toBe(hy === 0 ? 53 : 48);
-        expect(center(frame).x).toBeCloseTo(center(candidate).x, 9);
-        expect(center(frame).y).toBeCloseTo(center(candidate).y, 9);
+        const [before, after] = [candidate, frame].map(of => handlePosition(of, opposite[handle]));
+        expect(after?.x).toBeCloseTo(before?.x ?? NaN, 9);
+        expect(after?.y).toBeCloseTo(before?.y ?? NaN, 9);
       }
     });
   }
 
-  it('never goes below one grid cell', () => {
+  it('stops at the first line that leaves something of the frame', () => {
     const candidate: Frame = { x: 197, y: 100, width: 3, height: 50, rotation: 0 };
-    const result = snap(candidate, { kind: 'resize', handle: 'w', threshold: 4 })!;
-    expect(result.frame).toEqual({ x: 176, y: 100, width: 24, height: 50, rotation: 0 });
+    const ctx = { kind: 'resize', handle: 'w', threshold: 4 } as const;
+    expect(snap(candidate, ctx)?.frame).toMatchObject({ x: 192, width: 8 });
+    expect(snap({ ...candidate, x: 189 }, ctx)?.frame).toMatchObject({ x: 168, width: 24 });
+  });
+
+  it('starts at an origin, when moving and resizing', () => {
+    const artboard = snapToGrid(24, { origin: { x: 5, y: 3 } });
+    const candidate: Frame = { x: 30, y: 24, width: 50, height: 50, rotation: 0 };
+    expect(artboard(candidate, { kind: 'move', threshold: 4 })?.frame).toMatchObject({
+      x: 29,
+      y: 27,
+    });
+    const ctx = { kind: 'resize', handle: 'e', threshold: 4 } as const;
+    expect(artboard(candidate, ctx)?.frame).toEqual({ ...candidate, width: 47 });
+  });
+
+  it('puts the visible box of a turned frame on the lines when it moves', () => {
+    const label: Frame = { x: 10, y: 10, width: 100, height: 40, rotation: 90 };
+    const box = aabb(snap(label, { kind: 'move', threshold: 4 })?.frame ?? label);
+    expect([offLine(box.x), offLine(box.y)]).toEqual([0, 0]);
   });
 
   it('rounds both dimensions in place without a handle', () => {
@@ -226,23 +280,23 @@ describe('snapToGrid on resize with a locked ratio', () => {
   it('rounds the width and derives the height for sides and corners', () => {
     expect(snap(candidate, { ...ctx, handle: 'se' })!.frame).toEqual({
       ...candidate,
-      width: 120,
-      height: 60,
+      width: 105,
+      height: 52.5,
     });
     expect(snap(candidate, { ...ctx, handle: 'e' })!.frame).toEqual({
       ...candidate,
-      y: 101.25,
-      width: 120,
-      height: 60,
+      y: 103 + (56.5 - 52.5) / 2,
+      width: 105,
+      height: 52.5,
     });
   });
 
   it('rounds the height and derives the width for vertical handles', () => {
     expect(snap(candidate, { ...ctx, handle: 's' })!.frame).toEqual({
       ...candidate,
-      x: 95.5,
-      width: 96,
-      height: 48,
+      x: 78.5,
+      width: 130,
+      height: 65,
     });
   });
 
@@ -254,8 +308,8 @@ describe('snapToGrid on resize with a locked ratio', () => {
     for (const aspectRatio of [0, -1, NaN, Infinity])
       expect(snap(candidate, { ...ctx, aspectRatio, handle: 'se' })!.frame).toEqual({
         ...candidate,
-        width: 120,
-        height: 48,
+        width: 105,
+        height: 65,
       });
   });
 
@@ -270,8 +324,9 @@ describe('snapToGrid on resize with a locked ratio', () => {
             localToSurface(frame, { x: (ax * frame.width) / 2, y: (ay * frame.height) / 2 });
           const modifiers = { shift: true, alt, meta: false, ctrl: false };
           const { frame } = snap(rotated, { ...ctx, handle, modifiers })!;
-          expect(frame.width).toBe(hx === 0 ? 96 : 120);
-          expect(frame.height).toBe(hx === 0 ? 48 : 60);
+          expect(frame.width / frame.height).toBeCloseTo(2);
+          if (rotation % 90 !== 0) expect(frame.width).toBe(hx === 0 ? 96 : 120);
+          else expect(Math.abs(frame.width - rotated.width)).toBeLessThanOrEqual(48);
           expect(anchorOf(frame).x).toBeCloseTo(anchorOf(rotated).x, 9);
           expect(anchorOf(frame).y).toBeCloseTo(anchorOf(rotated).y, 9);
         }
@@ -355,5 +410,65 @@ describe('runSnappers guides', () => {
     expect(axesAfter(nudge({ x: 1.5 }))).toEqual(['y']);
     expect(axesAfter(nudge({ y: -2 }))).toEqual(['x']);
     expect(axesAfter(nudge({ width: 3 }))).toEqual(['y']);
+  });
+});
+
+describe('several snappers', () => {
+  const at = (x: number): Frame => ({ x, y: 1000, width: 40, height: 40, rotation: 0 });
+
+  it('measure from the frame before any of them, so pulls do not add up', () => {
+    const chain = [snapToFrames([at(103)]), snapToFrames([at(106)]), snapToFrames([at(109)])];
+    expect(runSnappers(at(100), chain, moveCtx).frame.x).toBe(103);
+  });
+
+  it('reach a frame between the lines of a grid', () => {
+    const chain = [snapToGrid(24), snapToFrames([at(111)], { centers: false })];
+    expect(runSnappers(at(109), chain, moveCtx).frame.x).toBe(111);
+    expect(runSnappers(at(104), chain, moveCtx).frame.x).toBe(96);
+    const resizing: SnapContext = { kind: 'resize', handle: 'e', threshold: 4 };
+    const edge = [snapToGrid(24), snapToFrames([at(155)], { centers: false })];
+    const { width } = runSnappers({ ...at(100), width: 52 }, edge, resizing).frame;
+    expect(width).toBe(55);
+  });
+});
+
+describe('a grid before other snappers', () => {
+  const frame: Frame = { x: 0, y: 0, width: 60, height: 60, rotation: 0 };
+  const beside: Frame = { x: 100, y: 300, width: 50, height: 50, rotation: 0 };
+  const pulledTo = (width: number, height = 61) =>
+    runSnappers({ ...frame, width, height }, [snapToGrid(8), snapToFrames([beside])], {
+      kind: 'resize',
+      handle: 'se',
+      threshold: 4,
+      initial: frame,
+    });
+
+  it.each([97, 99, 100, 101, 103])('lets a target win at a width of %i', width => {
+    const { frame: resized, guides } = pulledTo(width);
+    expect(resized.width).toBe(100);
+    expect(resized.height).toBe(64);
+    expect(guides).toHaveLength(1);
+  });
+
+  it('keeps the grid far from the targets', () => {
+    expect(pulledTo(90).frame).toMatchObject({ width: 88, height: 64 });
+  });
+
+  it.each(
+    (['se', 'sw', 'ne', 'nw'] as const).flatMap(handle =>
+      [0, 90, 180, 270].map(rotation => ({ handle, rotation }))
+    )
+  )('keeps the grid on the side that no target pulls: %o', ({ handle, rotation }) => {
+    const turned = { ...frame, y: 3, rotation, width: 61, height: 102 };
+    const before = aabb(turned);
+    const right = before.x + before.width;
+    const lines = [before.x, right].map(position => ({ axis: 'x' as const, position }));
+    const snap = [snapToGrid(8), snapToLines(lines)];
+    const resized = runSnappers(turned, snap, { kind: 'resize', handle, threshold: 4 }).frame;
+    const { x, y, width, height } = aabb(resized);
+    expect(x).toBeCloseTo(before.x);
+    expect(x + width).toBeCloseTo(right);
+    const onGrid = [y, y + height].filter(side => Math.abs(side / 8 - Math.round(side / 8)) < 1e-9);
+    expect(onGrid).toHaveLength(1);
   });
 });

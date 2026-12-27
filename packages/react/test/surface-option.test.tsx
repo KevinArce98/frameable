@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
-import { beforeAll, expect, it, vi } from 'vitest';
-import { Surface, useFrame, useGroup, usePinch } from '../src';
+import { expect, it } from 'vitest';
+import { Surface, useDraw, useFrame, useGroup, usePinch, useSelection } from '../src';
 import type { Frame, SurfaceHandle } from '../src';
 
 const start: Frame = { x: 0, y: 0, width: 100, height: 100, rotation: 0 };
@@ -61,11 +61,6 @@ const pointer = (pointerId: number, clientX: number, extra: object = {}) => ({
   ...extra,
 });
 
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = vi.fn();
-  HTMLElement.prototype.releasePointerCapture = vi.fn();
-});
-
 it.each([
   ['useFrame', FrameEditor],
   ['useGroup', GroupEditor],
@@ -89,4 +84,56 @@ it('usePinch measures the surface it is given when called above it', () => {
   fireEvent.pointerUp(target, pointer(2, 190, touch));
   expect(current().x).toBeCloseTo(20);
   expect(current().width).toBeCloseTo(100);
+});
+
+it('finds the surface that a press lands on when nobody passes it', () => {
+  const drawn: Frame[] = [];
+  function Editor() {
+    const [selected, setSelected] = useState<string[]>([]);
+    const [isDrawing, setIsDrawing] = useState(false);
+    const [value, setValue] = useState(start);
+    const items = [{ id: 'a', frame: value }];
+    const selection = useSelection({
+      items,
+      selected,
+      onChange: setSelected,
+      getFrame: item => item.frame,
+    });
+    const draw = useDraw({ onDraw: frame => drawn.push(frame), disabled: !isDrawing });
+    const pinch = usePinch({ frame: value, onChange: setValue, disabled: isDrawing });
+    return (
+      <Surface
+        viewport={viewport}
+        data-testid="surface"
+        {...selection.getSurfaceProps(draw.getDrawProps(pinch.getPinchProps()))}
+      >
+        <button onClick={() => setIsDrawing(true)}>draw</button>
+        <output data-testid="frame">{JSON.stringify(value)}</output>
+        <output data-testid="selected">{selected.join()}</output>
+      </Surface>
+    );
+  }
+  render(<Editor />);
+  const surface = screen.getByTestId('surface');
+  fireEvent.pointerDown(surface, pointer(1, 255));
+  fireEvent.pointerMove(surface, pointer(1, 252));
+  fireEvent.pointerUp(surface, pointer(1, 252));
+  expect(screen.getByTestId('selected').textContent).toBe('');
+  fireEvent.pointerDown(surface, pointer(1, 255));
+  fireEvent.pointerUp(surface, pointer(1, 245));
+  expect(screen.getByTestId('selected').textContent).toBe('a');
+
+  const touch = { pointerType: 'touch' };
+  fireEvent.pointerDown(surface, pointer(1, 50, { ...touch, isPrimary: true }));
+  fireEvent.pointerDown(surface, pointer(2, 150, { ...touch, isPrimary: false }));
+  fireEvent.pointerMove(surface, pointer(1, 90, touch));
+  fireEvent.pointerMove(surface, pointer(2, 190, touch));
+  fireEvent.pointerUp(surface, pointer(2, 190, touch));
+  fireEvent.pointerUp(surface, pointer(1, 90, touch));
+  expect(current().x).toBeCloseTo(20);
+
+  fireEvent.click(screen.getByText('draw'));
+  fireEvent.pointerDown(surface, pointer(1, 60));
+  fireEvent.pointerUp(surface, { ...pointer(1, 100), clientY: 20 });
+  expect(drawn).toEqual([{ x: 5, y: 0, width: 20, height: 10, rotation: 0 }]);
 });

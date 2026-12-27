@@ -4,6 +4,7 @@
     "types": ["node", "vite/client"],
     "paths": {
       "frameable-core": ["../../packages/core/src/index.ts"],
+      "frameable-core/internal": ["../../packages/core/src/internal.ts"],
       "frameable": ["../../packages/react/src/index.ts"]
     }
   },

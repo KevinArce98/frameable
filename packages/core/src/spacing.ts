@@ -1,11 +1,12 @@
 import { aabb } from './geometry';
+import { once } from './once';
 import { isSkewed } from './shear';
 import { snapResize } from './snap';
 import type { Axis, Frame, Guide, SnapContext, Snapper, SnapResult } from './types';
 
 type Span = readonly [start: number, end: number];
 
-type Box = Record<Axis, Span>;
+type Box = Record<Axis, Span> & { frame?: Frame };
 
 type Side = 'before' | 'after';
 
@@ -78,6 +79,7 @@ function neighborhoodOf(candidate: Box, boxes: Box[], axis: Axis) {
         from: previous[axis][1],
         to: current[axis][0],
         kind: 'gap',
+        frames: [previous, current].flatMap(({ frame }) => frame ?? []),
       });
     });
     return guides;
@@ -114,8 +116,16 @@ function edgesAtEqualGaps(candidate: Box, boxes: Box[], axis: Axis, isOppositeEd
   const sizesBefore = [referenceBefore, ...(isOppositeEdgeFixed ? [gapAfter] : [])];
   const sizesAfter = [referenceAfter, ...(isOppositeEdgeFixed ? [gapBefore] : [])];
   const edges = [
-    ...sizesBefore.map(size => ({ size, position: before ? before[axis][1] + size : NaN })),
-    ...sizesAfter.map(size => ({ size, position: after ? after[axis][0] - size : NaN })),
+    ...sizesBefore.map(size => ({
+      size,
+      side: 0 as const,
+      position: before ? before[axis][1] + size : NaN,
+    })),
+    ...sizesAfter.map(size => ({
+      size,
+      side: 1 as const,
+      position: after ? after[axis][0] - size : NaN,
+    })),
   ].filter(({ position }) => !Number.isNaN(position));
   return { edges, guidesAround: neighborhood.guidesAround };
 }
@@ -124,13 +134,18 @@ function snapResizeToSpacing(candidate: Frame, ctx: SnapContext, boxes: Box[]): 
   if (!ctx.handle) return null;
   const isOppositeEdgeFixed =
     !ctx.modifiers?.alt && candidate.rotation % 90 === 0 && !isSkewed(candidate);
-  const box = toBox(candidate);
+  const box = toBox(ctx.unsnapped ?? candidate);
   const spacing = {
     x: edgesAtEqualGaps(box, boxes, 'x', isOppositeEdgeFixed),
     y: edgesAtEqualGaps(box, boxes, 'y', isOppositeEdgeFixed),
   };
   const targetsOn = (axis: Axis) =>
-    spacing[axis].edges.map(({ position }) => ({ position, from: position, to: position }));
+    spacing[axis].edges.map(({ position, side }) => ({
+      position,
+      side,
+      from: position,
+      to: position,
+    }));
   const result = snapResize(candidate, ctx.handle, ctx, { x: targetsOn('x'), y: targetsOn('y') });
   if (!result) return null;
   const snapped = toBox(result.frame);
@@ -145,17 +160,19 @@ function snapResizeToSpacing(candidate: Frame, ctx: SnapContext, boxes: Box[]): 
 }
 
 export function snapToSpacing(frames: readonly Frame[]): Snapper {
-  const boxes = frames.map(toBox);
+  const boxesOnce = once(() => frames.map((frame): Box => ({ ...toBox(frame), frame })));
   return (candidate, ctx) => {
     if ((ctx.source ?? 'pointer') !== 'pointer') return null;
-    if (ctx.kind === 'resize') return snapResizeToSpacing(candidate, ctx, boxes);
+    if (ctx.kind === 'resize') return snapResizeToSpacing(candidate, ctx, boxesOnce());
     if (ctx.kind !== 'move') return null;
+    const boxes = boxesOnce();
     const box = toBox(candidate);
-    const spacingX = findSpacing(box, boxes, 'x', ctx.threshold);
-    const spacingY = findSpacing(box, boxes, 'y', ctx.threshold);
+    const origin = toBox(ctx.unsnapped ?? candidate);
+    const spacingX = findSpacing(origin, boxes, 'x', ctx.threshold);
+    const spacingY = findSpacing(origin, boxes, 'y', ctx.threshold);
     if (!spacingX && !spacingY) return null;
-    const dx = spacingX?.offset ?? 0;
-    const dy = spacingY?.offset ?? 0;
+    const dx = spacingX ? origin.x[0] + spacingX.offset - box.x[0] : 0;
+    const dy = spacingY ? origin.y[0] + spacingY.offset - box.y[0] : 0;
     const snapped = { x: shift(box.x, dx), y: shift(box.y, dy) };
     return {
       frame: { ...candidate, x: candidate.x + dx, y: candidate.y + dy },

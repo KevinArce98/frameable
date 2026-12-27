@@ -54,10 +54,24 @@ describe('Guides', () => {
     ]);
   });
 
+  it('labels equal sizes with their length', () => {
+    const { elements } = render({ guides: [{ ...gap, kind: 'size', to: 180 }] });
+    const [element] = elements();
+    expect(element?.className).toBe('frameable-guide frameable-guide--size');
+    expect(element?.getAttribute('data-frameable-size')).toBe('80');
+    expect(element?.style).toMatchObject({ left: '100px', width: '80px', height: '1px' });
+  });
+
   it('follows its guides', async () => {
     const { wrapper, elements } = render({ guides: [vertical] });
     await wrapper.setProps({ guides: [] });
     await nextTick();
     expect(elements()).toEqual([]);
   });
+});
+
+it('writes the lengths the way the app wants', () => {
+  const formatLength = (length: number) => `${length.toFixed(2)} mm`;
+  const { elements } = render({ guides: [gap], formatLength });
+  expect(elements()[0]?.getAttribute('data-frameable-gap')).toBe('24.00 mm');
 });

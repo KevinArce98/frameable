@@ -8,11 +8,17 @@ import type {
   Snapper,
   Transaction,
 } from 'frameable-core';
-import { IDLE_FRAME, allowedOperations, createFrameController } from 'frameable-interactions';
-import type { Inertia, KeyboardSteps } from 'frameable-interactions';
+import {
+  IDLE_FRAME,
+  allowedOperations,
+  createFrameController,
+  touchStyle,
+} from 'frameable-interactions';
+import type { FrameOptions, Inertia, KeyboardSteps, Transform } from 'frameable-interactions';
 import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
-import { cancelWhenInterrupted } from './lifecycle';
+import type { Complete } from './complete';
+import { whenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
 
@@ -21,9 +27,10 @@ export type UseFrameOptions = {
   onChange: (frame: Frame) => void;
   onTransaction?: ((transaction: Transaction) => void) | undefined;
   constraints?: MaybeRefOrGetter<Constraints | undefined>;
-  snap?: MaybeRef<Snapper | Snapper[] | undefined>;
+  snap?: MaybeRef<Snapper | readonly Snapper[] | undefined>;
   snapThreshold?: MaybeRefOrGetter<number | undefined>;
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
+  pressDelay?: MaybeRefOrGetter<number | undefined>;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
   interactiveSelector?: MaybeRefOrGetter<string | false | undefined>;
   modifiers?: MaybeRefOrGetter<boolean | undefined>;
@@ -42,6 +49,7 @@ export type PointerProps = {
   style: CSSProperties;
   'data-frameable': Operation;
   'data-frameable-handle'?: Handle;
+  'data-frameable-disabled'?: '';
 };
 
 export type KeyboardProps = {
@@ -49,6 +57,9 @@ export type KeyboardProps = {
   role: string;
   'aria-label': string;
   'aria-roledescription': string;
+  'aria-keyshortcuts': string;
+  'aria-disabled'?: true;
+  'data-frameable-keys': '';
   onKeydown: (event: KeyboardEvent) => void;
   onBlur: (event: FocusEvent) => void;
 };
@@ -59,7 +70,7 @@ export type UseFrameResult = {
   transaction: ComputedRef<Transaction | null>;
   guides: ComputedRef<Guide[]>;
   operations: ComputedRef<readonly Operation[]>;
-  transform: (changes: Partial<Frame>) => void;
+  transform: Transform;
   cancel: () => void;
   getDragProps: () => PointerProps;
   getHandleProps: (handle: Handle) => PointerProps;
@@ -73,11 +84,18 @@ export type FrameController = Omit<UseFrameResult, 'frame'> & {
 };
 
 export function useFrame(options: UseFrameOptions): UseFrameResult {
+  return useInterruptibleFrame(options).result;
+}
+
+export function useInterruptibleFrame(
+  options: UseFrameOptions,
+  onPress: () => void = () => undefined
+): { result: UseFrameResult; interrupt: () => void } {
   const frame = computed(() => ({ ...toValue(options.frame) }));
   const state = shallowRef(IDLE_FRAME);
-  const { pointerDown, pointerMove, pointerUp, pointerCancel, keyDown, blur, transform, cancel } =
+  const { pointerDown, pointerMove, pointerUp, pointerCancel, keyDown, blur, ...controller } =
     createFrameController({
-      options: () => ({
+      options: (): Complete<FrameOptions> => ({
         frame: frame.value,
         onChange: options.onChange,
         onTransaction: options.onTransaction,
@@ -85,11 +103,13 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
         snap: unref(options.snap),
         snapThreshold: toValue(options.snapThreshold),
         dragThreshold: toValue(options.dragThreshold),
+        pressDelay: toValue(options.pressDelay),
         disabled: toValue(options.disabled),
         interactiveSelector: toValue(options.interactiveSelector),
         modifiers: toValue(options.modifiers),
         keyboardSteps: toValue(options.keyboardSteps),
         onDuplicate: options.onDuplicate,
+        onGuidesChange: (options as Pick<FrameOptions, 'onGuidesChange'>).onGuidesChange,
         inertia: toValue(options.inertia),
       }),
       surface: useSurfaceGetter(options.surface),
@@ -97,19 +117,27 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
         state.value = next;
       },
     });
-  cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
+  const isDisabled = () => Boolean(toValue(options.disabled));
+  const { transform, cancel, interrupt } = controller;
+  whenInterrupted(isDisabled, interrupt);
 
   const pointerProps = (kind: Operation, handle?: Handle): PointerProps => ({
-    onPointerdown: event => pointerDown(kind, event, handle),
+    onPointerdown: event => {
+      if (pointerDown(kind, event, handle)) onPress();
+    },
     onPointermove: pointerMove,
     onPointerup: pointerUp,
     onPointercancel: pointerCancel,
-    style: { touchAction: 'none' },
+    style: touchStyle({
+      disabled: isDisabled(),
+      pressDelay: kind === 'move' ? toValue(options.pressDelay) : 0,
+    }),
     'data-frameable': kind,
+    ...(isDisabled() ? { 'data-frameable-disabled': '' } : {}),
     ...(handle ? { 'data-frameable-handle': handle } : {}),
   });
 
-  return {
+  const result: UseFrameResult = {
     frame,
     isActive: computed(() => state.value.transaction !== null),
     transaction: computed(() => state.value.transaction),
@@ -126,8 +154,12 @@ export function useFrame(options: UseFrameOptions): UseFrameResult {
       role: 'group',
       'aria-label': toValue(options.label) ?? 'Frame',
       'aria-roledescription': 'movable frame',
+      'aria-keyshortcuts': 'Enter',
+      ...(isDisabled() ? { 'aria-disabled': true } : {}),
+      'data-frameable-keys': '',
       onKeydown: keyDown,
       onBlur: blur,
     }),
   };
+  return { result, interrupt };
 }

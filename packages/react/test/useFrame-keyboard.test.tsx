@@ -1,10 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { useFrame } from '../src';
 import type { Frame, Transaction, UseFrameOptions, UseFrameResult } from '../src';
-
-const start: Frame = { x: 10, y: 10, width: 100, height: 50, rotation: 0 };
+import { pointer, start } from './helpers';
 
 type HarnessOptions = Omit<UseFrameOptions, 'frame' | 'onChange' | 'onTransaction'> & {
   initial?: Frame;
@@ -50,24 +49,12 @@ function setup(options: HarnessOptions = {}) {
   };
 }
 
-const pointer = (clientX: number, clientY: number) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-});
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = vi.fn();
-  HTMLElement.prototype.releasePointerCapture = vi.fn();
-});
-
 describe('keyboard with modifiers turned off', () => {
   it('moves by 1 with Shift and still reports the real keys', () => {
     const { state, press, transactions } = setup({ modifiers: false });
     press('ArrowRight', { shiftKey: true });
     expect(state.result.frame.x).toBe(11);
-    expect(transactions().map(({ modifiers }) => modifiers.shift)).toEqual([true, true, true]);
+    expect(transactions().map(({ modifiers }) => modifiers.shift)).toEqual([true, true]);
   });
 
   it('still resizes with Alt, by 1 with Shift', () => {
@@ -122,7 +109,7 @@ describe('keyboard mode', () => {
       ['update', 'move'],
       ['update', 'resize'],
       ['update', 'rotate'],
-      ['end', 'rotate'],
+      ['end', 'resize'],
     ]);
     expect(new Set(all.map(({ id }) => id)).size).toBe(1);
     expect(all.every(({ initial }) => initial === start)).toBe(true);
@@ -153,6 +140,7 @@ describe('keyboard mode', () => {
     press('Enter');
     press('Enter');
     press('ArrowRight');
+    fireEvent.keyUp(window, { key: 'ArrowRight' });
     expect(phases()).toEqual(['start', 'end', 'start', 'update', 'end']);
   });
 
@@ -293,6 +281,7 @@ describe('keyboard mode', () => {
     press('ArrowRight');
     expect(state.result.isActive).toBe(true);
     fireEvent.pointerDown(box, pointer(0, 0));
+    fireEvent.pointerMove(box, pointer(9, 0));
     const all = transactions();
     expect(all.map(({ phase, source }) => [phase, source])).toEqual([
       ['start', 'keyboard'],
@@ -326,5 +315,18 @@ describe('keyboard mode', () => {
     interrupt(harness);
     expect(harness.phases()).toEqual(['start', 'update', 'cancel']);
     expect(harness.onFrame.mock.calls.map(([frame]) => frame.x)).toEqual([11, 10]);
+  });
+
+  it.each<[string, string, (harness: ReturnType<typeof setup>) => void]>([
+    ['goes back', 'cancel() is called', ({ state }) => act(() => state.result.cancel())],
+    ['stays', 'it becomes disabled', ({ update }) => update({ disabled: true })],
+    ['stays', 'it unmounts', ({ unmount }) => unmount()],
+  ])('%s when %s while a key is held', (outcome, _reason, interrupt) => {
+    const harness = setup();
+    harness.press('ArrowRight');
+    interrupt(harness);
+    const goesBack = outcome === 'goes back';
+    expect(harness.phases()).toEqual(['start', 'update', goesBack ? 'cancel' : 'end']);
+    expect(harness.onFrame.mock.lastCall?.[0].x).toBe(goesBack ? 10 : 11);
   });
 });

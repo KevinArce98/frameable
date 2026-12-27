@@ -1,13 +1,19 @@
 'use client';
 import { HANDLES, SKEW_HANDLES, handleCursor, toStyle } from 'frameable-core';
-import type { Frame, Guide, Handle } from 'frameable-core';
-import { EMPTY_FRAME } from 'frameable-interactions';
-import { useEffect } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { Frame, Guide, Handle, Operation } from 'frameable-core';
+import { EMPTY_FRAME, roomForHandles } from 'frameable-interactions';
+import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 import { useFrame } from './useFrame';
-import type { FrameController, UseFrameOptions } from './useFrame';
+import type { FrameController, PointerProps, UseFrameOptions } from './useFrame';
+import { useLatest } from './useLatest';
+
+type RootAttributes = Omit<
+  HTMLAttributes<HTMLDivElement>,
+  keyof UseFrameOptions | 'children' | 'className' | 'style' | 'draggable'
+>;
 
 type TransformerChrome = {
+  attributes?: RootAttributes | undefined;
   handles?: readonly Handle[] | undefined;
   rotate?: boolean | undefined;
   skew?: boolean | undefined;
@@ -15,18 +21,27 @@ type TransformerChrome = {
   zoom?: number | undefined;
   className?: string | undefined;
   style?: CSSProperties | undefined;
-  children?: ReactNode;
+  children?: ReactNode | undefined;
 };
 
 type StandaloneProps = Omit<UseFrameOptions, 'frame'> & {
   frame: Frame | null;
   controller?: undefined;
-  onGuidesChange?: (guides: Guide[]) => void;
+  onGuidesChange?: ((guides: Guide[]) => void) | undefined;
 };
 
 type ControlledProps = { controller: FrameController; frame?: undefined };
 
-export type TransformerProps = TransformerChrome & (StandaloneProps | ControlledProps);
+export type TransformerProps = Omit<TransformerChrome, 'attributes'> &
+  RootAttributes &
+  (StandaloneProps | ControlledProps);
+
+function operationsWithHandles(
+  { operations }: FrameController,
+  grip: Pick<PointerProps, 'data-frameable-disabled'>
+): readonly Operation[] {
+  return grip['data-frameable-disabled'] === undefined ? operations : [];
+}
 
 function TransformerView({
   controller,
@@ -38,24 +53,29 @@ function TransformerView({
   className,
   style,
   children,
+  attributes = {},
 }: TransformerChrome & { controller: FrameController }) {
-  const { frame, operations } = controller;
+  const { frame } = controller;
   if (!frame) return null;
-  const movable = draggable && operations.includes('move');
-  const drag = controller.getDragProps();
+  const movable = draggable && controller.operations.includes('move');
+  const grip = controller.getDragProps(attributes);
+  const operations = operationsWithHandles(controller, grip);
+  const root = controller.getKeyboardProps(movable ? grip : attributes);
   const rotateProps = controller.getRotateProps();
   const classes = ['frameable-transformer', className].filter(Boolean).join(' ');
 
   return (
     <div
-      {...controller.getKeyboardProps()}
-      {...(movable ? drag : {})}
+      {...root}
       className={classes}
-      data-active={controller.isActive ? '' : undefined}
+      data-frameable-active={controller.isActive ? '' : undefined}
       style={{
         ...toStyle(frame),
-        ...(movable ? drag.style : { pointerEvents: 'none' }),
-        ...({ '--frameable-zoom': zoom } as CSSProperties),
+        ...(movable ? grip.style : { pointerEvents: 'none' }),
+        ...({
+          '--frameable-zoom': zoom,
+          '--frameable-room': roomForHandles(frame, zoom),
+        } as CSSProperties),
         ...style,
       }}
     >
@@ -105,35 +125,83 @@ function TransformerView({
   );
 }
 
+type FrameOptionProps = Omit<StandaloneProps, 'controller' | 'frame'>;
+
+function splitProps<P extends FrameOptionProps>({
+  onChange,
+  onTransaction,
+  constraints,
+  snap,
+  snapThreshold,
+  dragThreshold,
+  pressDelay,
+  disabled,
+  interactiveSelector,
+  modifiers,
+  keyboardSteps,
+  onDuplicate,
+  inertia,
+  label,
+  surface,
+  onGuidesChange,
+  ...attributes
+}: P) {
+  const frameOptions = {
+    onChange,
+    onTransaction,
+    constraints,
+    snap,
+    snapThreshold,
+    dragThreshold,
+    pressDelay,
+    disabled,
+    interactiveSelector,
+    modifiers,
+    keyboardSteps,
+    onDuplicate,
+    inertia,
+    label,
+    surface,
+    onGuidesChange,
+  } as FrameOptionProps;
+  return { frameOptions, attributes };
+}
+
 function StandaloneTransformer({
   frame,
   onGuidesChange,
+  onChange,
   chrome,
   ...frameOptions
 }: Omit<StandaloneProps, 'controller'> & { chrome: TransformerChrome }) {
+  const latestFrame = useLatest(frame);
   const result = useFrame({
     ...frameOptions,
     frame: frame ?? EMPTY_FRAME,
     disabled: frameOptions.disabled || frame === null,
-  });
-  const { guides } = result;
-
-  useEffect(() => {
-    onGuidesChange?.(guides);
-  }, [guides, onGuidesChange]);
-
-  useEffect(
-    () => () => {
-      onGuidesChange?.([]);
+    onChange: next => {
+      if (latestFrame.current !== null) onChange(next);
     },
-    [onGuidesChange]
-  );
-
+    ...(onGuidesChange ? { onGuidesChange } : {}),
+  } as UseFrameOptions);
   return <TransformerView controller={{ ...result, frame }} {...chrome} />;
 }
 
 export function Transformer(props: TransformerProps) {
-  const { handles, rotate, skew, draggable, zoom, className, style, children, ...rest } = props;
+  const {
+    handles,
+    rotate,
+    skew,
+    draggable,
+    zoom,
+    className,
+    style,
+    children,
+    controller,
+    frame,
+    ...rest
+  } = props;
+  const { frameOptions, attributes } = splitProps(rest as FrameOptionProps);
   const chrome: TransformerChrome = {
     handles,
     rotate,
@@ -143,7 +211,8 @@ export function Transformer(props: TransformerProps) {
     className,
     style,
     children,
+    attributes,
   };
-  if (rest.controller) return <TransformerView controller={rest.controller} {...chrome} />;
-  return <StandaloneTransformer {...(rest as StandaloneProps)} chrome={chrome} />;
+  if (controller) return <TransformerView controller={controller} {...chrome} />;
+  return <StandaloneTransformer {...frameOptions} frame={frame ?? null} chrome={chrome} />;
 }

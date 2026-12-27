@@ -1,10 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, useState } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Surface, useFrame } from '../src';
 import type { Frame, SurfaceHandle, Transaction, UseFrameOptions, Viewport } from '../src';
-
-const start: Frame = { x: 10, y: 10, width: 100, height: 50, rotation: 0 };
+import { nextFrame, pointer, start } from './helpers';
 
 type BoxOptions = Omit<UseFrameOptions, 'frame' | 'onChange' | 'onTransaction'>;
 
@@ -71,22 +70,7 @@ function setup(initialViewport: Viewport = {}) {
   };
 }
 
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-
-const pointer = (clientX: number, clientY: number) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-});
-
 describe('surface changes during an interaction', () => {
-  beforeAll(() => {
-    HTMLElement.prototype.setPointerCapture = vi.fn();
-    HTMLElement.prototype.releasePointerCapture = vi.fn();
-  });
-
   it('keeps the frame under a still pointer when an ancestor scrolls', async () => {
     const { state, offset, box, phases } = setup();
     fireEvent.pointerDown(box, pointer(0, 0));
@@ -143,7 +127,7 @@ describe('surface changes during an interaction', () => {
     offset.left = -50;
     act(() => handle.invalidate());
     await nextFrame();
-    expect(phases()).toEqual(['start']);
+    expect(phases()).toEqual([]);
     expect(onFrame).not.toHaveBeenCalled();
     fireEvent.pointerMove(box, pointer(5, 0));
     await nextFrame();
@@ -156,7 +140,7 @@ describe('surface changes during an interaction', () => {
     offset.left = -50;
     act(() => handle.invalidate());
     fireEvent.pointerUp(box, pointer(0, 0));
-    expect(onFrame.mock.calls).toEqual([[start]]);
+    expect(onFrame).not.toHaveBeenCalled();
   });
 
   it('measures the drag threshold in screen pixels', async () => {

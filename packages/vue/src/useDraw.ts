@@ -1,20 +1,24 @@
 import type { Frame, Guide, Snapper } from 'frameable-core';
 import { IDLE_DRAW, createDrawController } from 'frameable-interactions';
-import type { DrawConstraints } from 'frameable-interactions';
+import type { DrawConstraints, DrawOptions } from 'frameable-interactions';
 import { computed, shallowRef, toValue, unref } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRef, MaybeRefOrGetter } from 'vue';
-import { cancelWhenInterrupted } from './lifecycle';
+import type { Complete } from './complete';
+import { whenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
 
 export type UseDrawOptions = {
   onDraw: (frame: Frame) => void;
   constraints?: MaybeRefOrGetter<DrawConstraints | undefined>;
-  snap?: MaybeRef<Snapper | Snapper[] | undefined>;
+  defaultSize?: MaybeRefOrGetter<{ width: number; height: number } | undefined>;
+  sizeThreshold?: MaybeRefOrGetter<number | undefined>;
+  snap?: MaybeRef<Snapper | readonly Snapper[] | undefined>;
   snapThreshold?: MaybeRefOrGetter<number | undefined>;
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
   modifiers?: MaybeRefOrGetter<boolean | undefined>;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
+  interactiveSelector?: MaybeRefOrGetter<string | false | undefined>;
   surface?: SurfaceOption;
 };
 
@@ -27,6 +31,7 @@ export type DrawProps = {
 };
 
 export type UseDrawResult = {
+  isActive: ComputedRef<boolean>;
   frame: ComputedRef<Frame | null>;
   guides: ComputedRef<Guide[]>;
   cancel: () => void;
@@ -37,23 +42,27 @@ export function useDraw(options: UseDrawOptions): UseDrawResult {
   const state = shallowRef(IDLE_DRAW);
   const { pointerDownCapture, pointerMove, pointerUp, pointerCancel, cancel } =
     createDrawController({
-      options: () => ({
+      options: (): Complete<DrawOptions> => ({
         onDraw: options.onDraw,
         constraints: toValue(options.constraints),
+        defaultSize: toValue(options.defaultSize),
+        sizeThreshold: toValue(options.sizeThreshold),
         snap: unref(options.snap),
         snapThreshold: toValue(options.snapThreshold),
         dragThreshold: toValue(options.dragThreshold),
         modifiers: toValue(options.modifiers),
         disabled: toValue(options.disabled),
+        interactiveSelector: toValue(options.interactiveSelector),
       }),
       surface: useSurfaceGetter(options.surface),
       setState: next => {
         state.value = next;
       },
     });
-  cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
+  whenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
 
   return {
+    isActive: computed(() => state.value.isActive),
     frame: computed(() => state.value.frame),
     guides: computed(() => state.value.guides),
     cancel,

@@ -146,18 +146,18 @@ test('zoom to fit shows every layer or fills the view with the selection', async
 });
 
 test('zoom to fit is animated', async ({ editor, page }) => {
-  const zooms = await page.evaluateHandle(() => {
-    const seen: string[] = [];
-    const content = document.querySelector('.viewport') as HTMLElement;
-    new MutationObserver(() => seen.push(content.style.transform)).observe(content, {
-      attributeFilter: ['style'],
-    });
-    return seen;
-  });
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
+  const zooms: number[] = [];
   await editor.button('Zoom to fit').click();
+  for (let frame = 0; frame < 40; frame += 1) {
+    await page.clock.runFor(16);
+    zooms.push((await editor.viewport()).zoom);
+  }
+  expect(new Set(zooms).size).toBeGreaterThan(10);
+  expect([...zooms].sort((a, b) => a - b)).toEqual(zooms);
   const middle = await editor.centerOf(editor.surface);
-  await expect.poll(() => editor.centerOf(editor.layer('card'))).toEqual(middle);
-  expect(await zooms.evaluate(seen => seen.length)).toBeGreaterThan(3);
+  expect(await editor.centerOf(editor.layer('card'))).toEqual(middle);
 });
 
 test('the keyboard zooms the canvas only while the focus is inside', async ({ editor, page }) => {
@@ -174,4 +174,22 @@ test('the keyboard zooms the canvas only while the focus is inside', async ({ ed
   await expect.poll(async () => (await editor.viewport()).zoom).toBeCloseTo(0.8);
   await page.keyboard.press('ControlOrMeta+0');
   await expect.poll(async () => (await editor.viewport()).zoom).toBe(1);
+});
+
+test('the hand tool pans over a layer and leaves the selection alone', async ({ editor }) => {
+  await editor.button('Hand tool').click();
+  const image = editor.layer('image');
+  await expect(image).toHaveCSS('cursor', 'grab');
+  const before = await editor.frames();
+  const from = await editor.centerOf(image);
+  await editor.press(from);
+  await editor.moveTo(shifted(from, 80, -30));
+  await expect(image).toHaveCSS('cursor', 'grabbing');
+  await editor.release();
+  expect(await editor.viewport()).toEqual({ zoom: 1, pan: { x: 80, y: -30 } });
+  expect(await editor.frames()).toEqual(before);
+  await editor.expectSelection('card');
+  await editor.button('Hand tool').click();
+  await editor.click(shifted(from, 80, -30));
+  await editor.expectSelection('image');
 });

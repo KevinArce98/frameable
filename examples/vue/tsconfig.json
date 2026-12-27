@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["vite/client"],
+    "paths": {
+      "frameable-core": ["../../packages/core/src/index.ts"],
+      "frameable-core/internal": ["../../packages/core/src/internal.ts"],
+      "frameable-vue": ["../../packages/vue/src/index.ts"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}

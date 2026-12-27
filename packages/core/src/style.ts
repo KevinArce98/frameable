@@ -51,13 +51,14 @@ export type GuideStyle = {
   height: number | '100%';
 };
 
-export type GuideStyleOptions = { thickness?: number; bounds?: Frame };
+export type GuideStyleOptions = { thickness?: number | undefined; bounds?: Frame | undefined };
 
 export function guideToStyle(
   guide: Guide,
   { thickness = 1, bounds }: GuideStyleOptions = {}
 ): GuideStyle {
-  const horizontal = (guide.axis === 'x') === (guide.kind === 'gap');
+  const isMeasure = guide.kind === 'gap' || guide.kind === 'size';
+  const horizontal = (guide.axis === 'x') === isMeasure;
   const boundsStart = horizontal ? bounds?.x : bounds?.y;
   const boundsEnd = bounds && (horizontal ? bounds.x + bounds.width : bounds.y + bounds.height);
   const start = guide.from ?? boundsStart ?? 0;

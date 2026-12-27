@@ -1,10 +1,10 @@
 import { TransitionGroup, defineComponent, h, nextTick, ref } from 'vue';
 import type { Component } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createSurface } from 'frameable-interactions';
 import { arrangeFrames, useSortable } from '../src';
 import type { SortTransaction, SortableList, UseSortableOptions, UseSortableResult } from '../src';
-import { attach, key, mockPointerCapture, nextFrame, phasesOf, pointer } from './helpers';
+import { attach, key, nextFrame, phasesOf, pointer } from './helpers';
 
 type Card = { id: string };
 
@@ -50,11 +50,13 @@ function setup(
         })
       );
       return () =>
-        lists.value.map(({ id: list, items }) =>
-          h(container, { key: list }, () =>
-            items.map(card => h('li', { key: card.id, ...result.getItemProps(card) }, card.id))
-          )
-        );
+        lists.value.map(({ id: list, items }) => {
+          const children = () =>
+            items.map(card => h('li', { key: card.id, ...result.getItemProps(card) }, card.id));
+          return typeof container === 'string'
+            ? h(container, { key: list }, children())
+            : h(container, { key: list }, children);
+        });
     })
   );
   return {
@@ -67,10 +69,6 @@ function setup(
   };
 }
 
-beforeEach(() => {
-  mockPointerCapture();
-});
-
 describe('useSortable', () => {
   it('drags an item to another list', async () => {
     const { item, order, result, onTransaction } = setup();
@@ -79,6 +77,7 @@ describe('useSortable', () => {
     await nextFrame();
     expect(order()).toBe('ac|db');
     expect(result.activeId.value).toBe('b');
+    expect(result.transaction.value).toMatchObject({ phase: 'update', itemId: 'b' });
     expect(result.draggedFrame.value).toMatchObject({ x: 200, y: 60 });
     expect(item('b').dataset['frameableSorting']).toBe('');
     pointer(window, 'up', 500, 160);

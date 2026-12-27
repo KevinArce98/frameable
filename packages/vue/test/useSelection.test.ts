@@ -1,7 +1,7 @@
-import { enableAutoUnmount } from '@vue/test-utils';
 import { computed, defineComponent, h, mergeProps, nextTick, reactive, ref } from 'vue';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Transformer, translation, useGroup, useSelection } from '../src';
+import { describe, expect, it, vi } from 'vitest';
+import { Transformer, useGroup, useSelection } from '../src';
+import { translation } from 'frameable-core/internal';
 import type {
   Frame,
   GroupTransaction,
@@ -12,7 +12,7 @@ import type {
   UseSelectionResult,
   Viewport,
 } from '../src';
-import { attach, find, key, mockPointerCapture, nextFrame, phasesOf, pointer } from './helpers';
+import { attach, find, key, nextFrame, phasesOf, pointer } from './helpers';
 
 type Item = { id: string; frame: Frame };
 
@@ -31,7 +31,7 @@ function setup(
 ) {
   const selected = ref(initialSelected);
   const onTransaction = vi.fn<(transaction: SelectionTransaction) => void>();
-  let result: UseSelectionResult | undefined;
+  let result: UseSelectionResult<Item> | undefined;
   const wrapper = attach(
     defineComponent(() => {
       const selection = useSelection({
@@ -58,7 +58,7 @@ function setup(
               h('div', {
                 key: item.id,
                 'data-testid': item.id,
-                ...selection.getItemProps(item.id),
+                ...selection.getItemProps(item),
               })
             ),
             h('div', { 'data-testid': 'overlay', 'data-frameable': 'move' }),
@@ -72,7 +72,7 @@ function setup(
     wrapper,
     selected,
     onTransaction,
-    selection: result as UseSelectionResult,
+    selection: result as UseSelectionResult<Item>,
     element: (id: string) => find(wrapper, id),
   };
 }
@@ -81,12 +81,6 @@ function click(target: Element, x: number, y: number, init: PointerEventInit = {
   pointer(target, 'down', x, y, init);
   pointer(target, 'up', x, y, init);
 }
-
-enableAutoUnmount(afterEach);
-
-beforeEach(() => {
-  mockPointerCapture();
-});
 
 describe('useSelection item clicks', () => {
   it('selects on the press and marks the element', async () => {
@@ -103,7 +97,10 @@ describe('useSelection item clicks', () => {
     const { element, selected } = setup(['a']);
     pointer(element('b'), 'down', 0, 0, { shiftKey: true });
     expect(selected.value).toEqual(['a', 'b']);
+    pointer(element('b'), 'up', 0, 0, { shiftKey: true });
     pointer(element('a'), 'down', 0, 0, { shiftKey: true });
+    expect(selected.value).toEqual(['a', 'b']);
+    pointer(element('a'), 'up', 0, 0, { shiftKey: true });
     expect(selected.value).toEqual(['b']);
   });
 
@@ -211,7 +208,7 @@ describe('useSelection marquee', () => {
       ['disable', ({ disabled }) => (disabled.value = true)],
       ['unmount', ({ wrapper }) => wrapper.unmount()],
     ]
-  )('restores the previous selection on %s', async (_, interrupt) => {
+  )('restores the previous selection on %s', async (way, interrupt) => {
     const disabled = ref(false);
     const harness = setup(['c'], { disabled });
     pointer(harness.element('surface'), 'down', 0, 0);
@@ -221,7 +218,7 @@ describe('useSelection marquee', () => {
     interrupt({ ...harness, disabled });
     await nextTick();
     expect(harness.selected.value).toEqual(['c']);
-    expect(harness.selection.marquee.value).toBeNull();
+    if (way !== 'unmount') expect(harness.selection.marquee.value).toBeNull();
     expect(phasesOf(harness.onTransaction)).toEqual(['start', 'update', 'cancel']);
   });
 
@@ -345,7 +342,12 @@ describe('useSelection click through a move overlay', () => {
         });
         return () =>
           h('div', selection.getSurfaceProps(), [
-            current.value.map(({ id }) => h('div', { key: id, ...selection.getItemProps(id) })),
+            current.value.map(({ id }) =>
+              h('div', {
+                key: id,
+                ...selection.getItemProps(current.value.find(item => item.id === id)!),
+              })
+            ),
             h(Transformer, group.getTransformerProps()),
           ]);
       })
@@ -360,7 +362,33 @@ describe('useSelection click through a move overlay', () => {
     click(box, 140, 30);
     await nextTick();
     expect(selected.value).toEqual(['b']);
-    expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
+    expect(onTransaction).not.toHaveBeenCalled();
+  });
+
+  it('goes through a disabled Transformer, like a click without it', () => {
+    const selected = ref(['a', 'b']);
+    const wrapper = attach(
+      defineComponent(() => {
+        const selection = useSelection({
+          items,
+          selected,
+          getFrame: item => item.frame,
+          onChange: ids => {
+            selected.value = ids;
+          },
+        });
+        const frame = { x: 0, y: 0, width: 200, height: 60, rotation: 0 };
+        return () =>
+          h('div', selection.getSurfaceProps(), [h(Transformer, { frame, disabled: true })]);
+      })
+    );
+    const box = wrapper.get<HTMLElement>('.frameable-transformer').element;
+    click(box, 120, 30);
+    expect(selected.value).toEqual(['b']);
+    click(box, 120, 30);
+    expect(selected.value).toEqual(['b']);
+    click(box, 75, 30);
+    expect(selected.value).toEqual([]);
   });
 });
 

@@ -1,8 +1,15 @@
 import { applyBounds } from './constraints';
-import { DEG, center, corners, fitsInside, normalizeAngle, pointerAngle } from './geometry';
+import { aabb, center, corners, fitsInside, normalizeAngle, pointerAngle } from './geometry';
+import { DEG } from './numeric';
+import { stopAtObstacles } from './obstacles';
 import type { Frame, Point } from './types';
 
-export type RotateOptions = { to: number; step?: number; bounds?: Frame };
+export type RotateOptions = {
+  to: number;
+  step?: number | undefined;
+  bounds?: Frame | undefined;
+  obstacles?: readonly Frame[] | undefined;
+};
 
 const SAME_ANGLE = 1e-9;
 
@@ -52,22 +59,23 @@ export function rotateWithin(frame: Frame, to: number, step = 0, bounds?: Frame)
   const rotated = { ...frame, rotation };
   if (!bounds) return rotated;
   if (fitsInside(frame, bounds) && !fitsInside(rotated, bounds))
-    rotated.rotation = closestFittingRotation(frame, to, step, bounds);
+    rotated.rotation = closestFittingRotation(frame, to, step, aabb(bounds));
   return applyBounds(rotated, bounds);
 }
 
 export function rotate(frame: Frame, options: RotateOptions): Frame {
-  return rotateWithin(frame, options.to, options.step, options.bounds);
+  return stopAtObstacles(frame, options, bounds =>
+    rotateWithin(frame, options.to, options.step, bounds)
+  );
 }
 
 export function rotationFromPointer(
   initial: Frame,
   start: Point,
   current: Point,
-  step?: number,
-  bounds?: Frame
+  options?: Omit<RotateOptions, 'to'>
 ): Frame {
   const origin = center(initial);
   const to = initial.rotation + pointerAngle(origin, current) - pointerAngle(origin, start);
-  return rotateWithin(initial, to, step, bounds);
+  return rotate(initial, { ...options, to });
 }

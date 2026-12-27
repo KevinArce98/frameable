@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  apply,
   clampViewport,
   clampZoom,
   fitViewport,
   fromViewport,
   interpolateViewport,
+  revealViewport,
   screenToSurface,
   surfaceToScreen,
+  visibleFrame,
   zoomAround,
 } from '../src';
 import type { Frame, Viewport } from '../src';
@@ -50,15 +51,15 @@ describe('fitViewport', () => {
   it('centers a frame and fills the tighter axis', () => {
     const viewport = fitViewport(frame(100, 100, 400, 100), size, { padding: 40 });
     expect(viewport?.zoom).toBeCloseTo(1.8);
-    const middle = apply(fromViewport(viewport ?? {}), { x: 300, y: 150 });
+    const middle = surfaceToScreen({ x: 300, y: 150 }, fromViewport(viewport ?? {}));
     expect(middle.x).toBeCloseTo(400);
     expect(middle.y).toBeCloseTo(300);
   });
 
   it('covers several frames, rotated ones included', () => {
     const viewport = fitViewport([frame(0, 0, 100, 100), frame(300, 0, 200, 100, 90)], size);
-    const topLeft = apply(fromViewport(viewport ?? {}), { x: 0, y: -50 });
-    const bottomRight = apply(fromViewport(viewport ?? {}), { x: 450, y: 150 });
+    const topLeft = surfaceToScreen({ x: 0, y: -50 }, fromViewport(viewport ?? {}));
+    const bottomRight = surfaceToScreen({ x: 450, y: 150 }, fromViewport(viewport ?? {}));
     expect(topLeft.x).toBeCloseTo(0);
     expect(bottomRight.x).toBeCloseTo(800);
     expect(topLeft.y).toBeGreaterThanOrEqual(0);
@@ -123,4 +124,68 @@ describe('interpolateViewport', () => {
     const to = { zoom: 1, pan: { x: 100, y: -40 } };
     expect(interpolateViewport(from, to, 0.25).pan).toEqual({ x: 25, y: -10 });
   });
+});
+
+describe('visibleFrame', () => {
+  it('is the part of the surface on screen', () => {
+    expect(visibleFrame({}, { width: 800, height: 600 })).toEqual({
+      x: 0,
+      y: 0,
+      width: 800,
+      height: 600,
+      rotation: 0,
+    });
+    expect(visibleFrame({ zoom: 2, pan: { x: -100, y: 40 } }, { width: 800, height: 600 })).toEqual(
+      { x: 50, y: -20, width: 400, height: 300, rotation: 0 }
+    );
+  });
+});
+
+describe('revealViewport', () => {
+  const size = { width: 800, height: 600 };
+  const at = (x: number, y: number, width = 100, height = 50) => ({
+    x,
+    y,
+    width,
+    height,
+    rotation: 0,
+  });
+
+  it('keeps the view when the frame is already visible', () => {
+    const viewport = { zoom: 2, pan: { x: 10, y: 20 } };
+    expect(revealViewport(viewport, size, at(0, 0))).toEqual(viewport);
+    expect(revealViewport(viewport, size, [])).toEqual(viewport);
+  });
+
+  it.each([
+    [at(-50, 10), {}, { x: 50, y: 0 }],
+    [at(750, 580), {}, { x: -50, y: -30 }],
+    [at(750, 10), { padding: 20 }, { x: -70, y: 10 }],
+    [at(500, 10), { padding: { right: 320 } }, { x: -120, y: 0 }],
+  ])('moves the least to show %o with %o', (target, options, pan) => {
+    expect(revealViewport({}, size, target, options)).toEqual({ zoom: 1, pan });
+  });
+
+  it('works in screen pixels at any zoom', () => {
+    const viewport = { zoom: 2, pan: { x: 0, y: 0 } };
+    expect(revealViewport(viewport, size, at(400, 0)).pan).toEqual({ x: -200, y: 0 });
+  });
+
+  it('fills the view with a frame that is larger than it', () => {
+    expect(revealViewport({}, size, at(-100, 700, 1000, 50)).pan).toEqual({ x: 0, y: -150 });
+    expect(revealViewport({}, size, at(200, 0, 1000, 50)).pan).toEqual({ x: -200, y: 0 });
+  });
+
+  it('includes the corners of a rotated frame and every frame of a list', () => {
+    const turned = { ...at(0, 100, 100, 100), rotation: 45 };
+    expect(revealViewport({}, size, turned).pan.x).toBeCloseTo(50 * Math.SQRT2 - 50);
+    expect(revealViewport({}, size, [at(-20, 0), at(0, -30)]).pan).toEqual({ x: 20, y: 30 });
+  });
+});
+
+it('fits a frame between panels of different sizes', () => {
+  const square = { x: 0, y: 0, width: 100, height: 100, rotation: 0 };
+  const padding = { left: 100, right: 300, top: 50 };
+  const viewport = fitViewport(square, { width: 800, height: 450 }, { padding });
+  expect(viewport).toEqual({ zoom: 4, pan: { x: 100, y: 50 } });
 });

@@ -1,8 +1,9 @@
-import { fireEvent, render, waitFor } from '@testing-library/react';
-import { useState } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { Profiler, useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import { HANDLES, Transformer, handleCursor, snapToFrames, useGroup } from '../src';
 import type { Constraints, Frame, Guide, Operation, TransformerProps } from '../src';
+import { nextFrame, pointer } from './helpers';
 
 const { readFileSync } = await vi.importActual<{
   readFileSync: (path: string, encoding: 'utf8') => string;
@@ -44,17 +45,34 @@ function parts(container: HTMLElement) {
 const handleNames = (container: HTMLElement) =>
   parts(container).handles.map(handle => handle.dataset['frameableHandle']);
 
-const pointer = (clientX: number, clientY: number) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-});
-
 describe('Transformer', () => {
-  beforeAll(() => {
-    HTMLElement.prototype.setPointerCapture = vi.fn();
-    HTMLElement.prototype.releasePointerCapture = vi.fn();
+  it('passes attributes to its root and keeps its own handlers', () => {
+    const onPointerDown = vi.fn();
+    const onChange = vi.fn();
+    const { container } = render(
+      <Standalone
+        onChange={onChange}
+        id="photo"
+        data-kind="image"
+        aria-roledescription="marco móvil"
+        onPointerDown={onPointerDown}
+      />
+    );
+    const { root } = parts(container);
+    expect(root.id).toBe('photo');
+    expect(root.dataset['kind']).toBe('image');
+    expect(root.getAttribute('aria-roledescription')).toBe('marco móvil');
+    fireEvent.pointerDown(root, pointer(0, 0));
+    fireEvent.pointerUp(root, pointer(20, 0));
+    expect(onPointerDown).toHaveBeenCalledOnce();
+    expect(onChange).toHaveBeenLastCalledWith({ ...start, x: 30 });
+  });
+
+  it('focuses its root from a handle when it is not draggable', () => {
+    const { container } = render(<Standalone draggable={false} />);
+    const { root, handles } = parts(container);
+    fireEvent.pointerDown(handles[0] as HTMLElement, pointer(0, 0));
+    expect(document.activeElement).toBe(root);
   });
 
   it('renders nothing for a null frame', () => {
@@ -97,6 +115,17 @@ describe('Transformer', () => {
     expect(parts(container).root.style.width).toBe('130px');
   });
 
+  it('marks its root while it changes', () => {
+    const { container } = render(<Standalone />);
+    const { root } = parts(container);
+    expect(root.hasAttribute('data-frameable-active')).toBe(false);
+    fireEvent.pointerDown(root, pointer(0, 0));
+    fireEvent.pointerMove(root, pointer(20, 0));
+    expect(root.getAttribute('data-frameable-active')).toBe('');
+    fireEvent.pointerUp(root, pointer(20, 0));
+    expect(root.hasAttribute('data-frameable-active')).toBe(false);
+  });
+
   it('exposes the zoom as a custom property', () => {
     const { container } = render(<Standalone zoom={2.5} />);
     expect(parts(container).root.style.getPropertyValue('--frameable-zoom')).toBe('2.5');
@@ -136,7 +165,8 @@ describe('Transformer', () => {
     const handle = parts(container).handles[0] as HTMLElement;
     fireEvent.pointerDown(handle, pointer(110, 45));
     fireEvent.pointerMove(handle, pointer(198, 45));
-    await waitFor(() => expect(onGuidesChange.mock.lastCall?.[0].length).toBeGreaterThan(0));
+    await nextFrame();
+    expect(onGuidesChange.mock.lastCall?.[0].length).toBeGreaterThan(0);
     unmount();
     expect(onGuidesChange).toHaveBeenLastCalledWith([]);
   });
@@ -214,4 +244,46 @@ describe('transformer.css', () => {
   it('colors the guides with a themeable default', () => {
     expect(css).toMatch(/\.frameable-guide \{\s*background: var\(--frameable-guide-color, #\w+\);/);
   });
+});
+
+it('renders an app once per frame when it keeps the guides in its state', async () => {
+  const commits = vi.fn();
+  function App() {
+    const [frame, setFrame] = useState<Frame>({ x: 0, y: 0, width: 50, height: 50, rotation: 0 });
+    const [guides, setGuides] = useState<Guide[]>([]);
+    return (
+      <Profiler id="app" onRender={commits}>
+        <Transformer
+          data-testid="once"
+          data-guides={guides.length}
+          frame={frame}
+          onChange={setFrame}
+          onGuidesChange={setGuides}
+          snap={snapToFrames([{ x: 100, y: 0, width: 50, height: 50, rotation: 0 }])}
+        />
+      </Profiler>
+    );
+  }
+  render(<App />);
+  const element = screen.getByTestId('once');
+  const at = (clientX: number) => ({ pointerId: 1, button: 0, clientX, clientY: 0 });
+  fireEvent.pointerDown(element, at(0));
+  fireEvent.pointerMove(element, at(20));
+  await nextFrame();
+  commits.mockClear();
+  fireEvent.pointerMove(element, at(98));
+  await nextFrame();
+  expect(element.dataset.guides).not.toBe('0');
+  expect(commits).toHaveBeenCalledOnce();
+});
+
+it('leaves what it contains usable while it is disabled', () => {
+  const { container } = render(
+    <Standalone disabled>
+      <button>open</button>
+    </Standalone>
+  );
+  const { root, handles } = parts(container);
+  expect(root.style.pointerEvents).toBe('');
+  expect(handles).toHaveLength(0);
 });

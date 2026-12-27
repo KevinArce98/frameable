@@ -41,6 +41,10 @@ describe('snapToRotation', () => {
   const turned = (rotation: number): Frame => ({ ...base, rotation });
   const snap = snapToRotation([turned(12), 45]);
 
+  it('has nothing to snap to without references', () => {
+    expect(snapToRotation([], { threshold: Infinity })(turned(10), rotating)).toBeNull();
+  });
+
   it.each([
     [10, 12],
     [14.9, 12],

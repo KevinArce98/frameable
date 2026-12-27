@@ -1,10 +1,8 @@
 export type * from './types';
+export type * from './transaction';
 export {
   HANDLES,
-  HANDLE_DIRECTION,
   center,
-  rotatePoint,
-  rotateVector,
   normalizeAngle,
   localToSurface,
   surfaceToLocal,
@@ -12,21 +10,14 @@ export {
   corners,
   aabb,
   pointerAngle,
-  framesEqual,
   frameDelta,
   handleCursor,
   mirroredHandle,
   type HandleCursor,
+  type Quad,
 } from './geometry';
 export {
-  identity,
   multiply,
-  invert,
-  apply,
-  applyToVector,
-  translation,
-  scaling,
-  rotationMatrix,
   fromViewport,
   surfaceToScreen,
   screenToSurface,
@@ -52,10 +43,13 @@ export {
   warpedBounds,
   warpedCorners,
   type Corner,
-  type Quad,
   type Warp,
 } from './warp';
-export { applyBounds, satisfiesConstraints } from './constraints';
+export { applyBounds } from './constraints';
+export { avoidFrames, type AvoidOptions } from './obstacles';
+export { toChildSpace, toParentSpace } from './spaces';
+export { constrain } from './constrain';
+export { containsPoint, hitTest, type HitTestOptions } from './hit';
 export {
   runSnappers,
   snapToGrid,
@@ -65,12 +59,14 @@ export {
   snapToRotation,
   type SnapToFramesOptions,
   type SnapToBoundsOptions,
+  type SnapToGridOptions,
   type SnapLine,
   type SnapToRotationOptions,
 } from './snap';
+export { snapToSizes } from './sizes';
 export { snapToSpacing } from './spacing';
 export { alignFrames, distributeFrames, type Alignment } from './align';
-export { pinch, type PointPair } from './pinch';
+export { pinch, type PinchConstraints, type PointPair } from './pinch';
 export {
   arrangeFrames,
   moveItem,
@@ -88,18 +84,25 @@ export {
   clampZoom,
   fitViewport,
   interpolateViewport,
+  revealViewport,
+  visibleFrame,
   zoomAround,
   type FitOptions,
+  type Padding,
+  type RevealOptions,
   type ZoomLimits,
 } from './viewport';
-export { groupBounds, applyToGroup, groupScaleIsExact, sharedRotation } from './group';
+export {
+  groupBounds,
+  applyToGroup,
+  groupScaleIsExact,
+  groupSizeLimits,
+  type SizeLimits,
+} from './group';
 export {
   marqueeFrame,
-  framesIntersect,
-  frameContains,
   selectInMarquee,
   combineSelection,
-  toggleSelection,
   type SelectionMode,
   type SelectionModifiers,
 } from './selection';

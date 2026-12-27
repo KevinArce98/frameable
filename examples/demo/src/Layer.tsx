@@ -1,20 +1,14 @@
-import { HANDLES, handleCursor } from 'frameable-core';
-import type { Constraints, Frame, Guide, Snapper, Transaction } from 'frameable-core';
-import { toFlipTransform, toWarpedStyle, useFrame } from 'frameable';
-import type {
-  PinchController,
-  SelectionItemProps,
-  UseFrameResult,
-  UseGroupResult,
-} from 'frameable';
+import type { Constraints, Frame, Snapper, Transaction } from 'frameable-core';
+import { Transformer, toFlipTransform, toStyle, toWarpedStyle, useFrame } from 'frameable';
+import type { SelectionItemProps, UseFrameResult, UseGroupResult } from 'frameable';
 import { useCallback, useEffect } from 'react';
 import type { FocusEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { formatMeasurement } from './format';
 import { ImageIcon } from './icons';
 import type { Item } from './items';
 
-export type LayerActivity = PinchController &
-  Pick<UseFrameResult, 'transform'> & { guides: Guide[] };
+export type LayerActivity = Pick<UseFrameResult, 'guides' | 'transaction' | 'transform'>;
 
 function LayerContent({ item }: { item: Item }) {
   const style = { transform: toFlipTransform(item.frame) };
@@ -53,7 +47,10 @@ function LayerContent({ item }: { item: Item }) {
 export function Layer({
   item,
   selected,
+  matched,
   showHandles,
+  overlay,
+  zoom,
   itemProps,
   group,
   pinch,
@@ -67,7 +64,10 @@ export function Layer({
 }: {
   item: Item;
   selected: boolean;
+  matched: boolean;
   showHandles: boolean;
+  overlay: Element | null;
+  zoom: number;
   itemProps: SelectionItemProps;
   group: UseGroupResult | null;
   pinch: Transaction | null;
@@ -91,10 +91,10 @@ export function Layer({
     label: item.name,
   });
 
-  const { cancel, transaction, guides, transform } = own;
+  const { transaction, guides, transform } = own;
   useEffect(
-    () => onActivity(item.id, { cancel, transaction, guides, transform }),
-    [item.id, cancel, transaction, guides, transform, onActivity]
+    () => onActivity(item.id, { transaction, guides, transform }),
+    [item.id, transaction, guides, transform, onActivity]
   );
 
   const drag = (group ?? own).getDragProps();
@@ -116,30 +116,32 @@ export function Layer({
     <div
       className={`layer layer--${item.kind}`}
       data-selected={selected}
+      data-matched={matched}
       data-active={live !== null}
       {...drag}
       {...(keyboard ?? ownKeyboard)}
       {...itemProps}
+      tabIndex={showHandles ? -1 : 0}
       style={{ ...toWarpedStyle(item.frame, item.warp), ...drag.style }}
     >
       <LayerContent item={item} />
-      {showHandles &&
-        HANDLES.map(handle => {
-          const props = own.getHandleProps(handle);
-          const cursor = handleCursor(handle, item.frame.rotation);
-          return (
-            <span key={handle} className="handle" {...props} style={{ ...props.style, cursor }} />
-          );
-        })}
-      {showHandles && <span className="rotate" {...own.getRotateProps()} />}
-      {badge && (
-        <span
-          className="badge"
-          style={{ transform: `translateX(-50%) rotate(${-item.frame.rotation}deg)` }}
-        >
-          {badge}
-        </span>
-      )}
+      {overlay &&
+        createPortal(
+          <>
+            {showHandles && <Transformer controller={own} draggable={false} zoom={zoom} />}
+            {badge && (
+              <div style={{ ...toStyle(item.frame), pointerEvents: 'none' }}>
+                <span
+                  className="badge"
+                  style={{ transform: `translateX(-50%) rotate(${-item.frame.rotation}deg)` }}
+                >
+                  {badge}
+                </span>
+              </div>
+            )}
+          </>,
+          overlay
+        )}
     </div>
   );
 }

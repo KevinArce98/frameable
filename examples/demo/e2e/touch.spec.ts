@@ -1,53 +1,16 @@
-import type { CDPSession } from '@playwright/test';
 import type { Point } from 'frameable-core';
 import { LAYERS, test as base, expect, shifted } from './editor';
-
-const STEPS = 6;
-
-class Fingers {
-  private points: Point[] = [];
-
-  constructor(private readonly session: CDPSession) {}
-
-  private send(type: 'touchStart' | 'touchMove' | 'touchEnd') {
-    const touchPoints = this.points.map((point, id) => ({ ...point, id }));
-    return this.session.send('Input.dispatchTouchEvent', { type, touchPoints });
-  }
-
-  async press(...points: Point[]) {
-    for (const point of points) {
-      this.points.push(point);
-      await this.send('touchStart');
-    }
-  }
-
-  async glideTo(...targets: Point[]) {
-    const from = this.points;
-    for (let step = 1; step <= STEPS; step += 1) {
-      this.points = from.map((point, index) => {
-        const target = targets[index] ?? point;
-        return shifted(
-          point,
-          ((target.x - point.x) * step) / STEPS,
-          ((target.y - point.y) * step) / STEPS
-        );
-      });
-      await this.send('touchMove');
-    }
-  }
-
-  async lift() {
-    this.points = [];
-    await this.send('touchEnd');
-  }
-}
+import { Fingers } from './fingers';
 
 const test = base.extend<{ fingers: Fingers }>({
   hasTouch: true,
-  fingers: async ({ page }, provide) => {
-    await provide(new Fingers(await page.context().newCDPSession(page)));
+  fingers: async ({ page, context }, provide) => {
+    await provide(await Fingers.on(page, context));
   },
 });
+
+const TURN_THRESHOLD = 8;
+const turnedBy = (degrees: number) => ((degrees - TURN_THRESHOLD) * 180) / (180 - TURN_THRESHOLD);
 
 const around = (middle: Point, radius: number, degrees = 0): [Point, Point] => {
   const angle = (degrees * Math.PI) / 180;
@@ -63,10 +26,25 @@ test('a pinch scales and rotates the selected layer', async ({ editor, fingers }
   await expect.poll(async () => (await editor.frame('card')).width).toBeCloseTo(390, 0);
   await fingers.glideTo(...around(middle, 90, 45));
   await fingers.glideTo(...around(middle, 90, 90));
-  await expect.poll(async () => (await editor.frame('card')).rotation).toBeCloseTo(90, 0);
+  await expect.poll(async () => (await editor.frame('card')).rotation).toBeCloseTo(turnedBy(90), 0);
   await fingers.lift();
   await expect(editor.active).toHaveCount(0);
   await expect(editor.log.first()).toContainText('pinchend');
+});
+
+test('a pinch snaps to other layers and is one step of undo', async ({ editor, fingers }) => {
+  await editor.turnOn('Snap to layers');
+  const before = await editor.frame('card');
+  const middle = shifted(await editor.centerOf(editor.layer('card')), 0, 25);
+  await fingers.press(...around(middle, 60));
+  await fingers.glideTo(...around(shifted(middle, -46, 0), 60));
+  await expect.poll(async () => (await editor.frame('card')).x).toBeCloseTo(48, 1);
+  await expect(editor.guides).not.toHaveCount(0);
+  await fingers.lift();
+  await expect(editor.guides).toHaveCount(0);
+  await editor.button('Undo').click();
+  await expect.poll(() => editor.frame('card')).toEqual(before);
+  await expect(editor.button('Undo')).toBeDisabled();
 });
 
 test('Escape cancels a pinch', async ({ editor, fingers, page }) => {
@@ -121,7 +99,7 @@ test('a pinch scales and rotates a whole group', async ({ editor, fingers }) => 
   await fingers.glideTo(...around(middle, 48, 30));
   await expect
     .poll(() => change(async id => (await editor.frame(id)).rotation - before[id].rotation))
-    .toEqual([30, 30, 30]);
+    .toEqual([30, 30, 30].map(turn => Math.round(turnedBy(turn) * 10) / 10));
   await fingers.lift();
   await editor.expectSelection(...LAYERS);
 });
@@ -148,6 +126,29 @@ test('one finger draws a marquee and a tap clears it', async ({ editor, fingers 
   await fingers.press({ x: 1150, y: 700 });
   await fingers.lift();
   await editor.expectSelection();
+});
+
+test('one finger pans with the hand tool, zooms with a second one and goes on', async ({
+  editor,
+  fingers,
+}) => {
+  await editor.button('Hand tool').click();
+  const before = await editor.frames();
+  const from = await editor.centerOf(editor.layer('image'));
+  await fingers.press(from);
+  await fingers.glideTo(shifted(from, 60, 30));
+  await expect.poll(() => editor.viewport()).toEqual({ zoom: 1, pan: { x: 60, y: 30 } });
+  await fingers.press(shifted(from, 160, 30));
+  await fingers.glideTo(shifted(from, 60, 30), shifted(from, 260, 30));
+  await expect.poll(async () => (await editor.viewport()).zoom).toBeCloseTo(2, 1);
+  const { zoom, pan } = await editor.viewport();
+  await fingers.liftLast();
+  await fingers.glideTo(shifted(from, 100, 50));
+  await expect.poll(async () => Math.round((await editor.viewport()).pan.x - pan.x)).toBe(40);
+  expect((await editor.viewport()).zoom).toBe(zoom);
+  await fingers.lift();
+  expect(await editor.frames()).toEqual(before);
+  await editor.expectSelection('card');
 });
 
 test('two fingers pan and zoom the canvas when nothing is selected', async ({
@@ -183,9 +184,9 @@ test('a second finger turns a marquee into a zoom and keeps the selection empty'
   await fingers.glideTo({ x: 700, y: 400 });
   await expect(editor.page.locator('.marquee')).toBeVisible();
   await fingers.press({ x: 800, y: 400 });
+  await fingers.glideTo({ x: 700, y: 400 }, { x: 900, y: 400 });
   await expect(editor.page.locator('.marquee')).toHaveCount(0);
   await editor.expectSelection();
-  await fingers.glideTo({ x: 700, y: 400 }, { x: 900, y: 400 });
   await expect.poll(async () => (await editor.viewport()).zoom).toBeCloseTo(2, 1);
   await fingers.lift();
   await editor.expectSelection();
@@ -199,7 +200,7 @@ test('a second finger turns the drag of a sortable card into a zoom', async ({
   await editor.click({ x: 1150, y: 700 });
   await editor.expectSelection();
   const { zoom } = await editor.viewport();
-  const card = editor.page.getByRole('group', { name: 'Write docs', exact: true });
+  const card = editor.page.getByRole('listitem', { name: 'Write docs', exact: true });
   const from = await editor.centerOf(card);
   await fingers.press(from);
   await fingers.glideTo(shifted(from, 0, 60));
@@ -212,28 +213,18 @@ test('a second finger turns the drag of a sortable card into a zoom', async ({
   await expect(editor.log).toHaveCount(2);
 });
 
-test('a second finger turns the drag of a sortable card into a pinch of the selected layer', async ({
+test('two fingers far from the selected layer zoom the canvas and leave the layer alone', async ({
   editor,
   fingers,
 }) => {
-  await editor.turnOn('Sortable board');
-  await editor.click(await editor.centerOf(editor.layer('image')));
-  await editor.expectSelection('image');
-  const { width } = await editor.frame('image');
-  const card = editor.page.getByRole('group', { name: 'Write docs', exact: true });
-  const from = await editor.centerOf(card);
-  await fingers.press(from);
-  await fingers.glideTo(shifted(from, 0, 60));
-  await expect(card).toHaveAttribute('data-frameable-sorting');
-  await fingers.press(shifted(from, 100, 60));
-  await expect(card).not.toHaveAttribute('data-frameable-sorting');
-  await expect(editor.log.nth(0)).toContainText(/pinch\s*start/);
-  await expect(editor.log.nth(1)).toContainText(/sort\s*cancel/);
-  await fingers.glideTo(shifted(from, 0, 60), shifted(from, 200, 60));
-  await expect.poll(async () => (await editor.frame('image')).width / width).toBeCloseTo(2, 1);
+  const before = await editor.frame('card');
+  const middle = { x: 1100, y: 600 };
+  await fingers.press(...around(middle, 50));
+  await fingers.glideTo(...around(middle, 100));
+  await expect.poll(async () => (await editor.viewport()).zoom).toBeCloseTo(2, 1);
   await fingers.lift();
-  await expect(editor.log.first()).toContainText(/pinch\s*end/);
-  await expect.poll(() => editor.centerOf(card)).toEqual(from);
+  expect(await editor.frame('card')).toEqual(before);
+  await editor.expectSelection('card');
 });
 
 test('a second finger turns a slant into a pinch without a jump', async ({ editor, fingers }) => {
@@ -264,10 +255,10 @@ test('a second finger turns the drag of a corner into a pinch', async ({ editor,
   await fingers.glideTo(shifted(from, 40, 20));
   await expect.poll(() => editor.centerOf(corner)).toEqual(shifted(from, 40, 20));
   await fingers.press(shifted(from, 140, 20));
-  await expect(editor.log.nth(0)).toContainText(/pinch\s*start/);
-  await expect(editor.log.nth(1)).toContainText(/warp\s*cancel/);
+  await expect(editor.log.nth(0)).toContainText(/warp\s*cancel/);
   await expect.poll(() => editor.centerOf(corner)).toEqual(from);
   await fingers.glideTo(shifted(from, 40, 20), shifted(from, 190, 20));
+  await expect(editor.log.nth(0)).toContainText(/pinch\s*start/);
   await expect.poll(async () => (await editor.frame('card')).width / width).toBeCloseTo(1.5, 1);
   await fingers.lift();
   await expect(editor.log).toHaveCount(4);

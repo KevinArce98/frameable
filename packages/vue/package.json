@@ -20,19 +20,23 @@
         "default": "./dist/index.cjs"
       }
     },
-    "./transformer.css": "./dist/transformer.css"
+    "./transformer.css": {
+      "types": "./dist/transformer.css.d.ts",
+      "default": "./dist/transformer.css"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "README.md"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && cp ../react/src/transformer.css.d.ts dist/",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "frameable-core": "workspace:^"
+    "frameable-core": "workspace:*"
   },
   "peerDependencies": {
     "vue": ">=3.3"
@@ -68,9 +72,6 @@
   "author": "Kevin Arias",
   "bugs": {
     "url": "https://github.com/KevinArce98/frameable/issues"
-  },
-  "engines": {
-    "node": "^20.19.0 || ^22.13.0 || >=24"
   },
   "publishConfig": {
     "access": "public"

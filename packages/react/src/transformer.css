@@ -2,6 +2,13 @@
   --frameable-zoom: 1;
   --frameable-size: calc(var(--frameable-handle-size, 10px) / var(--frameable-zoom));
   --frameable-line: calc(1px / var(--frameable-zoom));
+  --frameable-hit: calc(
+    max(
+        var(--frameable-handle-size, 10px),
+        min(var(--frameable-hit-size, 24px), var(--frameable-room, 24px))
+      ) /
+      var(--frameable-zoom)
+  );
   box-sizing: border-box;
   outline: var(--frameable-line) solid var(--frameable-color, #3b82f6);
   outline-offset: calc(var(--frameable-line) * -1);
@@ -21,6 +28,13 @@
   background: #fff;
   border: var(--frameable-line) solid var(--frameable-color, #3b82f6);
   border-radius: calc(2px / var(--frameable-zoom));
+}
+
+.frameable-handle::before,
+.frameable-rotate::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--frameable-size) - var(--frameable-hit)) / 2 - var(--frameable-line));
 }
 
 .frameable-handle--n {
@@ -66,32 +80,32 @@
 
 .frameable-skew {
   position: absolute;
-  inset: calc(var(--frameable-size) / -2);
+  inset: calc(var(--frameable-hit) / -2);
 }
 .frameable-skew--n {
   bottom: auto;
-  height: var(--frameable-size);
+  height: calc((var(--frameable-hit) + var(--frameable-size)) / 2);
   cursor: ew-resize;
 }
 .frameable-skew--s {
   top: auto;
-  height: var(--frameable-size);
+  height: calc((var(--frameable-hit) + var(--frameable-size)) / 2);
   cursor: ew-resize;
 }
 .frameable-skew--e {
   left: auto;
-  width: var(--frameable-size);
+  width: calc((var(--frameable-hit) + var(--frameable-size)) / 2);
   cursor: ns-resize;
 }
 .frameable-skew--w {
   right: auto;
-  width: var(--frameable-size);
+  width: calc((var(--frameable-hit) + var(--frameable-size)) / 2);
   cursor: ns-resize;
 }
 
 .frameable-rotate {
   position: absolute;
-  top: calc(-28px / var(--frameable-zoom));
+  top: calc(-34px / var(--frameable-zoom));
   left: 50%;
   box-sizing: border-box;
   width: var(--frameable-size);
@@ -105,4 +119,18 @@
 
 .frameable-guide {
   background: var(--frameable-guide-color, #f43f5e);
+}
+
+@media (forced-colors: active) {
+  .frameable-transformer,
+  .frameable-handle,
+  .frameable-rotate {
+    outline-color: Highlight;
+    border-color: Highlight;
+  }
+
+  .frameable-guide {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
 }

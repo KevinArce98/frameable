@@ -5,29 +5,24 @@ on:
     branches: [develop]
   pull_request:
     branches: [main, develop]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
+  quality:
     runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        node-version: [22.x, 24.x, 26.x]
+    timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v7
-        with:
-          node-version: ${{ matrix.node-version }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
 
       - name: Lint
         run: pnpm run lint
@@ -38,14 +33,60 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
+      - name: Coverage
+        run: pnpm run coverage
+
+      - name: Verify the examples of the documents
+        run: pnpm run verify:docs
+
       - name: Build
         run: pnpm run build
+
+      - name: Verify the bundle sizes
+        run: pnpm run verify:size
+
+      - name: Verify the brand images
+        run: pnpm run verify:brand
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      matrix:
+        node-version: [22.x, 24.x, 26.x]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ matrix.node-version }}
 
       - name: Test
         run: pnpm run test:run
 
+      - name: Build
+        run: pnpm run build
+
+      - name: Verify the built packages
+        run: pnpm run verify:dist
+
+  compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+
+      - name: Test with React 18.0 and Vue 3.3
+        run: pnpm run test:compat
+
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     strategy:
       fail-fast: false
@@ -53,29 +94,19 @@ jobs:
         browser: [chromium, firefox, webkit]
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24.x'
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
 
       - name: Install ${{ matrix.browser }}
         run: pnpm --filter demo exec playwright install --with-deps ${{ matrix.browser }}
 
       - name: Test the demo in ${{ matrix.browser }}
-        run: pnpm test:e2e --project=${{ matrix.browser }}
+        run: pnpm test:e2e --project='*${{ matrix.browser }}'
 
       - name: Upload report
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-${{ matrix.browser }}
           path: examples/demo/playwright-report/

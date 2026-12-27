@@ -9,8 +9,10 @@ import {
   AlignMiddleIcon,
   AlignRightIcon,
   AlignTopIcon,
+  BringToFrontIcon,
   DistributeHorizontalIcon,
   DistributeVerticalIcon,
+  SendToBackIcon,
 } from './icons';
 
 export type Axis = 'x' | 'y';
@@ -147,6 +149,31 @@ export function ArrangeButtons({
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+export function OrderButtons({ onMove }: { onMove: (end: 'front' | 'back') => void }) {
+  return (
+    <div className="arrange__group" role="group" aria-label="Order">
+      <button
+        type="button"
+        className="btn btn--icon"
+        aria-label="Bring to front"
+        title="Bring to front"
+        onClick={() => onMove('front')}
+      >
+        <BringToFrontIcon />
+      </button>
+      <button
+        type="button"
+        className="btn btn--icon"
+        aria-label="Send to back"
+        title="Send to back"
+        onClick={() => onMove('back')}
+      >
+        <SendToBackIcon />
+      </button>
     </div>
   );
 }

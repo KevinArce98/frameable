@@ -1,7 +1,8 @@
+import { DEG } from './numeric';
 import { isSkewed, shearVector, unshearVector } from './shear';
 import type { Axis, Frame, Handle, Point } from './types';
 
-export const DEG = Math.PI / 180;
+export type Quad = [Point, Point, Point, Point];
 
 export const HANDLES: readonly Handle[] = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
 
@@ -110,7 +111,7 @@ export function mirroredHandle(handle: Handle, from: Frame, to: Frame): Handle {
   return isMirrored(from, to, 'y') ? OPPOSITE_Y[acrossX] : acrossX;
 }
 
-export function corners(frame: Frame): [Point, Point, Point, Point] {
+export function corners(frame: Frame): Quad {
   return [
     handlePosition(frame, 'nw'),
     handlePosition(frame, 'ne'),
@@ -119,25 +120,29 @@ export function corners(frame: Frame): [Point, Point, Point, Point] {
   ];
 }
 
+export function boundsOfPoints(points: readonly Point[]): Frame {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const { x, y } of points) {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY, rotation: 0 };
+}
+
 export function aabb(frame: Frame): Frame {
   if (frame.rotation === 0 && !isSkewed(frame)) return { ...frame };
-  const points = corners(frame);
-  const xs = points.map(p => p.x);
-  const ys = points.map(p => p.y);
-  const minX = Math.min(...xs);
-  const minY = Math.min(...ys);
-  return {
-    x: minX,
-    y: minY,
-    width: Math.max(...xs) - minX,
-    height: Math.max(...ys) - minY,
-    rotation: 0,
-  };
+  return boundsOfPoints(corners(frame));
 }
 
 export function fitsInside(frame: Frame, bounds: Frame): boolean {
   const box = aabb({ ...frame, x: 0, y: 0 });
-  return box.width <= bounds.width + 1e-9 && box.height <= bounds.height + 1e-9;
+  const area = aabb(bounds);
+  return box.width <= area.width + 1e-9 && box.height <= area.height + 1e-9;
 }
 
 export function pointerAngle(origin: Point, point: Point): number {

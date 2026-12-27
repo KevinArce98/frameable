@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  combineSelection,
-  frameContains,
-  framesIntersect,
-  marqueeFrame,
-  selectInMarquee,
-  toggleSelection,
-} from '../src';
+import { combineSelection, marqueeFrame, selectInMarquee } from '../src';
+import { frameContains, framesIntersect, toggleSelection } from '../src/selection';
 import type { Frame } from '../src';
 
 const box: Frame = { x: 100, y: 100, width: 100, height: 100, rotation: 0 };
@@ -93,5 +87,35 @@ describe('toggleSelection', () => {
   it('adds and removes an id', () => {
     expect(toggleSelection(['a'], 'b')).toEqual(['a', 'b']);
     expect(toggleSelection(['a', 'b'], 'a')).toEqual(['b']);
+  });
+});
+
+describe('frames without an area', () => {
+  const at = (x: number, y: number, width: number, height: number, rotation = 0): Frame => ({
+    x,
+    y,
+    width,
+    height,
+    rotation,
+  });
+  const point = at(100, 0, 0, 0);
+
+  it.each([
+    [at(100, 400, 0, 50), false],
+    [at(100, -20, 0, 50), true],
+    [at(100, 0, 0, 0), true],
+    [at(101, 0, 0, 0), false],
+    [at(0, 400, 100, 0, 45), false],
+  ])('a point meets %o: %s', (frame, meets) => {
+    expect(framesIntersect(point, frame)).toBe(meets);
+    expect(framesIntersect(frame, point)).toBe(meets);
+    expect(selectInMarquee([frame], point, item => item)).toHaveLength(meets ? 1 : 0);
+  });
+
+  it('two lines meet only where they cross', () => {
+    const line = at(0, 0, 100, 0);
+    expect(framesIntersect(line, at(200, 0, 100, 0))).toBe(false);
+    expect(framesIntersect(line, at(50, 0, 100, 0))).toBe(true);
+    expect(framesIntersect(line, at(50, -10, 0, 20))).toBe(true);
   });
 });

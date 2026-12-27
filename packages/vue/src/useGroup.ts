@@ -1,25 +1,25 @@
-import type { Constraints, Frame, Transaction } from 'frameable-core';
+import type { Constraints, Frame, SizeLimits, Transaction } from 'frameable-core';
 import {
   EMPTY_FRAME,
   IDLE_GROUP,
   boundsOfMembers,
+  constraintsOfGroup,
   createGroupController,
   groupMembers,
   groupRotation,
   memberIds,
-  needsLockedRatio,
-  withLockedRatio,
 } from 'frameable-interactions';
 import type {
   GroupTransaction,
   GroupUpdate,
   IdOption,
+  OptionalId,
   NonUniformScale,
   Rearrange,
 } from 'frameable-interactions';
 import { computed, shallowRef, toValue, watch } from 'vue';
 import type { ComputedRef, MaybeRefOrGetter } from 'vue';
-import { useFrame } from './useFrame';
+import { useInterruptibleFrame } from './useFrame';
 import type { FrameController, UseFrameOptions } from './useFrame';
 import type { PinchController } from './usePinch';
 
@@ -29,6 +29,7 @@ type GroupOptionsBase<T> = Omit<
 > & {
   items: MaybeRefOrGetter<readonly T[]>;
   getFrame: (item: T) => Frame;
+  memberConstraints?: MaybeRefOrGetter<SizeLimits | undefined>;
   nonUniformScale?: MaybeRefOrGetter<NonUniformScale | undefined>;
   onChange: (updates: GroupUpdate[]) => void;
   onTransaction?: ((transaction: GroupTransaction) => void) | undefined;
@@ -52,8 +53,15 @@ export type UseGroupResult = FrameController & {
   getPinchOptions: () => GroupPinchOptions;
 };
 
-export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
-  const { getFrame, getId }: GroupOptionsBase<T> & { getId?: (item: T) => string } = options;
+export function useGroup<T extends { id: string }>(
+  options: GroupOptionsBase<T> & OptionalId<T>
+): UseGroupResult;
+export function useGroup<T>(
+  options: GroupOptionsBase<T> & { getId: (item: T) => string }
+): UseGroupResult;
+export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult;
+export function useGroup<T>(options: GroupOptionsBase<T> & OptionalId<T>): UseGroupResult {
+  const { getFrame, getId } = options;
   const members = computed(() =>
     groupMembers(toValue(options.items), item => ({ ...getFrame(item) }), getId)
   );
@@ -76,40 +84,47 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
     },
   });
 
-  const lockRatio = computed(() =>
-    needsLockedRatio(members.value, bounds.value, toValue(options.nonUniformScale))
-  );
   const constraints = computed(() => {
-    const ownConstraints = toValue(options.constraints);
-    return lockRatio.value ? withLockedRatio(ownConstraints) : ownConstraints;
+    const { from } = state.value;
+    return constraintsOfGroup(from?.members ?? members.value, from?.group ?? frame.value, {
+      constraints: toValue(options.constraints),
+      memberConstraints: toValue(options.memberConstraints),
+      nonUniformScale: toValue(options.nonUniformScale),
+    });
   });
 
   const requiredFrame = computed(() => frame.value ?? EMPTY_FRAME);
   const disabled = computed(() => Boolean(toValue(options.disabled)) || frame.value === null);
   const ids = computed(() => memberIds(members.value));
   let transformedIds = '';
-  const result = useFrame({
-    ...options,
-    constraints,
-    frame: requiredFrame,
-    disabled,
-    onChange: own.change,
-    onTransaction: transaction => {
-      if (transaction.phase === 'start') transformedIds = ids.value;
-      own.transact(transaction);
+  const rememberIds = () => {
+    transformedIds = ids.value;
+  };
+  const { result, interrupt } = useInterruptibleFrame(
+    {
+      ...options,
+      constraints: () => constraints.value.drag,
+      frame: requiredFrame,
+      disabled,
+      onChange: own.change,
+      onTransaction: transaction => {
+        if (transaction.phase === 'start') rememberIds();
+        own.transact(transaction);
+      },
+      onDuplicate: options.onDuplicate && own.duplicate,
     },
-    onDuplicate: options.onDuplicate && own.duplicate,
-  });
+    rememberIds
+  );
   const { cancel, transaction } = result;
   watch(ids, currentIds => {
-    if (currentIds !== transformedIds) cancel();
+    if (currentIds !== transformedIds) interrupt();
   });
 
   const pinchOptions: GroupPinchOptions = {
     frame: requiredFrame,
     onChange: pinch.change,
     onTransaction: pinch.transact,
-    ...(options.constraints === undefined ? {} : { constraints: options.constraints }),
+    constraints: () => constraints.value.pinch,
     disabled: computed(() => {
       const { pinchedIds } = state.value;
       return disabled.value || (pinchedIds !== null && pinchedIds !== ids.value);

@@ -4,21 +4,26 @@ import { IDLE_DRAW, createDrawController } from 'frameable-interactions';
 import type { DrawConstraints, SurfaceHandle } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, PointerEvent, RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { useSurface } from './Surface';
-import { compose } from './compose';
 import { useLatest } from './useLatest';
+import { mergeProps } from './mergeProps';
+import type { MergedProps, NoProps, UserProps } from './mergeProps';
 
 export type { DrawConstraints } from 'frameable-interactions';
 
 export type UseDrawOptions = {
   onDraw: (frame: Frame) => void;
-  constraints?: DrawConstraints;
-  snap?: Snapper | Snapper[];
-  snapThreshold?: number;
-  dragThreshold?: number;
-  modifiers?: boolean;
-  disabled?: boolean;
-  surface?: RefObject<SurfaceHandle | null>;
+  constraints?: DrawConstraints | undefined;
+  defaultSize?: { width: number; height: number } | undefined;
+  sizeThreshold?: number | undefined;
+  snap?: Snapper | readonly Snapper[] | undefined;
+  snapThreshold?: number | undefined;
+  dragThreshold?: number | undefined;
+  modifiers?: boolean | undefined;
+  disabled?: boolean | undefined;
+  interactiveSelector?: string | false | undefined;
+  surface?: RefObject<SurfaceHandle | null> | undefined;
 };
 
 export type DrawProps = {
@@ -30,23 +35,25 @@ export type DrawProps = {
 };
 
 export type UseDrawResult = {
+  isActive: boolean;
   frame: Frame | null;
   guides: Guide[];
   cancel: () => void;
-  getDrawProps: <P extends Partial<DrawProps>>(
-    userProps?: P
-  ) => Omit<P, keyof DrawProps> & DrawProps;
+  getDrawProps: <P extends object = NoProps>(
+    userProps?: P & UserProps
+  ) => MergedProps<P, DrawProps>;
 };
 
 export function useDraw(options: UseDrawOptions): UseDrawResult {
   const contextSurface = useSurface();
   const latest = useLatest(options);
-  const [{ frame, guides }, setState] = useState(IDLE_DRAW);
+  const [{ isActive, frame, guides }, setState] = useState(IDLE_DRAW);
   const [controller] = useState(() =>
     createDrawController({
       options: () => latest.current,
       surface: () => latest.current.surface?.current ?? contextSurface,
       setState,
+      batch: flushSync,
     })
   );
   const { cancel } = controller;
@@ -55,23 +62,19 @@ export function useDraw(options: UseDrawOptions): UseDrawResult {
   useEffect(() => cancel, [disabled, cancel]);
 
   const getDrawProps = useCallback(
-    <P extends Partial<DrawProps>>(userProps?: P) => {
-      const { onPointerDownCapture, onPointerMove, onPointerUp, onPointerCancel, style, ...rest } =
-        (userProps ?? {}) as Partial<DrawProps>;
-      return {
-        ...rest,
-        onPointerDownCapture: compose(onPointerDownCapture, controller.pointerDownCapture),
-        onPointerMove: compose(onPointerMove, controller.pointerMove),
-        onPointerUp: compose(onPointerUp, controller.pointerUp),
-        onPointerCancel: compose(onPointerCancel, controller.pointerCancel),
-        style: { ...style, touchAction: 'none' },
-      } as Omit<P, keyof DrawProps> & DrawProps;
-    },
+    <P extends object = NoProps>(userProps?: P & UserProps) =>
+      mergeProps<P, DrawProps>(userProps, {
+        onPointerDownCapture: controller.pointerDownCapture,
+        onPointerMove: controller.pointerMove,
+        onPointerUp: controller.pointerUp,
+        onPointerCancel: controller.pointerCancel,
+        style: { touchAction: 'none' },
+      }),
     [controller]
   );
 
   return useMemo(
-    () => ({ frame, guides, cancel, getDrawProps }),
-    [frame, guides, cancel, getDrawProps]
+    () => ({ isActive, frame, guides, cancel, getDrawProps }),
+    [isActive, frame, guides, cancel, getDrawProps]
   );
 }

@@ -1,9 +1,15 @@
 import type { Frame, SelectionMode, Viewport } from 'frameable-core';
-import { createSelectionController } from 'frameable-interactions';
-import type { IdOption, SelectionTransaction } from 'frameable-interactions';
+import { createSelectionController, idOf } from 'frameable-interactions';
+import type {
+  IdOption,
+  OptionalId,
+  SelectionTransaction,
+  SelectionOptions,
+} from 'frameable-interactions';
 import { computed, shallowRef, toValue } from 'vue';
 import type { CSSProperties, ComputedRef, MaybeRefOrGetter } from 'vue';
-import { afterViewportChange, cancelWhenInterrupted } from './lifecycle';
+import type { Complete } from './complete';
+import { afterViewportChange, whenInterrupted } from './lifecycle';
 import { useSurfaceGetter } from './useSurface';
 import type { SurfaceOption } from './useSurface';
 
@@ -14,11 +20,13 @@ type SelectionOptionsBase<T> = {
   onTransaction?: ((transaction: SelectionTransaction) => void) | undefined;
   getFrame: (item: T) => Frame;
   mode?: MaybeRefOrGetter<SelectionMode | undefined>;
+  additive?: MaybeRefOrGetter<boolean | undefined>;
   disabled?: MaybeRefOrGetter<boolean | undefined>;
   dragThreshold?: MaybeRefOrGetter<number | undefined>;
   interactiveSelector?: MaybeRefOrGetter<string | false | undefined>;
   surface?: SurfaceOption;
   viewport?: MaybeRefOrGetter<Viewport | undefined>;
+  selectedDescription?: MaybeRefOrGetter<string | undefined>;
 };
 
 export type UseSelectionOptions<T> = SelectionOptionsBase<T> & IdOption<T>;
@@ -39,9 +47,10 @@ export type SelectionItemProps = {
   onPointerdownCapture: (event: PointerEvent) => void;
   'data-frameable-item': string;
   'data-frameable-selected'?: '';
+  'aria-description'?: string;
 };
 
-export type UseSelectionResult = {
+export type UseSelectionResult<T> = {
   selected: ComputedRef<readonly string[]>;
   marquee: ComputedRef<Frame | null>;
   isSelected: (id: string) => boolean;
@@ -49,17 +58,26 @@ export type UseSelectionResult = {
   clear: () => void;
   cancel: () => void;
   getSurfaceProps: () => SelectionSurfaceProps;
-  getItemProps: (id: string) => SelectionItemProps;
+  getItemProps: (item: T) => SelectionItemProps;
 };
 
-export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionResult {
-  const { getFrame, getId }: SelectionOptionsBase<T> & { getId?: (item: T) => string } = options;
+export function useSelection<T extends { id: string }>(
+  options: SelectionOptionsBase<T> & OptionalId<T>
+): UseSelectionResult<T>;
+export function useSelection<T>(
+  options: SelectionOptionsBase<T> & { getId: (item: T) => string }
+): UseSelectionResult<T>;
+export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionResult<T>;
+export function useSelection<T>(
+  options: SelectionOptionsBase<T> & OptionalId<T>
+): UseSelectionResult<T> {
+  const { getFrame, getId } = options;
   const selected = computed(() => [...toValue(options.selected)]);
   const selectedSet = computed(() => new Set(selected.value));
   const marquee = shallowRef<Frame | null>(null);
   const viewport = () => toValue(options.viewport);
   const controller = createSelectionController<T>({
-    options: () => ({
+    options: (): Complete<SelectionOptions<T>> => ({
       items: toValue(options.items),
       selected: selected.value,
       onChange: options.onChange,
@@ -67,6 +85,7 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
       getFrame,
       getId,
       mode: toValue(options.mode),
+      additive: toValue(options.additive),
       disabled: toValue(options.disabled),
       dragThreshold: toValue(options.dragThreshold),
       interactiveSelector: toValue(options.interactiveSelector),
@@ -79,7 +98,7 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
   });
   const { cancel, clear, selectAll } = controller;
   afterViewportChange(viewport, controller.remeasure);
-  cancelWhenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
+  whenInterrupted(() => Boolean(toValue(options.disabled)), cancel);
 
   const isSelected = (id: string) => selectedSet.value.has(id);
 
@@ -101,10 +120,18 @@ export function useSelection<T>(options: UseSelectionOptions<T>): UseSelectionRe
       style: { touchAction: 'none' },
       'data-frameable-surface': '',
     }),
-    getItemProps: id => ({
-      onPointerdownCapture: event => controller.itemPointerDownCapture(id, event),
-      'data-frameable-item': id,
-      ...(isSelected(id) ? { 'data-frameable-selected': '' } : {}),
-    }),
+    getItemProps: item => {
+      const id = idOf(item, getId);
+      return {
+        onPointerdownCapture: event => controller.itemPointerDownCapture(id, event),
+        'data-frameable-item': id,
+        ...(isSelected(id)
+          ? {
+              'data-frameable-selected': '',
+              'aria-description': toValue(options.selectedDescription) ?? 'selected',
+            }
+          : {}),
+      };
+    },
   };
 }

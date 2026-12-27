@@ -1,10 +1,8 @@
 import type { Frame } from 'frameable-core';
 import { arrangeFrames, describeSort, toStyle, useSortable } from 'frameable';
 import type { SortDirection, SortTransaction, SortableList } from 'frameable';
-import { useImperativeHandle, useMemo, useState } from 'react';
-import type { CSSProperties, Ref } from 'react';
-
-export type BoardHandle = { cancel: () => void };
+import { useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 
 type Card = { id: string; title: string };
 
@@ -16,6 +14,7 @@ const CARD = { width: 140, height: 44 };
 const GAP = 12;
 const PADDING = 12;
 const HEADER = 32;
+const MOST_PINNED = 3;
 
 export const BOARD: Frame = { x: 752, y: 48, width: 516, height: 504, rotation: 0 };
 
@@ -69,12 +68,10 @@ function framesOf({ frame, items }: BoardList, columns: number): [string, Frame]
 }
 
 export function Board({
-  ref,
   zoom,
   announce,
   onTransaction,
 }: {
-  ref: Ref<BoardHandle>;
   zoom: number;
   announce: (message: string) => void;
   onTransaction: (transaction: SortTransaction<Card>) => void;
@@ -94,10 +91,14 @@ export function Board({
   );
   const getFrame = ({ id }: Card) => frames.get(id) ?? { x: 0, y: 0, ...CARD, rotation: 0 };
 
-  const { activeId, draggedFrame, transaction, cancel, getItemProps } = useSortable<Card>({
+  const pinned = lists.find(({ id }) => id === 'pinned')?.items ?? [];
+
+  const { activeId, draggedFrame, transaction, getItemProps, getListProps } = useSortable<Card>({
     lists,
     getFrame,
     getLabel: ({ title }) => title,
+    canDrop: ({ item, to }) =>
+      to.list !== 'pinned' || pinned.filter(({ id }) => id !== item.id).length < MOST_PINNED,
     onChange: setContents,
     onTransaction: next => {
       onTransaction(next);
@@ -106,8 +107,6 @@ export function Board({
     },
   });
 
-  useImperativeHandle(ref, () => ({ cancel }), [cancel]);
-
   const stableOrder = (transaction?.initial ?? lists).flatMap(({ items }) => items);
 
   return (
@@ -115,11 +114,16 @@ export function Board({
       {lists.map(({ id, label, frame, items }) => (
         <div
           key={id}
+          {...getListProps(id)}
           className="board__list"
           data-target={transaction?.to.list === id}
           style={toStyle(frame)}
         >
-          {label} <span className="board__count">{items.length}</span>
+          {label}{' '}
+          <span className="board__count">
+            {items.length}
+            {id === 'pinned' && ` of ${MOST_PINNED}`}
+          </span>
         </div>
       ))}
       {stableOrder.map(item => {

@@ -72,8 +72,9 @@ describe('useFrame with a pointer', () => {
     const { frame, element, result, onTransaction } = setup();
     const box = element('box');
     pointer(box, 'down', 0, 0);
-    expect(result.isActive.value).toBe(true);
+    expect(result.isActive.value).toBe(false);
     pointer(box, 'move', 30, 5);
+    expect(result.isActive.value).toBe(true);
     await nextFrame();
     expect(frame.value).toEqual({ ...start, x: 40, y: 15 });
     expect(box.style.left).toBe('40px');
@@ -121,7 +122,7 @@ describe('useFrame with a pointer', () => {
     expect(onChange).not.toHaveBeenCalled();
     pointer(box, 'up', 9, 0);
     expect(frame.value).toEqual(start);
-    expect(phasesOf(onTransaction)).toEqual(['start', 'end']);
+    expect(phasesOf(onTransaction)).toEqual([]);
     dragThreshold.value = 5;
     pointer(box, 'down', 0, 0);
     pointer(box, 'up', 9, 0);
@@ -156,6 +157,7 @@ describe('useFrame with the keyboard', () => {
     key(element('box'), 'ArrowDown', { shiftKey: true });
     key(element('box'), 'ArrowRight', { altKey: true });
     key(element('box'), ']', { ctrlKey: true });
+    key(element('box'), ']', { type: 'keyup' });
     expect(frame.value).toEqual({ ...start, x: 11, y: 20, width: 101, rotation: 1 });
     expect(phasesOf(onTransaction).slice(0, 3)).toEqual(['start', 'update', 'end']);
     expect(onTransaction).toHaveBeenCalledTimes(12);
@@ -241,6 +243,17 @@ describe('useFrame interrupted', () => {
     expect(harness.onTransaction).toHaveBeenCalledTimes(3);
   });
 
+  it.each<[string, number, (harness: ReturnType<typeof setup>) => unknown]>([
+    ['cancel()', 10, ({ result }) => result.cancel()],
+    ['unmount', 11, ({ wrapper }) => wrapper.unmount()],
+  ])('leaves a held key at the right place on %s', (_, x, interrupt) => {
+    const harness = setup();
+    key(harness.element('box'), 'ArrowRight');
+    interrupt(harness);
+    expect(harness.frame.value.x).toBe(x);
+    expect(phasesOf(harness.onTransaction).at(-1)).toBe(x === 10 ? 'cancel' : 'end');
+  });
+
   it('cancels when a disabled ref turns on and works again when it turns off', async () => {
     const disabled = ref(false);
     const { box, frame, onTransaction } = await dragging({ disabled });
@@ -262,10 +275,14 @@ describe('useFrame interrupted', () => {
     const removed = vi.spyOn(window, 'removeEventListener');
     const { box } = await dragging();
     pointer(box, 'up', 30, 0);
-    const typesOf = (spy: { mock: { calls: unknown[][] } }) =>
-      spy.mock.calls.map(([type]) => type).sort();
-    expect(typesOf(added)).toContain('keydown');
-    expect(typesOf(removed)).toEqual(typesOf(added));
+    await new Promise(resolve => setTimeout(resolve));
+    const signalOf = (options: unknown) => (options as AddEventListenerOptions | undefined)?.signal;
+    const typesOf = (calls: unknown[][]) => calls.map(([type]) => type).sort();
+    const withSignal = added.mock.calls.filter(([, , options]) => signalOf(options));
+    const withoutSignal = added.mock.calls.filter(([, , options]) => !signalOf(options));
+    expect(typesOf(withoutSignal)).toContain('keydown');
+    expect(typesOf(removed.mock.calls)).toEqual(typesOf(withoutSignal));
+    expect(withSignal.every(([, , options]) => signalOf(options)?.aborted)).toBe(true);
     added.mockRestore();
     removed.mockRestore();
   });
@@ -278,12 +295,14 @@ describe('useFrame interrupted', () => {
       defineComponent(() => () => h(KeepAlive, () => (visible.value ? h(Box) : null)))
     );
     pointer(find(wrapper, 'box'), 'down', 0, 0);
+    pointer(find(wrapper, 'box'), 'move', 9, 0);
     visible.value = false;
     await nextTick();
     expect(phasesOf(onTransaction)).toEqual(['start', 'cancel']);
     visible.value = true;
     await nextTick();
     pointer(find(wrapper, 'box'), 'down', 0, 0);
+    pointer(find(wrapper, 'box'), 'move', 9, 0);
     expect(phasesOf(onTransaction)).toEqual(['start', 'cancel', 'start']);
   });
 
@@ -303,7 +322,9 @@ describe('useFrame interrupted', () => {
     );
     const element = document.createElement('div');
     element.addEventListener('pointerdown', event => props?.onPointerdown(event));
+    element.addEventListener('pointermove', event => props?.onPointermove(event));
     pointer(element, 'down', 0, 0);
+    pointer(element, 'move', 9, 0);
     scope.stop();
     expect(phasesOf(onTransaction)).toEqual(['start', 'cancel']);
     expect(warn).not.toHaveBeenCalled();

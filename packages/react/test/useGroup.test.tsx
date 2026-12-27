@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { alignFrames, center, useGroup } from '../src';
 import type { Frame, GroupTransaction, GroupUpdate, UseGroupResult } from '../src';
+import { nextFrame, phasesOf, pointer } from './helpers';
 
 type Item = { id: string; frame: Frame };
 
@@ -77,19 +78,7 @@ function setup(
   return { state, root: screen.getByTestId('root') };
 }
 
-const pointer = (clientX: number, clientY: number) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-});
-
 describe('useGroup', () => {
-  beforeAll(() => {
-    HTMLElement.prototype.setPointerCapture = vi.fn();
-    HTMLElement.prototype.releasePointerCapture = vi.fn();
-  });
-
   it('exposes the bounding frame of its items', () => {
     const { state } = setup();
     expect(state.group.frame).toEqual({ x: 0, y: 0, width: 260, height: 180, rotation: 0 });
@@ -104,6 +93,7 @@ describe('useGroup', () => {
     const onTransaction = vi.fn();
     const { state, root } = setup({ onTransaction });
     fireEvent.keyDown(root, { key: 'ArrowRight' });
+    fireEvent.keyUp(root, { key: 'ArrowRight' });
     expect(state.items.map(item => item.frame.x)).toEqual([1, 201]);
     const phases = onTransaction.mock.calls.map(([t]) => t.phase);
     expect(phases).toEqual(['start', 'update', 'end']);
@@ -131,10 +121,24 @@ describe('useGroup', () => {
     expect(next.y).toBeCloseTo(pivot.y, 6);
   });
 
+  it('keeps what a held key did when its items change', () => {
+    const onTransaction = vi.fn<(t: GroupTransaction) => void>();
+    const { state, root } = setup({ onTransaction });
+    fireEvent.keyDown(root, { key: 'ArrowRight' });
+    act(() => state.setItems(state.items.slice(0, 1)));
+    expect(onTransaction.mock.calls.map(([{ phase }]) => phase)).toEqual([
+      'start',
+      'update',
+      'end',
+    ]);
+    expect(state.items.map(({ frame }) => frame.x)).toEqual([1]);
+  });
+
   it('falls back to an unrotated frame when the items change outside the group', () => {
     const mixed: Item[] = [initial[0]!, { id: 'b', frame: { ...initial[1]!.frame, rotation: 20 } }];
     const { state, root } = setup({ start: mixed });
     fireEvent.keyDown(root, { key: ']', ctrlKey: true, shiftKey: true });
+    fireEvent.keyUp(root, { key: ']' });
     expect(state.group.frame!.rotation).toBeCloseTo(15, 6);
     act(() => {
       state.setItems(
@@ -188,16 +192,18 @@ describe('useGroup', () => {
     expect(state.items).toBe(before);
   });
 
-  it('restores the original members when the drag is cancelled', () => {
+  it('restores the original members when the drag is cancelled', async () => {
     const { state } = setup();
-    const before = state.items;
+    const before = state.items.map(item => item.frame);
     const drag = screen.getByTestId('drag');
     fireEvent.pointerDown(drag, pointer(0, 0));
     fireEvent.pointerMove(drag, pointer(40, 40));
-    act(() => {
-      fireEvent.keyDown(window, { key: 'Escape' });
-    });
-    expect(state.items.map(item => item.frame)).toEqual(before.map(item => item.frame));
+    await nextFrame();
+    expect(state.items.map(item => item.frame)).toEqual(
+      before.map(frame => ({ ...frame, x: frame.x + 40, y: frame.y + 40 }))
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(state.items.map(item => item.frame)).toEqual(before);
   });
 
   describe('keyboard mode', () => {
@@ -268,9 +274,6 @@ describe('useGroup', () => {
   });
 
   describe('interrupted drags', () => {
-    const nextFrame = () =>
-      act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-
     const startDrag = async (onTransaction: (t: GroupTransaction) => void) => {
       const onUpdates = vi.fn();
       function Probe({ items, disabled }: { items: Item[]; disabled: boolean }) {
@@ -309,6 +312,17 @@ describe('useGroup', () => {
       expect(onTransaction.mock.calls.map(([t]) => t.phase)).toEqual(['start', 'update', 'cancel']);
       expect(drag.lastXs()).toEqual([0, 200]);
     });
+
+    it('goes on when its items come in another order', async () => {
+      const onTransaction = vi.fn();
+      const drag = await startDrag(onTransaction);
+      drag.update([...initial].reverse(), false);
+      const probe = screen.getByTestId('probe');
+      fireEvent.pointerMove(probe, pointer(50, 10));
+      fireEvent.pointerUp(probe, pointer(50, 10));
+      expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'end']);
+      expect(drag.lastXs()).toEqual([50, 250]);
+    });
   });
 
   describe('identity', () => {
@@ -325,6 +339,7 @@ describe('useGroup', () => {
         return null;
       }
       const { rerender } = render(<Probe items={first} />);
+      results.splice(0, results.length - 1);
       rerender(<Probe items={second} />);
       return results;
     };
@@ -449,4 +464,71 @@ describe('useGroup beyond dragging', () => {
       [200, true],
     ]);
   });
+});
+
+describe('the limits of the members', () => {
+  function Pair({ minWidth, ids = ['a', 'b'] }: { minWidth: number; ids?: string[] }) {
+    const [items, setItems] = useState(initial);
+    const group = useGroup({
+      items: items.filter(({ id }) => ids.includes(id)),
+      getFrame: item => item.frame,
+      onChange: updates =>
+        setItems(list => list.map(item => updates.find(({ id }) => id === item.id) ?? item)),
+      memberConstraints: { minWidth },
+    });
+    return (
+      <div {...group.getHandleProps('e')} data-testid="handle">
+        {items.map(({ frame }) => Math.round(frame.width)).join()}
+      </div>
+    );
+  }
+
+  const dragTo = async (handle: HTMLElement, x: number) => {
+    fireEvent.pointerMove(handle, pointer(x, 0));
+    await nextFrame();
+    return handle.textContent;
+  };
+
+  it('take a member that started too small back to its size', async () => {
+    render(<Pair minWidth={200} />);
+    const handle = screen.getByTestId('handle');
+    fireEvent.pointerDown(handle, pointer(0, 0));
+    expect(await dragTo(handle, 130)).toBe('150,90');
+    expect(await dragTo(handle, -60)).toBe('100,60');
+    fireEvent.pointerUp(handle, pointer(-60, 0));
+  });
+
+  it('stay the ones of the start until the drag ends', async () => {
+    const { rerender } = render(<Pair minWidth={30} />);
+    const handle = screen.getByTestId('handle');
+    fireEvent.pointerDown(handle, pointer(0, 0));
+    expect(await dragTo(handle, 130)).toBe('150,90');
+    expect(await dragTo(handle, -1000)).toBe('50,30');
+    fireEvent.pointerUp(handle, pointer(-1000, 0));
+    rerender(<Pair minWidth={30} ids={['a']} />);
+    fireEvent.pointerDown(handle, pointer(0, 0));
+    expect(await dragTo(handle, -1000)).toBe('30,30');
+    fireEvent.pointerUp(handle, pointer(-1000, 0));
+  });
+});
+
+it('stops before a member gets smaller than it may be, also in a pinch', () => {
+  const results: UseGroupResult[] = [];
+  function Pair() {
+    const [items, setItems] = useState(initial);
+    const group = useGroup({
+      items,
+      getFrame: item => item.frame,
+      onChange: updates =>
+        setItems(list => list.map(item => updates.find(({ id }) => id === item.id) ?? item)),
+      memberConstraints: { minWidth: 30, minHeight: 30 },
+    });
+    results.push(group);
+    return <output>{items.map(({ frame }) => frame.width).join()}</output>;
+  }
+  render(<Pair />);
+  const { minWidth, minHeight } = results.at(-1)?.getPinchOptions().constraints ?? {};
+  expect({ minWidth, minHeight }).toEqual({ minWidth: 130, minHeight: 108 });
+  act(() => results.at(-1)?.transform({ width: 1 }, { constrain: true }));
+  expect(screen.getByText('50,30')).not.toBeNull();
 });

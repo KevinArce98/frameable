@@ -1,6 +1,6 @@
 import type { Matrix, Point, Viewport } from './types';
 
-export const identity: Matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+export const identity: Readonly<Matrix> = Object.freeze({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
 
 export function multiply(m: Matrix, n: Matrix): Matrix {
   return {

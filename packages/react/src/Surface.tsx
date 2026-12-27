@@ -1,7 +1,7 @@
 'use client';
 import type { Viewport } from 'frameable-core';
-import { createSurface, screenSurface } from 'frameable-interactions';
-import type { SurfaceHandle } from 'frameable-interactions';
+import { announceSurface, createSurface, screenSurface } from 'frameable-interactions';
+import type { AutoPan, SurfaceHandle } from 'frameable-interactions';
 import {
   createContext,
   forwardRef,
@@ -24,26 +24,29 @@ export function useSurface(): SurfaceHandle {
 }
 
 export type SurfaceProps = HTMLAttributes<HTMLDivElement> & {
-  viewport?: Viewport;
-  autoScroll?: boolean;
-  children?: ReactNode;
-  style?: CSSProperties;
+  viewport?: Viewport | undefined;
+  autoScroll?: AutoPan | undefined;
+  children?: ReactNode | undefined;
+  style?: CSSProperties | undefined;
 };
 
 function useMeasuredSurface(
   element: RefObject<HTMLElement | null>,
   viewport: Viewport | undefined,
-  autoScroll: boolean
+  autoScroll: AutoPan
 ): SurfaceHandle {
-  const latest = useLatest({ viewport, autoScroll });
+  const parent = useSurface();
+  const latest = useLatest({ viewport, autoScroll, parent });
   const [handle] = useState(() =>
     createSurface({
       element: () => element.current,
       viewport: () => latest.current.viewport,
       autoScroll: () => latest.current.autoScroll,
+      parent: () => latest.current.parent,
     })
   );
   const { zoom, pan } = viewport ?? {};
+  useEffect(() => announceSurface(handle), [handle]);
   useEffect(() => handle.invalidate(), [handle, zoom, pan?.x, pan?.y]);
   return handle;
 }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  HANDLE_DIRECTION,
   applyToGroup,
   groupBounds,
   handlePosition,
@@ -9,6 +8,7 @@ import {
   snapToSpacing,
   surfaceToLocal,
 } from '../src';
+import { HANDLE_DIRECTION } from '../src/geometry';
 import type { Frame, Handle, Point } from '../src';
 
 const slanted: Frame = {

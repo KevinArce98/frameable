@@ -12,10 +12,27 @@ export type Glide = { offset: Point; duration: number; timeConstant: number };
 
 const VELOCITY_WINDOW_MS = 100;
 const SHORTEST_INTERVAL_MS = 16;
+const PAUSE_MS = 50;
 const REST_DISTANCE = 0.5;
 
+function sampleAt(time: number, before: PointSample, after: PointSample | undefined): PointSample {
+  const gap = after ? after.time - before.time : Infinity;
+  if (!after || gap > PAUSE_MS) return { ...before, time };
+  const share = (time - before.time) / gap;
+  return {
+    time,
+    x: before.x + (after.x - before.x) * share,
+    y: before.y + (after.y - before.y) * share,
+  };
+}
+
 function samplesSince(samples: readonly PointSample[], now: number): PointSample[] {
-  return samples.filter(({ time }) => now - time <= VELOCITY_WINDOW_MS);
+  const start = now - VELOCITY_WINDOW_MS;
+  return samples.flatMap((sample, index) => {
+    if (sample.time >= start) return [sample];
+    const next = samples[index + 1];
+    return !next || next.time > start ? [sampleAt(start, sample, next)] : [];
+  });
 }
 
 export function addSample(samples: readonly PointSample[], sample: PointSample): PointSample[] {

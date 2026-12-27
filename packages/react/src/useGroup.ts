@@ -1,28 +1,30 @@
 'use client';
-import type { Constraints, Frame, Transaction } from 'frameable-core';
+import type { Constraints, Frame, SizeLimits, Transaction } from 'frameable-core';
 import {
   EMPTY_FRAME,
   IDLE_GROUP,
   boundsOfMembers,
+  constraintsOfGroup,
   createGroupController,
   groupMembers,
   groupRotation,
   memberIds,
-  needsLockedRatio,
-  withLockedRatio,
 } from 'frameable-interactions';
 import type {
   GroupMember,
   GroupTransaction,
   GroupUpdate,
   IdOption,
+  NonUniformScale,
+  OptionalId,
   Rearrange,
 } from 'frameable-interactions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useFrame } from './useFrame';
+import { useInterruptibleFrame } from './useFrame';
 import type { FrameController, UseFrameOptions, UseFrameResult } from './useFrame';
 import { useLatest } from './useLatest';
 import type { PinchController } from './usePinch';
+import { useStable } from './useStable';
 
 export type {
   GroupMemberChange,
@@ -37,10 +39,11 @@ type GroupOptionsBase<T> = Omit<
 > & {
   items: readonly T[];
   getFrame: (item: T) => Frame;
-  nonUniformScale?: 'lock' | 'approximate';
+  memberConstraints?: SizeLimits | undefined;
+  nonUniformScale?: NonUniformScale | undefined;
   onChange: (updates: GroupUpdate[]) => void;
-  onTransaction?: (transaction: GroupTransaction) => void;
-  onDuplicate?: (transaction: GroupTransaction) => void;
+  onTransaction?: ((transaction: GroupTransaction) => void) | undefined;
+  onDuplicate?: ((transaction: GroupTransaction) => void) | undefined;
 };
 
 export type UseGroupOptions<T> = GroupOptionsBase<T> & IdOption<T>;
@@ -49,7 +52,7 @@ export type GroupPinchOptions = {
   frame: Frame;
   onChange: (frame: Frame) => void;
   onTransaction: (transaction: Transaction) => void;
-  constraints?: Constraints;
+  constraints?: Constraints | undefined;
   disabled: boolean;
   controller: PinchController;
 };
@@ -83,32 +86,32 @@ function sameMembers(a: readonly GroupMember[], b: readonly GroupMember[]): bool
 }
 
 function sameConstraints(a: Constraints | undefined, b: Constraints | undefined): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
-function useStable<T>(next: T, isSame: (a: T, b: T) => boolean): T {
-  const [stable, setStable] = useState(next);
-  if (isSame(stable, next)) return stable;
-  setStable(next);
-  return next;
-}
-
-export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
+export function useGroup<T extends { id: string }>(
+  options: GroupOptionsBase<T> & OptionalId<T>
+): UseGroupResult;
+export function useGroup<T>(
+  options: GroupOptionsBase<T> & { getId: (item: T) => string }
+): UseGroupResult;
+export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult;
+export function useGroup<T>(options: GroupOptionsBase<T> & OptionalId<T>): UseGroupResult {
   const {
     items,
     getFrame,
     getId,
+    memberConstraints,
     nonUniformScale,
     onChange,
     onTransaction,
     onDuplicate,
     constraints: ownConstraints,
     ...frameOptions
-  } = options as GroupOptionsBase<T> & { getId?: (item: T) => string };
+  } = options;
   const members = useStable(groupMembers(items, getFrame, getId), sameMembers);
-  const pinchConstraints = useStable(ownConstraints, sameConstraints);
 
-  const [{ live, settled, pinchedIds }, setState] = useState(IDLE_GROUP);
+  const [{ live, settled, pinchedIds, from }, setState] = useState(IDLE_GROUP);
   const rotation = groupRotation(members, settled);
   const bounds = useMemo(() => boundsOfMembers(members, rotation), [members, rotation]);
   const frame = live ?? bounds;
@@ -131,17 +134,19 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
     })
   );
 
-  const lockRatio = useMemo(
-    () => needsLockedRatio(members, bounds, nonUniformScale),
-    [members, bounds, nonUniformScale]
+  const { drag: constraints, pinch: ownPinchConstraints } = useMemo(
+    () =>
+      constraintsOfGroup(from?.members ?? members, from?.group ?? frame, {
+        constraints: ownConstraints,
+        memberConstraints,
+        nonUniformScale,
+      }),
+    [from, members, frame, ownConstraints, memberConstraints, nonUniformScale]
   );
-  const constraints = useMemo(
-    () => (lockRatio ? withLockedRatio(ownConstraints) : ownConstraints),
-    [lockRatio, ownConstraints]
-  );
+  const pinchConstraints = useStable(ownPinchConstraints, sameConstraints);
   const disabled = isDisabled || frame === null;
 
-  const result = useFrame({
+  const { result, interrupt } = useInterruptibleFrame({
     ...frameOptions,
     ...(constraints ? { constraints } : {}),
     frame: frame ?? EMPTY_FRAME,
@@ -153,7 +158,7 @@ export function useGroup<T>(options: UseGroupOptions<T>): UseGroupResult {
 
   const { cancel, transaction } = result;
   const ids = memberIds(members);
-  useEffect(() => cancel, [ids, cancel]);
+  useEffect(() => interrupt, [ids, interrupt]);
 
   const controller = useMemo<FrameController>(() => ({ ...result, frame }), [result, frame]);
   const getTransformerProps = useCallback(() => ({ controller }), [controller]);

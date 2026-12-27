@@ -1,12 +1,14 @@
 'use client';
-import type { Transaction } from 'frameable-core';
+import type { AnyTransaction } from 'frameable-core';
 import { VISUALLY_HIDDEN, describeTransaction, distinctFrom } from 'frameable-interactions';
 import { useCallback, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useLatest } from './useLatest';
+import { mergeProps } from './mergeProps';
+import type { MergedProps, NoProps, UserProps } from './mergeProps';
 
 export type UseAnnouncerOptions = {
-  format?: (transaction: Transaction) => string | null;
+  format?: ((transaction: AnyTransaction) => string | null) | undefined;
 };
 
 export type LiveRegionProps = {
@@ -19,8 +21,10 @@ export type LiveRegionProps = {
 
 export type UseAnnouncerResult = {
   announce: (message: string) => void;
-  onTransaction: (transaction: Transaction) => void;
-  getLiveRegionProps: () => LiveRegionProps;
+  onTransaction: (transaction: AnyTransaction) => void;
+  getLiveRegionProps: <P extends object = NoProps>(
+    userProps?: P & UserProps
+  ) => MergedProps<P, LiveRegionProps>;
 };
 
 export function useAnnouncer(options: UseAnnouncerOptions = {}): UseAnnouncerResult {
@@ -34,7 +38,7 @@ export function useAnnouncer(options: UseAnnouncerOptions = {}): UseAnnouncerRes
   );
 
   const onTransaction = useCallback(
-    (transaction: Transaction) => {
+    (transaction: AnyTransaction) => {
       const message = latestFormat.current(transaction);
       if (message !== null) announce(message);
     },
@@ -42,13 +46,14 @@ export function useAnnouncer(options: UseAnnouncerOptions = {}): UseAnnouncerRes
   );
 
   const getLiveRegionProps = useCallback(
-    (): LiveRegionProps => ({
-      role: 'status',
-      'aria-live': 'polite',
-      'aria-atomic': true,
-      style: VISUALLY_HIDDEN,
-      children: text,
-    }),
+    <P extends object = NoProps>(userProps?: P & UserProps) =>
+      mergeProps<P, LiveRegionProps>(userProps, {
+        role: 'status',
+        'aria-live': 'polite',
+        'aria-atomic': true,
+        style: VISUALLY_HIDDEN,
+        children: text,
+      }),
     [text]
   );
 

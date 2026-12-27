@@ -187,6 +187,8 @@ describe('inertia', () => {
     fling();
     vi.advanceTimersByTime(100);
     pointer(element, 'down', 0, 0);
+    expect(phasesOf(onTransaction).at(-1)).toBe('end');
+    pointer(element, 'move', 9, 0);
     expect(phasesOf(onTransaction).slice(-2)).toEqual(['end', 'start']);
   });
 
@@ -201,15 +203,42 @@ describe('inertia', () => {
     expect(frame()).toEqual(start);
   });
 
-  it('ends where it is when the hook cancels it', () => {
+  it.each<[string, (element: HTMLElement) => unknown]>([
+    ['Escape', () => key(window, 'Escape')],
+    ['the browser', element => pointer(element, 'cancel', 60, 0)],
+  ])('does not glide when a fast drag is cancelled by %s', (_, stop) => {
+    const { element, frame, state } = setup();
+    pointer(element, 'down', 0, 0);
+    for (const x of [20, 40, 60]) {
+      vi.advanceTimersByTime(20);
+      pointer(element, 'move', x, 0);
+    }
+    stop(element);
+    expect(state().transaction).toBeNull();
+    settle();
+    expect(frame()).toEqual(start);
+  });
+
+  it('ends where it is when the hook is interrupted', () => {
     const { controller, fling, frame, onTransaction } = setup();
     fling();
     vi.advanceTimersByTime(100);
     const { x } = frame();
-    controller.cancel();
+    controller.interrupt();
     settle();
     expect(phasesOf(onTransaction).at(-1)).toBe('end');
     expect(frame().x).toBe(x);
+  });
+
+  it('goes back to the start when the app cancels it', () => {
+    const { controller, fling, frame, onTransaction } = setup();
+    fling();
+    vi.advanceTimersByTime(100);
+    expect(frame().x).toBeGreaterThan(start.x);
+    controller.cancel();
+    settle();
+    expect(phasesOf(onTransaction).at(-1)).toBe('cancel');
+    expect(frame()).toEqual(start);
   });
 
   it('ignores the pointer that hovers over the gliding frame', () => {
@@ -220,6 +249,19 @@ describe('inertia', () => {
     settle();
     expect(frame().x).toBeCloseTo(310);
     expect(frame().y).toBe(start.y);
+  });
+
+  it('does not glide when the release was never seen', () => {
+    const { element, frame, state } = setup();
+    pointer(element, 'down', 0, 0);
+    for (const x of [20, 40, 60]) {
+      vi.advanceTimersByTime(20);
+      pointer(element, 'move', x, 0);
+    }
+    pointer(document.body, 'move', 80, 0, { pointerType: 'mouse', buttons: 0 });
+    expect(state().transaction).toBeNull();
+    settle();
+    expect(frame().x).toBe(70);
   });
 
   it('does not glide for people who prefer reduced motion', () => {

@@ -4,10 +4,11 @@ import {
   center,
   groupBounds,
   groupScaleIsExact,
+  groupSizeLimits,
   localToSurface,
-  sharedRotation,
   surfaceToLocal,
 } from '../src';
+import { sharedRotation } from '../src/group';
 import type { Frame } from '../src';
 
 const a: Frame = { x: 0, y: 0, width: 100, height: 50, rotation: 0 };
@@ -256,5 +257,63 @@ describe('sharedRotation', () => {
   it('returns 0 when the frames disagree or are empty', () => {
     expect(sharedRotation([{ ...a, rotation: 20 }, b])).toBe(0);
     expect(sharedRotation([])).toBe(0);
+  });
+});
+
+describe('groupSizeLimits', () => {
+  const group: Frame = { x: 0, y: 0, width: 200, height: 100, rotation: 0 };
+  const at = (width: number, height: number, rotation = 0): Frame => ({
+    x: 0,
+    y: 0,
+    width,
+    height,
+    rotation,
+  });
+
+  it('stops at the member that reaches its limit first', () => {
+    const members = [at(100, 50), at(80, 100)];
+    expect(groupSizeLimits(members, group, { minWidth: 40, minHeight: 20 })).toEqual({
+      minWidth: 100,
+      minHeight: 40,
+      maxWidth: Infinity,
+      maxHeight: Infinity,
+    });
+    expect(groupSizeLimits(members, group, { maxWidth: 160, maxHeight: 150 })).toEqual({
+      minWidth: 0,
+      minHeight: 0,
+      maxWidth: 320,
+      maxHeight: 150,
+    });
+  });
+
+  it('measures a member on its side across the group, and a turned one both ways', () => {
+    expect(groupSizeLimits([at(100, 50, 90)], group, { minWidth: 25 })).toMatchObject({
+      minWidth: 0,
+      minHeight: 25,
+    });
+    const turned = groupSizeLimits([at(100, 50, 30)], group, { minWidth: 25 });
+    expect(turned).toMatchObject({ minWidth: 50, minHeight: 25 });
+  });
+
+  it('keeps every member inside the limits when the group is as small as it can be', () => {
+    const members = [at(100, 50), at(80, 100, 90), at(60, 60, 180)];
+    const limits = { minWidth: 30, minHeight: 24 };
+    const { minWidth, minHeight } = groupSizeLimits(members, group, limits);
+    const smallest = applyToGroup(members, group, { ...group, width: minWidth, height: minHeight });
+    for (const { width, height } of smallest) {
+      expect(width).toBeGreaterThanOrEqual(30 - 1e-9);
+      expect(height).toBeGreaterThanOrEqual(24 - 1e-9);
+    }
+  });
+
+  it('never asks a group with a member that is too small to grow', () => {
+    expect(groupSizeLimits([at(10, 10)], group, { minWidth: 48, maxHeight: 5 })).toMatchObject({
+      minWidth: 200,
+      maxHeight: 100,
+    });
+    expect(groupSizeLimits([], { ...group, width: 0 }, { minWidth: 48 })).toMatchObject({
+      minWidth: 0,
+      maxWidth: Infinity,
+    });
   });
 });

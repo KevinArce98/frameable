@@ -6,10 +6,10 @@ export type Frame = {
   width: number;
   height: number;
   rotation: number;
-  flipX?: boolean;
-  flipY?: boolean;
-  skewX?: number;
-  skewY?: number;
+  flipX?: boolean | undefined;
+  flipY?: boolean | undefined;
+  skewX?: number | undefined;
+  skewY?: number | undefined;
 };
 
 export type Handle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
@@ -20,7 +20,7 @@ export type Viewport = { zoom?: number; pan?: Point };
 
 export type Operation = 'move' | 'resize' | 'rotate' | 'skew';
 
-export type TransactionKind = Operation | 'select' | 'pinch';
+export type TransactionKind = Operation | 'pinch';
 
 export type TransactionPhase = 'start' | 'update' | 'end' | 'cancel';
 
@@ -30,48 +30,38 @@ export type TransactionSource = 'pointer' | 'keyboard' | 'programmatic';
 
 export type Modifiers = { shift: boolean; alt: boolean; meta: boolean; ctrl: boolean };
 
-export type Transaction = {
-  id: string;
-  kind: TransactionKind;
-  phase: TransactionPhase;
-  handle?: Handle;
-  initial: Frame;
-  frame: Frame;
-  delta: Partial<Frame>;
-  modifiers: Modifiers;
-  source: TransactionSource;
-  duplicate?: true;
-};
-
 export type Constraints = {
-  minWidth?: number;
-  minHeight?: number;
-  maxWidth?: number;
-  maxHeight?: number;
-  aspectRatio?: number | 'preserve';
-  bounds?: Frame;
-  operations?: Operation[];
-  rotationStep?: number;
-  axis?: Axis;
-  flip?: boolean;
+  minWidth?: number | undefined;
+  minHeight?: number | undefined;
+  maxWidth?: number | undefined;
+  maxHeight?: number | undefined;
+  aspectRatio?: number | 'preserve' | undefined;
+  bounds?: Frame | undefined;
+  obstacles?: readonly Frame[] | undefined;
+  operations?: readonly Operation[] | undefined;
+  rotationStep?: number | undefined;
+  axis?: Axis | undefined;
+  flip?: boolean | undefined;
 };
 
 export type Guide = {
   axis: Axis;
   position: number;
-  from?: number;
-  to?: number;
-  kind?: 'align' | 'gap';
+  from?: number | undefined;
+  to?: number | undefined;
+  kind?: 'align' | 'gap' | 'size' | undefined;
+  frames?: readonly Frame[] | undefined;
 };
 
 export type SnapContext = {
-  kind: TransactionKind;
-  handle?: Handle;
+  kind: Operation;
+  handle?: Handle | undefined;
   threshold: number;
-  source?: TransactionSource;
-  modifiers?: Modifiers;
-  initial?: Frame;
-  aspectRatio?: number;
+  source?: TransactionSource | undefined;
+  modifiers?: Modifiers | undefined;
+  initial?: Frame | undefined;
+  unsnapped?: Frame | undefined;
+  aspectRatio?: number | undefined;
 };
 
 export type SnapResult = { frame: Frame; guides: Guide[] };

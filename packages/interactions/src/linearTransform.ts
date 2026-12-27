@@ -1,5 +1,7 @@
-import { identity, multiply, rotationMatrix, scaling } from 'frameable-core';
+import { multiply } from 'frameable-core';
+import { identity, rotationMatrix, scaling } from 'frameable-core/internal';
 import type { Matrix } from 'frameable-core';
+import { composedAncestors } from './dom';
 
 function ownLinearTransform({ rotate, scale, transform }: CSSStyleDeclaration): Matrix {
   const angle = Number(rotate?.replace('deg', '')) || 0;
@@ -19,11 +21,8 @@ function ownLinearTransform({ rotate, scale, transform }: CSSStyleDeclaration): 
 }
 
 export function accumulatedLinearTransform(element: Element): Matrix {
-  let total = identity;
-  let node: Element | null | undefined = element;
-  while (node) {
-    total = multiply(ownLinearTransform(getComputedStyle(node)), total);
-    node = node.parentElement ?? (node.parentNode as ShadowRoot | null)?.host;
-  }
-  return total;
+  return composedAncestors(element).reduce(
+    (total, node) => multiply(ownLinearTransform(getComputedStyle(node)), total),
+    identity
+  );
 }

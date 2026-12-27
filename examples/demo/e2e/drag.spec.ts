@@ -42,7 +42,7 @@ test('keeps the ratio of a group resized from its outline', async ({ editor }) =
     return { ...box, ratio: box.width / box.height };
   };
   const before = await ratio();
-  const handle = await editor.centerOf(editor.page.locator('.frameable-handle--se'));
+  const handle = await editor.centerOf(editor.handle('se'));
   await editor.drag(handle, shifted(handle, -60, -40));
   const after = await ratio();
   expect(after.width).toBeLessThan(before.width - 30);
@@ -91,7 +91,7 @@ test('Escape puts a dragged layer back', async ({ editor, page }) => {
 
 test('resize cursors follow the rotation', async ({ editor }) => {
   await editor.clickLayer('image');
-  const top = editor.page.locator('.handle[data-frameable-handle="n"]');
+  const top = editor.handle('n');
   await expect(top).toHaveCSS('cursor', 'ns-resize');
   await editor.setField('rotation', 45);
   await expect(top).toHaveCSS('cursor', 'nesw-resize');
@@ -128,14 +128,14 @@ test('Alt and a drag copy a whole group', async ({ editor, page }) => {
   await editor.expectSelection('card', 'image');
 });
 
-test('a resize past the opposite edge mirrors the content', async ({ editor, page }) => {
+test('a resize past the opposite edge mirrors the content', async ({ editor }) => {
   await editor.turnOn('Flip past the opposite edge');
-  const handle = await editor.centerOf(page.locator('.handle[data-frameable-handle="w"]'));
+  const handle = await editor.centerOf(editor.handle('w'));
   await editor.drag(handle, shifted(handle, 340, 0));
   expect(await editor.frame('card')).toMatchObject({ x: 356, width: 80 });
   const body = editor.layer('card').locator('.layer__body');
   await expect(body).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)');
-  const back = await editor.centerOf(page.locator('.handle[data-frameable-handle="e"]'));
+  const back = await editor.centerOf(editor.handle('e'));
   await editor.drag(back, shifted(back, -180, 0));
   await expect(body).toHaveCSS('transform', /none|matrix\(1, 0, 0, 1, 0, 0\)/);
 });

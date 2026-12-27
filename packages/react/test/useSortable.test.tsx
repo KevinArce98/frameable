@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode, useRef, useState } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Surface, arrangeFrames, toStyle, useSortable } from '../src';
 import type {
   SortTransaction,
@@ -9,6 +9,7 @@ import type {
   UseSortableOptions,
   UseSortableResult,
 } from '../src';
+import { nextFrame, pointer } from './helpers';
 
 type Card = { key: string; title: string };
 type Lists = SortableList<Card>[];
@@ -91,22 +92,7 @@ function setup(options: Partial<UseSortableOptions<Card>> = {}) {
   };
 }
 
-const item = (key: string) => screen.getByRole('group', { name: `Card ${key}` });
-
-const pointer = (clientX: number, clientY: number) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-});
-
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = vi.fn();
-  HTMLElement.prototype.releasePointerCapture = vi.fn();
-});
+const item = (key: string) => screen.getByRole('listitem', { name: `Card ${key}` });
 
 describe('useSortable', () => {
   it('drags an item to another list and follows the pointer', async () => {

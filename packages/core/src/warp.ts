@@ -1,4 +1,5 @@
-import { aabb, localToSurface, rotateVector } from './geometry';
+import { aabb, boundsOfPoints, localToSurface, rotateVector } from './geometry';
+import type { Quad } from './geometry';
 import { unshearVector } from './shear';
 import { toStyle } from './style';
 import type { FrameStyle } from './style';
@@ -8,11 +9,10 @@ export type Corner = 'nw' | 'ne' | 'se' | 'sw';
 
 export type Warp = Partial<Record<Corner, Point>>;
 
-export type Quad = [Point, Point, Point, Point];
-
 export const CORNERS: readonly Corner[] = ['nw', 'ne', 'se', 'sw'];
 
 const MIN_TURN = 0.02;
+const ROUNDING = 1e-9;
 const NO_OFFSET: Point = { x: 0, y: 0 };
 
 function unitQuad({ nw = NO_OFFSET, ne = NO_OFFSET, se = NO_OFFSET, sw = NO_OFFSET }: Warp): Quad {
@@ -37,25 +37,45 @@ export function isWarped(warp: Warp | undefined): warp is Warp {
   });
 }
 
-export function moveCorner(frame: Frame, warp: Warp, corner: Corner, delta: Point): Warp {
-  if (frame.width === 0 || frame.height === 0) return warp;
-  const local = unshearVector(frame, rotateVector(delta, -frame.rotation));
-  const offset = warp[corner] ?? NO_OFFSET;
-  const movedBy = (share: number): Warp => ({
-    ...warp,
-    [corner]: {
-      x: offset.x + (local.x / frame.width) * share,
-      y: offset.y + (local.y / frame.height) * share,
-    },
-  });
-  const before = turns(unitQuad(warp));
-  const after = turns(unitQuad(movedBy(1)));
-  const shares = after.map((turn, index) => {
-    const start = before[index] ?? turn;
-    if (turn >= MIN_TURN || turn >= start) return 1;
+function shareBeforeFold(from: Warp, to: Warp): { share: number; side: number } {
+  const before = turns(unitQuad(from));
+  const shares = turns(unitQuad(to)).map((turn, side) => {
+    const start = before[side] ?? turn;
+    if (turn >= MIN_TURN - ROUNDING || turn >= start) return 1;
     return start <= MIN_TURN ? 0 : (start - MIN_TURN) / (start - turn);
   });
-  return movedBy(Math.min(...shares));
+  const share = Math.min(...shares);
+  return { share, side: shares.indexOf(share) };
+}
+
+export function moveCorner(frame: Frame, warp: Warp, corner: Corner, delta: Point): Warp {
+  const { width, height } = frame;
+  if (width === 0 || height === 0) return warp;
+  const local = unshearVector(frame, rotateVector(delta, -frame.rotation));
+  const movedBy = (from: Warp, { x, y }: Point, share = 1): Warp => {
+    const offset = from[corner] ?? NO_OFFSET;
+    return {
+      ...from,
+      [corner]: { x: offset.x + (x / width) * share, y: offset.y + (y / height) * share },
+    };
+  };
+  const { share, side } = shareBeforeFold(warp, movedBy(warp, local));
+  const reached = movedBy(warp, local, share);
+  if (share === 1) return reached;
+
+  const turnAt = (candidate: Warp) => turns(unitQuad(candidate))[side] ?? 0;
+  const towards = {
+    x: turnAt(movedBy(reached, { x: 1, y: 0 })) - turnAt(reached),
+    y: turnAt(movedBy(reached, { x: 0, y: 1 })) - turnAt(reached),
+  };
+  const steepness = towards.x ** 2 + towards.y ** 2;
+  if (steepness === 0) return reached;
+  const inwards = ((local.x * towards.x + local.y * towards.y) * (1 - share)) / steepness;
+  const slide = {
+    x: local.x * (1 - share) - towards.x * inwards,
+    y: local.y * (1 - share) - towards.y * inwards,
+  };
+  return movedBy(reached, slide, shareBeforeFold(reached, movedBy(reached, slide)).share);
 }
 
 export function warpedCorners(frame: Frame, warp: Warp = {}): Quad {
@@ -66,16 +86,10 @@ export function warpedCorners(frame: Frame, warp: Warp = {}): Quad {
 }
 
 export function warpedBounds(frame: Frame, warp?: Warp): Frame {
-  if (!isWarped(warp)) return aabb(frame);
-  const points = warpedCorners(frame, warp);
-  const xs = points.map(({ x }) => x);
-  const ys = points.map(({ y }) => y);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y, rotation: 0 };
+  return isWarped(warp) ? boundsOfPoints(warpedCorners(frame, warp)) : aabb(frame);
 }
 
-export function warpMatrix3d({ width, height }: Frame, warp: Warp): string {
+export function warpMatrix3d({ width, height }: Frame, warp: Warp): string | null {
   const [nw, ne, se, sw] = unitQuad(warp);
   const right = { x: ne.x - se.x, y: ne.y - se.y };
   const bottom = { x: sw.x - se.x, y: sw.y - se.y };
@@ -93,13 +107,15 @@ export function warpMatrix3d({ width, height }: Frame, warp: Warp): string {
   const [a = 1, c = 0, e = 0] = row(nw.x, ne.x, sw.x, width);
   const [b = 0, d = 1, f = 0] = row(nw.y, ne.y, sw.y, height);
   const depth = 1 + (g + h) / 2;
-  return `matrix3d(${[a, b, 0, g / width, c, d, 0, h / height, 0, 0, 1, 0, e, f, 0, depth].join(', ')})`;
+  const entries = [a, b, 0, g / width, c, d, 0, h / height, 0, 0, 1, 0, e, f, 0, depth];
+  return entries.every(Number.isFinite) ? `matrix3d(${entries.join(', ')})` : null;
 }
 
 export function toWarpedStyle(frame: Frame, warp?: Warp): FrameStyle {
   const style = toStyle(frame);
   if (!isWarped(warp) || frame.width === 0 || frame.height === 0) return style;
   const matrix = warpMatrix3d(frame, warp);
+  if (matrix === null) return style;
   return {
     ...style,
     transform: style.transform === 'none' ? matrix : `${style.transform} ${matrix}`,

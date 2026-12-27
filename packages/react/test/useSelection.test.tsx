@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, useImperativeHandle, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Surface, Transformer, identity, translation, useGroup, useSelection } from '../src';
+import { describe, expect, it, vi } from 'vitest';
+import { Surface, Transformer, useGroup, useSelection } from '../src';
+import { nextFrame, phasesOf, pointer } from './helpers';
+import { identity, translation } from 'frameable-core/internal';
 import type {
   Frame,
   GroupTransaction,
@@ -46,7 +48,7 @@ function Harness({
   return (
     <div data-testid="surface" {...sel.getSurfaceProps()}>
       {items.map(item => (
-        <div key={item.id} data-testid={item.id} {...sel.getItemProps(item.id)} />
+        <div key={item.id} data-testid={item.id} {...sel.getItemProps(item)} />
       ))}
       <output data-testid="marquee">{sel.marquee ? 'visible' : 'hidden'}</output>
     </div>
@@ -61,20 +63,6 @@ function selectedIds(): string {
     .join(',');
 }
 
-const pointer = (clientX: number, clientY: number, extra: object = {}) => ({
-  pointerId: 1,
-  button: 0,
-  clientX,
-  clientY,
-  ...extra,
-});
-
-const nextFrame = () =>
-  act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-
-const phasesOf = (onTransaction: { mock: { calls: unknown[][] } }) =>
-  onTransaction.mock.calls.map(([transaction]) => (transaction as SelectionTransaction).phase);
-
 describe('useSelection item clicks', () => {
   it('selects an item on pointer down', () => {
     render(<Harness />);
@@ -86,7 +74,10 @@ describe('useSelection item clicks', () => {
     render(<Harness initialSelected={['a']} />);
     fireEvent.pointerDown(screen.getByTestId('b'), pointer(0, 0, { shiftKey: true }));
     expect(selectedIds()).toBe('a,b');
+    fireEvent.pointerUp(screen.getByTestId('b'), pointer(0, 0, { shiftKey: true }));
     fireEvent.pointerDown(screen.getByTestId('a'), pointer(0, 0, { shiftKey: true }));
+    expect(selectedIds()).toBe('a,b');
+    fireEvent.pointerUp(screen.getByTestId('a'), pointer(0, 0, { shiftKey: true }));
     expect(selectedIds()).toBe('b');
   });
 
@@ -127,21 +118,29 @@ describe('useSelection marquee', () => {
     expect(selectedIds()).toBe('a');
   });
 
-  it('restores the previous selection on Escape', () => {
+  it('restores the previous selection on Escape', async () => {
     const onTransaction = vi.fn();
     render(<Harness initialSelected={['c']} onTransaction={onTransaction} />);
     const surface = screen.getByTestId('surface');
     fireEvent.pointerDown(surface, pointer(0, 0));
     fireEvent.pointerMove(surface, pointer(120, 60));
-    fireEvent.pointerUp(surface, pointer(120, 60));
+    await nextFrame();
     expect(selectedIds()).toBe('a,b');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(selectedIds()).toBe('c');
+    fireEvent.pointerUp(surface, pointer(120, 60));
+    expect(selectedIds()).toBe('c');
+    expect(phasesOf(onTransaction)).toEqual(['start', 'update', 'cancel']);
+  });
 
+  it('keeps the selection when Escape comes before the first frame of a marquee', () => {
+    render(<Harness initialSelected={['c']} />);
+    const surface = screen.getByTestId('surface');
     fireEvent.pointerDown(surface, pointer(0, 0));
+    fireEvent.pointerMove(surface, pointer(40, 20));
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.pointerUp(surface, pointer(120, 60));
-    expect(selectedIds()).toBe('a,b');
-    const last = onTransaction.mock.calls[onTransaction.mock.calls.length - 1]![0];
-    expect(last.phase).toBe('cancel');
+    expect(selectedIds()).toBe('c');
   });
 
   it('ignores presses that start on interactive children', () => {
@@ -160,6 +159,7 @@ describe('useSelection marquee', () => {
     const onTransaction = vi.fn();
     render(<Harness onTransaction={onTransaction} />, { container });
     fireEvent.pointerDown(screen.getByTestId('marquee'), pointer(0, 0));
+    fireEvent.pointerMove(screen.getByTestId('marquee'), pointer(9, 0));
     expect(phasesOf(onTransaction)).toEqual(['start']);
   });
 
@@ -169,6 +169,7 @@ describe('useSelection marquee', () => {
     const child = screen.getByTestId('marquee');
     child.setAttribute('contenteditable', 'false');
     fireEvent.pointerDown(child, pointer(0, 0));
+    fireEvent.pointerMove(child, pointer(9, 0));
     expect(phasesOf(onTransaction)).toEqual(['start']);
   });
 
@@ -224,7 +225,7 @@ describe('useSelection marquee', () => {
     fireEvent.pointerDown(screen.getByTestId('surface'), pointer(0, 0));
     fireEvent.keyDown(window, { key: 'Shift', shiftKey: true });
     await nextFrame();
-    expect(phasesOf(onTransaction)).toEqual(['start']);
+    expect(phasesOf(onTransaction)).toEqual([]);
     expect(selectedIds()).toBe('c');
   });
 
@@ -232,6 +233,7 @@ describe('useSelection marquee', () => {
     const onTransaction = vi.fn();
     render(<Harness onTransaction={onTransaction} />);
     fireEvent.pointerDown(screen.getByTestId('surface'), pointer(0, 0));
+    fireEvent.pointerMove(screen.getByTestId('surface'), pointer(9, 0));
     fireEvent.keyUp(window, { key: 'Escape' });
     expect(phasesOf(onTransaction)).toEqual(['start']);
   });
@@ -254,11 +256,6 @@ describe('useSelection marquee', () => {
   });
 });
 
-beforeAll(() => {
-  HTMLElement.prototype.setPointerCapture = vi.fn();
-  HTMLElement.prototype.releasePointerCapture = vi.fn();
-});
-
 const square = (id: string, x: number, y: number, rotation = 0): Item => ({
   id,
   frame: { x, y, width: 40, height: 40, rotation },
@@ -271,9 +268,9 @@ type BoardProps = Partial<
   boardItems?: Item[];
   children?: ReactNode;
   itemChildren?: ReactNode;
-  surfaceProps?: Parameters<UseSelectionResult['getSurfaceProps']>[0];
-  itemProps?: Parameters<UseSelectionResult['getItemProps']>[1];
-  resultRef?: RefObject<UseSelectionResult | null>;
+  surfaceProps?: Parameters<UseSelectionResult<Item>['getSurfaceProps']>[0];
+  itemProps?: Parameters<UseSelectionResult<Item>['getItemProps']>[1];
+  resultRef?: RefObject<UseSelectionResult<Item> | null>;
 };
 
 function Board({
@@ -302,7 +299,7 @@ function Board({
   return (
     <div data-testid="surface" {...result.getSurfaceProps(surfaceProps)}>
       {boardItems.map(item => (
-        <div key={item.id} data-testid={item.id} {...result.getItemProps(item.id, itemProps)}>
+        <div key={item.id} data-testid={item.id} {...result.getItemProps(item, itemProps)}>
           {itemChildren}
         </div>
       ))}
@@ -410,7 +407,7 @@ describe('useSelection click on a multi selection', () => {
       return (
         <>
           {items.map(item => (
-            <div key={item.id} data-testid={item.id} {...getItemProps(item.id)} />
+            <div key={item.id} data-testid={item.id} {...getItemProps(item)} />
           ))}
           <output data-testid="ids">{selected.join()}</output>
         </>
@@ -437,7 +434,7 @@ describe('useSelection click on a multi selection', () => {
   });
 
   it('keeps the selection when cancel aborts the press', () => {
-    const resultRef = createRef<UseSelectionResult>();
+    const resultRef = createRef<UseSelectionResult<Item>>();
     render(<Board initialSelected={['a', 'b']} resultRef={resultRef} />);
     fireEvent.pointerDown(screen.getByTestId('a'), pointer(20, 20));
     act(() => resultRef.current?.cancel());
@@ -518,6 +515,25 @@ describe('useSelection click through a move overlay', () => {
     render(<Board initialSelected={['a', 'b']}>{overlay()}</Board>);
     click(screen.getByTestId('overlay'), 75, 30);
     expect(ids()).toBe('a,b');
+  });
+
+  it('goes through a disabled Transformer, like a click without it', () => {
+    const { container } = render(
+      <Board initialSelected={['a', 'b']}>
+        <Transformer
+          frame={{ x: 0, y: 0, width: 200, height: 60, rotation: 0 }}
+          onChange={vi.fn()}
+          disabled
+        />
+      </Board>
+    );
+    const box = container.querySelector('.frameable-transformer')!;
+    click(box, 120, 30);
+    expect(ids()).toBe('b');
+    click(box, 120, 30);
+    expect(ids()).toBe('b');
+    click(box, 75, 30);
+    expect(ids()).toBe('');
   });
 
   it('picks the topmost of the overlapping items', () => {
@@ -628,7 +644,7 @@ describe('useSelection click through a move overlay', () => {
     return (
       <div {...selection.getSurfaceProps()}>
         {current.map(item => (
-          <div key={item.id} {...selection.getItemProps(item.id)} />
+          <div key={item.id} {...selection.getItemProps(item)} />
         ))}
         <Transformer {...group.getTransformerProps()} />
         <output data-testid="ids">{selected.join()}</output>
@@ -771,7 +787,7 @@ describe('useSelection while the layout changes', () => {
 
 describe('useSelection cancel', () => {
   it('restores the selection of a live marquee and reports it', async () => {
-    const resultRef = createRef<UseSelectionResult>();
+    const resultRef = createRef<UseSelectionResult<Item>>();
     const onTransaction = vi.fn();
     render(<Board initialSelected={['c']} resultRef={resultRef} onTransaction={onTransaction} />);
     const element = screen.getByTestId('surface');
@@ -787,12 +803,12 @@ describe('useSelection cancel', () => {
   });
 
   it('is stable and does nothing when idle', () => {
-    const resultRef = createRef<UseSelectionResult>();
+    const resultRef = createRef<UseSelectionResult<Item>>();
     const onChange = vi.fn();
     const onTransaction = vi.fn();
     const props = { resultRef, onChange, onTransaction };
     const { rerender } = render(<Board {...props} />);
-    const { cancel } = resultRef.current as UseSelectionResult;
+    const { cancel } = resultRef.current as UseSelectionResult<Item>;
     act(() => cancel());
     rerender(<Board {...props} dragThreshold={8} />);
     expect(resultRef.current?.cancel).toBe(cancel);
@@ -804,7 +820,7 @@ describe('useSelection cancel', () => {
 describe('useSelection keyboard', () => {
   it('selects from the surface next to the handlers of the app', () => {
     const onKeyDown = vi.fn();
-    const state = {} as { sel: UseSelectionResult; selected: string[] };
+    const state = {} as { sel: UseSelectionResult<Item>; selected: string[] };
     function Canvas() {
       const [selected, setSelected] = useState<string[]>([]);
       const sel = useSelection({
@@ -817,7 +833,7 @@ describe('useSelection keyboard', () => {
       return (
         <div data-testid="surface" {...sel.getSurfaceProps({ onKeyDown })}>
           {items.map(item => (
-            <div key={item.id} data-testid={item.id} {...sel.getItemProps(item.id)} />
+            <div key={item.id} data-testid={item.id} {...sel.getItemProps(item)} />
           ))}
         </div>
       );
@@ -837,4 +853,30 @@ describe('useSelection keyboard', () => {
     expect(state.selected).toEqual(['a', 'b', 'c']);
     expect(onKeyDown).toHaveBeenCalledTimes(3);
   });
+});
+
+it('measures with its own viewport inside a Surface that has none', async () => {
+  function Canvas() {
+    const [selected, setSelected] = useState<string[]>([]);
+    const { getSurfaceProps } = useSelection({
+      items: [{ id: 'far' }],
+      selected,
+      onChange: setSelected,
+      getFrame: () => ({ x: 100, y: 100, width: 10, height: 10, rotation: 0 }),
+      viewport: { zoom: 2 },
+    });
+    return (
+      <Surface {...getSurfaceProps()} data-testid="zoomed">
+        <output>{selected.join() || 'none'}</output>
+      </Surface>
+    );
+  }
+  render(<Canvas />);
+  const surface = screen.getByTestId('zoomed');
+  fireEvent.pointerDown(surface, pointer(10, 10));
+  fireEvent.pointerMove(surface, pointer(150, 150));
+  await nextFrame();
+  expect(screen.getByText('none')).not.toBeNull();
+  fireEvent.pointerUp(surface, pointer(205, 205));
+  expect(screen.getByText('far')).not.toBeNull();
 });

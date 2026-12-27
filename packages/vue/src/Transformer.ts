@@ -1,13 +1,15 @@
 import { HANDLES, SKEW_HANDLES, handleCursor } from 'frameable-core';
 import type { Constraints, Frame, Guide, Handle, Snapper, Transaction } from 'frameable-core';
-import { EMPTY_FRAME } from 'frameable-interactions';
+import { EMPTY_FRAME, roomForHandles } from 'frameable-interactions';
 import type { Inertia, KeyboardSteps, SurfaceHandle } from 'frameable-interactions';
-import { computed, defineComponent, h, mergeProps, onBeforeUnmount, toRefs, watch } from 'vue';
+import { computed, defineComponent, h, mergeProps, onBeforeUnmount, toRefs } from 'vue';
 import type { PropType } from 'vue';
 import type { PublicComponent } from './component';
 import { toStyle } from './style';
-import { useFrame } from './useFrame';
-import type { FrameController } from './useFrame';
+import { useInterruptibleFrame } from './useFrame';
+import type { FrameController, UseFrameOptions } from './useFrame';
+
+type DuplicateListener = (transaction: Transaction) => void;
 
 export type TransformerProps = {
   frame?: Frame | null | undefined;
@@ -18,9 +20,10 @@ export type TransformerProps = {
   draggable?: boolean | undefined;
   zoom?: number | undefined;
   constraints?: Constraints | undefined;
-  snap?: Snapper | Snapper[] | undefined;
+  snap?: Snapper | readonly Snapper[] | undefined;
   snapThreshold?: number | undefined;
   dragThreshold?: number | undefined;
+  pressDelay?: number | undefined;
   disabled?: boolean | undefined;
   interactiveSelector?: string | false | undefined;
   modifiers?: boolean | undefined;
@@ -30,7 +33,7 @@ export type TransformerProps = {
   surface?: SurfaceHandle | null | undefined;
   'onUpdate:frame'?: ((frame: Frame) => void) | undefined;
   onTransaction?: ((transaction: Transaction) => void) | undefined;
-  onDuplicate?: ((transaction: Transaction) => void) | undefined;
+  onDuplicate?: DuplicateListener | DuplicateListener[] | undefined;
   onGuidesChange?: ((guides: Guide[]) => void) | undefined;
 };
 
@@ -45,9 +48,10 @@ const component = defineComponent({
     draggable: { type: Boolean, default: true },
     zoom: { type: Number, default: 1 },
     constraints: Object as PropType<Constraints>,
-    snap: [Function, Array] as PropType<Snapper | Snapper[]>,
+    snap: [Function, Array] as PropType<Snapper | readonly Snapper[]>,
     snapThreshold: Number,
     dragThreshold: Number,
+    pressDelay: Number,
     disabled: Boolean,
     interactiveSelector: {
       type: [String, Boolean] as PropType<string | false>,
@@ -55,49 +59,52 @@ const component = defineComponent({
     },
     modifiers: { type: Boolean, default: true },
     keyboardSteps: Object as PropType<KeyboardSteps>,
-    onDuplicate: Function as PropType<(transaction: Transaction) => void>,
+    onDuplicate: [Function, Array] as PropType<DuplicateListener | DuplicateListener[]>,
     inertia: { type: [Boolean, Object] as PropType<Inertia>, default: undefined },
     label: String,
     surface: Object as PropType<SurfaceHandle | null>,
   },
   emits: ['update:frame', 'transaction', 'guidesChange'],
   setup(props, { emit, slots }) {
-    const own = useFrame({
+    const { result: own, interrupt } = useInterruptibleFrame({
       ...toRefs(props),
       frame: () => props.frame ?? EMPTY_FRAME,
       disabled: () => props.disabled || props.frame === null,
       get onDuplicate() {
-        return props.onDuplicate;
+        const listeners = [props.onDuplicate ?? []].flat();
+        if (listeners.length === 0) return undefined;
+        return (transaction: Transaction) => listeners.forEach(listener => listener(transaction));
       },
-      onChange: frame => emit('update:frame', frame),
+      onChange: frame => {
+        if (props.frame !== null) emit('update:frame', frame);
+      },
       onTransaction: transaction => emit('transaction', transaction),
-    });
+      onGuidesChange: (guides: Guide[]) => emit('guidesChange', guides),
+    } as UseFrameOptions);
     const ownController: FrameController = {
       ...own,
       frame: computed(() => (props.frame ? own.frame.value : null)),
     };
-    watch(
-      own.guides,
-      (guides, previous) => {
-        if (guides.length > 0 || previous.length > 0) emit('guidesChange', guides);
-      },
-      { flush: 'sync' }
-    );
-    onBeforeUnmount(own.cancel);
+    onBeforeUnmount(interrupt);
 
     return () => {
       const { controller = ownController, handles, rotate, skew, draggable, zoom } = props;
       const frame = controller.frame.value;
       if (!frame) return null;
-      const operations = controller.operations.value;
-      const movable = draggable && operations.includes('move');
+      const movable = draggable && controller.operations.value.includes('move');
+      const drag = controller.getDragProps();
+      const operations = 'data-frameable-disabled' in drag ? [] : controller.operations.value;
       const body = mergeProps(
         controller.getKeyboardProps(),
-        movable ? controller.getDragProps() : { style: { pointerEvents: 'none' } },
+        movable ? drag : { style: { pointerEvents: 'none' } },
         {
           class: 'frameable-transformer',
-          'data-active': controller.isActive.value ? '' : undefined,
-          style: { ...toStyle(frame), '--frameable-zoom': zoom },
+          'data-frameable-active': controller.isActive.value ? '' : undefined,
+          style: {
+            ...toStyle(frame),
+            '--frameable-zoom': zoom,
+            '--frameable-room': roomForHandles(frame, zoom),
+          },
         }
       );
       const grip = { 'aria-hidden': 'true', style: { pointerEvents: 'auto' } };
